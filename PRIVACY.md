@@ -1,0 +1,35 @@
+# Privacy
+
+Wingman has no server. Its developer receives nothing: no messages, no analytics, no crash reports.
+
+## Kept on the phone, encrypted
+
+- Messages from apps you switched on, seen on screen, in notifications, or in files you import. They include what other people wrote to you.
+- Per chat: a summary, short memories, your notes, your tone, and which suggestions you used.
+- Your API keys. These are never exported and never written to logs.
+
+## Never kept
+
+- Text in password fields.
+- One-time codes. Card numbers and passwords in messages are masked. This uses patterns and can miss some.
+- Anything from apps you did not switch on.
+
+## Sent out, and when
+
+Only when you ask for replies, or for a summary, and only to providers you set up and agreed to. A request holds recent messages from that one chat, its summary and memories, older messages related to the topic, examples of how you write, and the contact's name as shown. **Options > See what is sent** shows the exact text.
+
+If **Keep summaries up to date** is on, a reply in a long chat is followed by one more request to extend the summary. If **Try the next one if one fails** is on, a request may go to the next provider on your list.
+
+What a provider does with the text is up to that provider. In particular, Google may use free-tier Gemini content to improve its products and have people review it, and many free models on OpenRouter log or train on what they get. Each provider's screen shows this before you agree. Terms change, so check them yourself.
+
+Listing models and testing a key contact the provider without any chat content.
+
+## Your controls
+
+Pause everything, switch off an app, switch off memory for one chat, delete one message or memory, delete a chat, set how long messages are kept (6 months by default), export to JSON, delete all chats, or erase the whole app. Exported files are not encrypted.
+
+Other people's messages are personal to them too. Consider that before sending a sensitive chat to a provider, and follow the rules that apply to you at work.
+
+## Limits
+
+Encryption protects the files on the phone. It does not protect against someone using your unlocked phone or against a rooted or compromised device. Copied replies go through the system clipboard.

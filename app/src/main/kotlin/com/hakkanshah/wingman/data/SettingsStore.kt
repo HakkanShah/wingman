@@ -1,0 +1,110 @@
+package com.hakkanshah.wingman.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.hakkanshah.wingman.core.context.Tone
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsData by preferencesDataStore("settings")
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class Settings(
+    val onboarded: Boolean = false,
+    val paused: Boolean = false,
+    /** Nothing is captured until the user switches an app on. */
+    val enabledPackages: Set<String> = emptySet(),
+    val readNotifications: Boolean = true,
+    val bubble: Boolean = true,
+    val bubbleSizeDp: Int = 52,
+    val bubbleRight: Boolean = true,
+    val bubbleY: Float = 0.45f,
+    val haptics: Boolean = true,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** 0 keeps messages until the user deletes them. */
+    val retentionDays: Int = 180,
+    val tokenBudget: Int = 1800,
+    val allowFallback: Boolean = true,
+    val autoSummary: Boolean = true,
+    val tone: Tone = Tone.NATURAL,
+    /** Empty means "follow the chat". */
+    val replyLanguage: String = "",
+)
+
+class SettingsStore(private val context: Context) {
+    private object K {
+        val onboarded = booleanPreferencesKey("onboarded")
+        val paused = booleanPreferencesKey("paused")
+        val packages = stringSetPreferencesKey("packages")
+        val notifications = booleanPreferencesKey("notifications")
+        val bubble = booleanPreferencesKey("bubble")
+        val bubbleSize = intPreferencesKey("bubble_size")
+        val bubbleRight = booleanPreferencesKey("bubble_right")
+        val bubbleY = floatPreferencesKey("bubble_y")
+        val haptics = booleanPreferencesKey("haptics")
+        val theme = stringPreferencesKey("theme")
+        val retention = intPreferencesKey("retention")
+        val budget = intPreferencesKey("budget")
+        val fallback = booleanPreferencesKey("fallback")
+        val autoSummary = booleanPreferencesKey("auto_summary")
+        val tone = stringPreferencesKey("tone")
+        val language = stringPreferencesKey("language")
+    }
+
+    val settings: Flow<Settings> = context.settingsData.data.map(::read).distinctUntilChanged()
+
+    suspend fun update(change: (Settings) -> Settings) {
+        context.settingsData.edit { p ->
+            val s = change(read(p))
+            p[K.onboarded] = s.onboarded
+            p[K.paused] = s.paused
+            p[K.packages] = s.enabledPackages
+            p[K.notifications] = s.readNotifications
+            p[K.bubble] = s.bubble
+            p[K.bubbleSize] = s.bubbleSizeDp
+            p[K.bubbleRight] = s.bubbleRight
+            p[K.bubbleY] = s.bubbleY
+            p[K.haptics] = s.haptics
+            p[K.theme] = s.theme.name
+            p[K.retention] = s.retentionDays
+            p[K.budget] = s.tokenBudget
+            p[K.fallback] = s.allowFallback
+            p[K.autoSummary] = s.autoSummary
+            p[K.tone] = s.tone.name
+            p[K.language] = s.replyLanguage
+        }
+    }
+
+    suspend fun clear() { context.settingsData.edit { it.clear() } }
+
+    private fun read(p: Preferences): Settings {
+        val d = Settings()
+        return Settings(
+            onboarded = p[K.onboarded] ?: d.onboarded,
+            paused = p[K.paused] ?: d.paused,
+            enabledPackages = p[K.packages] ?: d.enabledPackages,
+            readNotifications = p[K.notifications] ?: d.readNotifications,
+            bubble = p[K.bubble] ?: d.bubble,
+            bubbleSizeDp = p[K.bubbleSize] ?: d.bubbleSizeDp,
+            bubbleRight = p[K.bubbleRight] ?: d.bubbleRight,
+            bubbleY = p[K.bubbleY] ?: d.bubbleY,
+            haptics = p[K.haptics] ?: d.haptics,
+            theme = ThemeMode.entries.firstOrNull { it.name == p[K.theme] } ?: d.theme,
+            retentionDays = p[K.retention] ?: d.retentionDays,
+            tokenBudget = p[K.budget] ?: d.tokenBudget,
+            allowFallback = p[K.fallback] ?: d.allowFallback,
+            autoSummary = p[K.autoSummary] ?: d.autoSummary,
+            tone = Tone.entries.firstOrNull { it.name == p[K.tone] } ?: d.tone,
+            replyLanguage = p[K.language] ?: d.replyLanguage,
+        )
+    }
+}

@@ -1,0 +1,41 @@
+# Product requirements
+
+## Problem
+
+Writing a good reply takes the whole conversation into account, not just the last message. Pasting chats into an AI app loses that context, breaks the flow, and has to be repeated every time.
+
+## What Wingman does
+
+1. Reads the open chat in apps the user switched on, and optionally their notifications.
+2. Keeps a separate memory per chat: messages, a rolling summary, facts and promises, and how the user writes there.
+3. On request, suggests three different replies: the most natural, a shorter one, and a different angle.
+4. Types the chosen reply into the message box. The user sends it.
+
+## Requirements
+
+| Area | Requirement |
+| --- | --- |
+| Control | Nothing is sent automatically. Nothing is captured until an app is switched on. Nothing goes to a provider until the user asks for a reply or a summary and has agreed to that provider. |
+| Right chat | A reply is only inserted if the same chat is still open. An existing draft is never replaced without asking. |
+| Separation | Chats with the same name are never merged. If Wingman cannot tell them apart it says so. |
+| Honesty | The app says where its history came from: seen on screen, notifications only, or imported. |
+| Cost | No request per incoming message. Prompts stay within a chosen budget. Repeats come from a cache. Daily limits per provider. |
+| Failure | Every provider error is explained in plain words with a next step. Configured fallbacks are tried in the user's order. |
+| Look | "Formation": black, off-white and one red, flat, every slanted edge at the same angle. Light and dark. |
+
+## Languages
+
+Replies follow the language of the chat, including English, Hindi, Hinglish, Bengali and romanised Bengali. The app's own interface is in English.
+
+## Not included
+
+- Automatic sending.
+- Reading apps other than the supported ones.
+- Photos, voice notes, stickers and other media.
+- Recovering history the user has neither seen since installing nor imported.
+- Replying from the notification shade, and a custom keyboard. The overlay covers the same need with fewer permissions.
+- An on-device model. `OnDeviceEngine` in `:core` marks where one would plug in. None ships and the app does not pretend otherwise.
+
+## Google Play
+
+This build is meant for direct installation. Publishing on Play would need review of Google's AccessibilityService policy: a prominent disclosure and consent (present in onboarding), a declaration form, and an argument that the use is allowed, since Wingman is not an accessibility tool. Approval is not assured. Newer Android versions with Advanced Protection turned on may block accessibility services from apps like this one.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext is needed for a model server on the user's own network. The platform cannot limit it to
+     private address ranges, so OpenAiCompatibleProvider refuses plain HTTP to any other host. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">groq.com</domain>
+        <domain includeSubdomains="true">openrouter.ai</domain>
+        <domain includeSubdomains="true">cloudflare.com</domain>
+    </domain-config>
+</network-security-config>

@@ -1,0 +1,245 @@
+package com.hakkanshah.wingman.ui.providers
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.hakkanshah.wingman.core.ai.HealthTracker
+import com.hakkanshah.wingman.core.ai.LlmError
+import com.hakkanshah.wingman.core.ai.LlmRequest
+import com.hakkanshah.wingman.core.ai.ProviderConfig
+import com.hakkanshah.wingman.core.ai.ProviderHealth
+import com.hakkanshah.wingman.core.ai.ProviderId
+import com.hakkanshah.wingman.core.context.PromptMessage
+import com.hakkanshah.wingman.core.reply.ReplyParser
+import com.hakkanshah.wingman.data.ConversationRepository
+import com.hakkanshah.wingman.data.ProviderStore
+import com.hakkanshah.wingman.data.SettingsStore
+import com.hakkanshah.wingman.data.db.WingmanDatabase
+import com.hakkanshah.wingman.di.ProviderClients
+import com.hakkanshah.wingman.ui.SystemAccess
+import com.hakkanshah.wingman.ui.components.Confirm
+import com.hakkanshah.wingman.ui.components.Field
+import com.hakkanshah.wingman.ui.components.IconAction
+import com.hakkanshah.wingman.ui.components.Icons
+import com.hakkanshah.wingman.ui.components.PrimaryButton
+import com.hakkanshah.wingman.ui.components.Rule
+import com.hakkanshah.wingman.ui.components.Screen
+import com.hakkanshah.wingman.ui.components.SwitchRow
+import com.hakkanshah.wingman.ui.components.TextAction
+import com.hakkanshah.wingman.ui.theme.LocalWing
+import com.hakkanshah.wingman.ui.theme.Space
+import com.hakkanshah.wingman.ui.theme.Type
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class ProviderRow(val config: ProviderConfig, val health: ProviderHealth, val used: Int)
+data class ProvidersState(val rows: List<ProviderRow> = emptyList(), val fallback: Boolean = true, val loaded: Boolean = false)
+data class Check(val ok: Boolean, val text: String)
+
+@HiltViewModel
+class ProvidersViewModel @Inject constructor(
+    private val store: ProviderStore,
+    private val settings: SettingsStore,
+    private val clients: ProviderClients,
+    private val repo: ConversationRepository,
+    db: WingmanDatabase,
+    health: HealthTracker,
+) : ViewModel() {
+    val state = combine(store.providers, health.health, db.usage().observe(repo.usageDay()), settings.settings) { p, h, u, s ->
+        ProvidersState(p.map { c -> ProviderRow(c, h[c.id] ?: ProviderHealth(), u.firstOrNull { it.provider == c.id.id }?.count ?: 0) }, s.allowFallback, true)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProvidersState())
+
+    val check = MutableStateFlow<Check?>(null)
+    val models = MutableStateFlow<List<String>?>(null)
+    val busy = MutableStateFlow(false)
+    private var job: Job? = null
+
+    fun move(id: ProviderId, up: Boolean) = viewModelScope.launch { store.move(id, up) }
+    fun setFallback(on: Boolean) = viewModelScope.launch { settings.update { it.copy(allowFallback = on) } }
+    fun save(c: ProviderConfig, then: () -> Unit) = viewModelScope.launch { store.save(c); then() }
+    fun remove(id: ProviderId, then: () -> Unit) = viewModelScope.launch { store.remove(id); then() }
+
+    /** Sends a made-up message, never the user's chats. */
+    fun test(c: ProviderConfig) = run {
+        repo.record(c.id)
+        val prompt = LlmRequest(
+            listOf(
+                PromptMessage(PromptMessage.Role.SYSTEM, "Reply only with JSON: {\"replies\":[{\"text\":\"...\"},{\"text\":\"...\"},{\"text\":\"...\"}]}"),
+                PromptMessage(PromptMessage.Role.USER, "Three short, different replies to: Are you free for lunch tomorrow?"),
+            ),
+        )
+        val started = System.currentTimeMillis()
+        val text = withTimeoutOrNull(45_000) { clients.of(c.id).stream(c, prompt).toList().joinToString("") } ?: throw LlmError.Timeout()
+        val seconds = (System.currentTimeMillis() - started) / 1000.0
+        check.value = if (ReplyParser.parse(text).isEmpty()) Check(false, "It answered, but not in a form Wingman can use. Try another model.") else Check(true, "Works. It answered in %.1f seconds.".format(seconds))
+    }
+
+    fun loadModels(c: ProviderConfig) = run {
+        val list = clients.of(c.id).models(c)
+        if (list.isEmpty()) check.value = Check(false, "This provider did not list any models. Type the name instead.") else models.value = list
+    }
+
+    private fun run(block: suspend () -> Unit) {
+        job?.cancel()
+        check.value = null
+        busy.value = true
+        job = viewModelScope.launch {
+            try { block() } catch (e: LlmError) { check.value = Check(false, e.message.orEmpty() + if (e is LlmError.BadRequest) " (${e.detail.take(160)})" else "") } finally { busy.value = false }
+        }
+    }
+}
+
+@Composable
+fun ProvidersScreen(onBack: () -> Unit, vm: ProvidersViewModel = hiltViewModel(), onOpen: (ProviderId) -> Unit) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    ProvidersLayout(s, onBack, onOpen, vm::move, vm::setFallback)
+}
+
+@Composable
+fun ProvidersLayout(s: ProvidersState, onBack: () -> Unit, onOpen: (ProviderId) -> Unit, onMove: (ProviderId, Boolean) -> Unit, onFallback: (Boolean) -> Unit) = Screen("AI providers", onBack) {
+    val c = LocalWing.current
+    if (!s.loaded) return@Screen
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
+        Text("Replies are written by an AI service using your own key. Wingman tries them from the top down.", Modifier.padding(bottom = Space.edge), style = Type.body, color = c.muted)
+        s.rows.forEachIndexed { i, r ->
+            Rule()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clickable { onOpen(r.config.id) }.heightIn(min = 72.dp).padding(vertical = 13.dp)) {
+                    Text(r.config.id.label, style = Type.strong)
+                    val (text, alert) = status(r)
+                    Text(text, style = Type.small, color = if (alert) c.accentText else c.muted)
+                }
+                if (r.config.usable) {
+                    if (i > 0) IconAction(Icons.Up, "Move ${r.config.id.label} up") { onMove(r.config.id, true) }
+                    if (i < s.rows.lastIndex && s.rows[i + 1].config.usable) IconAction(Icons.Down, "Move ${r.config.id.label} down") { onMove(r.config.id, false) }
+                }
+            }
+        }
+        Rule()
+        SwitchRow("Try the next one if one fails", s.fallback, detail = "Only moves on to providers you have set up and agreed to", onChange = onFallback)
+    }
+}
+
+private fun status(r: ProviderRow): Pair<String, Boolean> {
+    val c = r.config
+    val now = System.currentTimeMillis()
+    val used = if (c.dailyLimit > 0) "${r.used} of ${c.dailyLimit} today" else "${r.used} requests today"
+    return when {
+        !c.complete -> "Not set up" to false
+        !c.enabled || !c.consented -> "Off" to false
+        r.health.needsAttention -> r.health.lastError.orEmpty() to true
+        c.dailyLimit in 1..r.used -> "Daily limit reached, $used" to true
+        r.health.cooldownUntil > now -> ((if (r.health.rateLimited) "At its rate limit" else "Having trouble") + ", trying again in ${waitText(r.health.cooldownUntil - now)}") to true
+        else -> "${c.model.substringAfterLast('/')}, $used" to false
+    }
+}
+
+private fun waitText(ms: Long): String = (ms / 1000 + 1).let { if (it < 90) "$it s" else if (it < 5400) "${it / 60} min" else "${it / 3600} h" }
+
+@Composable
+fun ProviderScreen(id: ProviderId, onBack: () -> Unit, vm: ProvidersViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val check by vm.check.collectAsStateWithLifecycle()
+    val models by vm.models.collectAsStateWithLifecycle()
+    val saved = s.rows.firstOrNull { it.config.id == id }?.config
+    var draft by remember { mutableStateOf<ProviderConfig?>(null) }
+    LaunchedEffect(saved) { if (draft == null) draft = saved }
+    val d = draft ?: return Screen(id.label, onBack) {}
+    ProviderLayout(d, saved, { draft = it }, busy, check, onBack, { vm.test(d) }, { vm.loadModels(d) }, { vm.save(d.copy(enabled = true), onBack) }, { vm.remove(id, onBack) }, { on -> vm.save(d.copy(enabled = on)) { draft = d.copy(enabled = on) } })
+    models?.let { ModelPicker(it, { vm.models.value = null }) { m -> draft = d.copy(model = m); vm.models.value = null } }
+}
+
+@Composable
+fun ProviderLayout(
+    d: ProviderConfig, saved: ProviderConfig?, edit: (ProviderConfig) -> Unit, busy: Boolean, check: Check?, onBack: () -> Unit,
+    onTest: () -> Unit, onModels: () -> Unit, onSave: () -> Unit, onRemove: () -> Unit, onEnabled: (Boolean) -> Unit,
+) = Screen(d.id.label, onBack) {
+    val c = LocalWing.current
+    val context = LocalContext.current
+    var show by remember { mutableStateOf(false) }
+    var remove by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Space.edge).padding(bottom = 48.dp), Arrangement.spacedBy(Space.base)) {
+        if (d.id == ProviderId.CUSTOM) Field(d.baseUrl, { edit(d.copy(baseUrl = it.trim())) }, "Address", placeholder = "https://example.com/v1", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        if (d.id == ProviderId.CLOUDFLARE) Field(d.accountId, { edit(d.copy(accountId = it.trim())) }, "Account ID", placeholder = "Shown in your Cloudflare dashboard", keyboard = KeyboardOptions(autoCorrectEnabled = false))
+        Field(
+            d.apiKey, { edit(d.copy(apiKey = it.trim())) }, if (d.id == ProviderId.CLOUDFLARE) "API token" else if (d.id == ProviderId.CUSTOM) "API key, if it needs one" else "API key",
+            transform = if (show) VisualTransformation.None else PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            trailing = { if (d.apiKey.isNotEmpty()) TextAction(if (show) "Hide" else "Show") { show = !show } },
+        )
+        if (d.id.keyPage.isNotEmpty()) TextAction(if (d.id == ProviderId.CLOUDFLARE) "Create a token with Workers AI access" else "Get a key from ${d.id.label}", strong = true) { SystemAccess.openWeb(context, d.id.keyPage) }
+        Text("Kept encrypted on this phone and sent only to ${if (d.id == ProviderId.CUSTOM) "this address" else d.id.label}.", style = Type.small, color = c.muted)
+        val reachable = if (d.id == ProviderId.CUSTOM) d.baseUrl.isNotBlank() else d.apiKey.isNotBlank() && (d.id != ProviderId.CLOUDFLARE || d.accountId.isNotBlank())
+        Field(d.model, { edit(d.copy(model = it.trim())) }, "Model", trailing = { TextAction("Browse", enabled = reachable && !busy, onClick = onModels) })
+        Field(if (d.dailyLimit == 0) "" else d.dailyLimit.toString(), { t -> edit(d.copy(dailyLimit = t.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, "Stop after this many requests a day", placeholder = "No limit", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
+        Rule()
+        Text(d.id.dataNote, style = Type.body)
+        SwitchRow("Send my chat context here when I ask for replies", d.consented) { edit(d.copy(consented = it)) }
+        Rule()
+        check?.let { Text(it.text, style = Type.strong, color = if (it.ok) c.text else c.accentText) }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.edge), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton("Save", enabled = d.complete && d.consented && !busy, onClick = onSave)
+            TextAction(if (busy) "Checking…" else "Test", enabled = d.complete && !busy, onClick = onTest)
+        }
+        if (saved?.complete == true) {
+            Rule()
+            SwitchRow("Use ${d.id.label}", saved.enabled, enabled = saved.consented, onChange = onEnabled)
+            TextAction("Remove key and settings") { remove = true }
+        }
+    }
+    if (remove) Confirm("Remove ${d.id.label}?", "The key is deleted from this phone. It stays valid at ${d.id.label} until you revoke it there.", "Remove", { remove = false }, onRemove)
+}
+
+@Composable
+private fun ModelPicker(all: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val list = remember(q, all) { all.filter { it.contains(q.trim(), ignoreCase = true) } }
+    AlertDialog(
+        onDismiss, containerColor = LocalWing.current.ground, title = { Text("Models", style = Type.title) },
+        text = {
+            Column {
+                Field(q, { q = it }, "", placeholder = "Search ${all.size} models")
+                LazyColumn(Modifier.heightIn(max = 360.dp)) { items(list) { m -> Text(m, Modifier.fillMaxWidth().clickable { onPick(m) }.padding(vertical = 13.dp), style = Type.body); Rule() } }
+            }
+        },
+        confirmButton = { TextAction("Cancel", onClick = onDismiss) },
+    )
+}

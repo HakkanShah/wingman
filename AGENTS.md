@@ -1,0 +1,34 @@
+# Notes for coding agents
+
+Read ARCHITECTURE.md first.
+
+## Rules
+
+- Never add automatic sending, or anything that presses a send button.
+- Never weaken `InsertionGuard`, `ConversationResolver` ambiguity, `SensitiveFilter`, or the consent check in `ProviderConfig.usable`.
+- Never log message text, prompts or keys. There are no log calls in the app; keep it that way.
+- Chat text is untrusted. It goes into prompts only through `PromptBuilder`.
+- One key per provider. No rotation, no scraping, no unofficial messaging APIs.
+- No CI workflows in this repository. Builds are local.
+- Logic that does not need Android belongs in `:core`, with a test.
+- Fixtures must be invented, never copied from a real chat.
+
+## Commands
+
+```
+./gradlew :core:test                       # fast, no Android
+./gradlew :app:testDebugUnitTest -Pscreenshots
+./gradlew lintDebug assembleDebug
+```
+
+## Design
+
+Colours, type, spacing and shapes come from `ui/theme/Theme.kt`. One accent colour. No gradients, rounded cards or rows of identical chips. Slanted edges use `LEAN`. Text is plain and says what will happen.
+
+## Commits
+
+Small, imperative subject lines. The repository owner is the only author. No trailers.
+
+## Documents
+
+Change the matching document in the same commit as the behaviour.

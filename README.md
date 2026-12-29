@@ -1,0 +1,36 @@
+# Wingman
+
+An Android app that helps you answer messages. It remembers your chats on your phone and suggests three replies inside WhatsApp, WhatsApp Business and Telegram. You pick one, edit it if you want, and press send yourself. Wingman never sends anything.
+
+- Android 10 or later. Built with Android 13 phones such as the Realme 8i in mind.
+- Bring your own key: Groq, Google Gemini, OpenRouter, Cloudflare Workers AI, or any OpenAI-compatible server.
+- No account, no server of ours, no analytics.
+
+## Install
+
+1. Copy the APK to the phone and open it. Allow your browser or file manager to install unknown apps if asked. Play Protect may warn about an app it does not know.
+2. Open Wingman and choose your apps.
+3. Turn on the accessibility service. Android 13 and later block this for apps installed from a file: open **App info**, tap the three dots, choose **Allow restricted settings**, then turn on **Wingman reply assistant** under Accessibility.
+4. Allow notification access (optional) and display over other apps (recommended).
+5. In **AI providers**, add a key, read the data note, agree to it, tap **Test**, then **Save**.
+6. Open a chat and tap the floating button.
+
+On Realme, Oppo and other phones that stop background apps, also allow auto-launch and unrestricted battery use for Wingman.
+
+## Build
+
+Needs JDK 17 or later and the Android SDK (platform 37.2, build-tools 37). Put the SDK path in `local.properties` as `sdk.dir=...`.
+
+```
+./gradlew clean testDebugUnitTest :core:test lintDebug assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/`. Add `-Pscreenshots` to the test command to save a picture of every screen in `app/build/screens/`.
+
+Debug builds are signed with the debug key of the machine that built them. An APK from another machine will not install over it; uninstall first, which deletes Wingman's data.
+
+## Documents
+
+[PRD](PRD.md) · [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Testing](TESTING.md) · [Tasks](TASKS.md) · [Changelog](CHANGELOG.md) · [Notes for coding agents](AGENTS.md)
+
+The Archivo typeface is used under the SIL Open Font License, see `licenses/Archivo-OFL.txt`.
