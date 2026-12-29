@@ -1,0 +1,82 @@
+package com.hakkanshah.wingman.core.capture
+
+import com.hakkanshah.wingman.core.model.ChatMessage
+import com.hakkanshah.wingman.core.model.Direction
+import com.hakkanshah.wingman.core.model.MessageSource
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.abs
+
+data class MergeResult(val inserts: List<ChatMessage>, val updates: List<ChatMessage>)
+
+/**
+ * Lines an observed window of messages up with what is already stored. The same message can arrive
+ * from a notification, from the screen, and from the screen again after scrolling, while a genuine
+ * repeat ("ok", "ok") must survive. Longest-common-subsequence alignment gives both.
+ */
+object MessageMerger {
+    private const val CLOCK_SLACK_MS = 90_000L
+
+    fun merge(stored: List<ChatMessage>, observed: List<ChatMessage>, zone: ZoneId): MergeResult {
+        if (observed.isEmpty()) return MergeResult(emptyList(), emptyList())
+        val a = stored.sortedWith(compareBy({ it.timestamp }, { it.id }))
+        val n = a.size
+        val m = observed.size
+        val table = Array(n + 1) { IntArray(m + 1) }
+        for (i in n - 1 downTo 0) for (j in m - 1 downTo 0) {
+            table[i][j] = if (same(a[i], observed[j], zone)) table[i + 1][j + 1] + 1 else maxOf(table[i + 1][j], table[i][j + 1])
+        }
+        val inserts = mutableListOf<ChatMessage>()
+        val updates = mutableListOf<ChatMessage>()
+        var i = 0
+        var j = 0
+        while (j < m) {
+            when {
+                i < n && same(a[i], observed[j], zone) && table[i][j] == table[i + 1][j + 1] + 1 -> {
+                    enrich(a[i], observed[j])?.let { updates += it }
+                    i++; j++
+                }
+                i < n && table[i + 1][j] >= table[i][j + 1] -> i++
+                else -> inserts += observed[j++]
+            }
+        }
+        return MergeResult(inserts, updates)
+    }
+
+    private fun same(a: ChatMessage, b: ChatMessage, zone: ZoneId): Boolean {
+        if (a.direction != Direction.UNKNOWN && b.direction != Direction.UNKNOWN && a.direction != b.direction) return false
+        if (!sameText(a.text, b.text)) return false
+        val gap = abs(a.timestamp - b.timestamp)
+        if (a.timestampExact && b.timestampExact) {
+            if (a.source == MessageSource.NOTIFICATION && b.source == MessageSource.NOTIFICATION) return gap < 1_000
+            return gap <= CLOCK_SLACK_MS
+        }
+        // At least one side was inferred. If both know the printed minute it must still agree.
+        return gap < 36L * 3_600_000 && (minute(a, zone) == minute(b, zone) || !a.timestampExact && !b.timestampExact || gap <= 2 * 3_600_000)
+    }
+
+    /** Notifications can cut long messages short, so a clear truncated prefix also counts. */
+    private fun sameText(x: String, y: String): Boolean {
+        val a = key(x)
+        val b = key(y)
+        if (a == b) return true
+        val (short, long) = if (a.length < b.length) a to b else b to a
+        return short.endsWith("…") && short.length > 40 && long.startsWith(short.dropLast(1).trim())
+    }
+
+    private fun key(s: String) = s.replace(Regex("\\s+"), " ").trim().replace("...", "…")
+
+    private fun minute(m: ChatMessage, zone: ZoneId): Int =
+        Instant.ofEpochMilli(m.timestamp).atZone(zone).let { it.hour * 60 + it.minute }
+
+    private fun enrich(old: ChatMessage, new: ChatMessage): ChatMessage? {
+        val out = old.copy(
+            direction = if (old.direction == Direction.UNKNOWN) new.direction else old.direction,
+            sender = old.sender ?: new.sender,
+            text = if (new.text.length > old.text.length && old.text.trimEnd().endsWith("…")) new.text else old.text,
+            timestamp = if (!old.timestampExact && new.timestampExact) new.timestamp else old.timestamp,
+            timestampExact = old.timestampExact || new.timestampExact,
+        )
+        return out.takeIf { it != old }
+    }
+}
