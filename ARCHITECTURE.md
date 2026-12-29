@@ -50,9 +50,13 @@ To add a messaging app: implement `PlatformAdapter`, register it in `AdapterRegi
 
 ## Overlay
 
-The button is a plain `View` because it stays up for hours. The panel is Compose in its own window with its own lifecycle owner. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
+The button is a plain `View` because it stays up for hours. The replies are Compose in their own window with their own lifecycle owner. That window wraps its content, sits just above the message box, and takes no focus, so the chat and its keyboard keep working. It becomes focusable only while the user types an instruction. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
 
-Inserting: the panel closes, the service waits for the messaging app to be in front, reads the screen again, and `InsertionGuard` compares app, chat and draft. Only then is the text set, and the field is read back to confirm. If any step fails the reply goes to the clipboard, or nothing happens when the chat is wrong.
+Inserting: the service waits for the messaging app to be in front, reads the screen again, and `InsertionGuard` compares app, chat and draft. Only then is the text set, and the field is read back to confirm. If any step fails the reply goes to the clipboard, or nothing happens when the chat is wrong.
+
+WhatsApp can report its grey "Message" placeholder as if it were typed text. `draftText` in `WhatsAppAdapter` recognises it by the hint, by known placeholder words, and by the voice button showing in place of the send button.
+
+"Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message, and keeps the answer cached so that opening all three costs no second request.
 
 ## Storage
 

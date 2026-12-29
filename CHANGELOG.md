@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0
+
+- Replies are now three slanted cards just above the message box. The chat stays visible and usable. One tap puts a reply in the message box.
+- Fixed: Wingman took WhatsApp's grey "Message" placeholder for typed text, so it claimed there was a draft and put "Message" in front of replies.
+- Text already typed is replaced with an Undo, instead of a question.
+- Tones, new ideas, and "tell it what to say" sit in one strip under the replies.
+- Slang and swearing setting: keep it clean, when it fits, or unfiltered. New Savage tone.
+- Replies follow the user's own language and habits more closely, and long dashes and stock AI phrases are kept out.
+- Suggest before I ask (off by default): one reply slides up when a new message arrives in an open chat.
+- Setup shows each permission step as an animation, including the restricted setting.
+- Settings cut down to the few things people change, with the rest under More settings. Simpler home screen.
+
 ## 1.0.0
 
 First version.

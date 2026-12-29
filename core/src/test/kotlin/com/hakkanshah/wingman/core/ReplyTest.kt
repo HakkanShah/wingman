@@ -1,5 +1,7 @@
 package com.hakkanshah.wingman.core
 
+import com.hakkanshah.wingman.core.model.HistoryCoverage
+import com.hakkanshah.wingman.core.memory.StyleAnalyzer
 import com.hakkanshah.wingman.core.Fixtures.msg
 import com.hakkanshah.wingman.core.capture.ScreenReading
 import com.hakkanshah.wingman.core.context.*
@@ -51,11 +53,25 @@ class ReplyTest {
     private fun screen(title: String = "Rohan", draft: String? = null, input: Boolean = true) = ScreenReading(Platform.WHATSAPP, "com.whatsapp", title, false, emptyList(), draft, input)
 
     @Test fun `reply never lands in another chat`() {
-        assertEquals(InsertionCheck.Ok, InsertionGuard.check(ticket, 1, screen()))
+        assertEquals(InsertionCheck.Ok(null), InsertionGuard.check(ticket, 1, screen()))
         assertEquals(InsertionCheck.WrongConversation, InsertionGuard.check(ticket, 2, screen()))
         assertEquals(InsertionCheck.WrongConversation, InsertionGuard.check(ticket, 1, screen("Maa")))
         assertEquals(InsertionCheck.WrongConversation, InsertionGuard.check(ticket, null, screen()))
         assertEquals(InsertionCheck.NoInput, InsertionGuard.check(ticket, 1, null))
-        assertEquals(InsertionCheck.NeedsDraftDecision("ruk"), InsertionGuard.check(ticket, 1, screen(draft = "ruk")))
+        assertEquals(InsertionCheck.Ok("ruk"), InsertionGuard.check(ticket, 1, screen(draft = "ruk")))
+    }
+
+    @Test fun `long dashes are taken out but ranges stay`() {
+        val texts = ReplyParser.parse("""{"replies":["nah — you go first","free 6–8 today","bro—what"]}""").map { it.text }
+        assertEquals(listOf("nah, you go first", "free 6–8 today", "bro, what"), texts)
+    }
+
+    @Test fun `swearing setting reaches the prompt and the limits always stay`() {
+        val c = ContextAssembler(900).assemble(ContextInput("Rohan", false, listOf(msg("oi")), emptyList(), null, emptyList(), StyleAnalyzer.analyze(emptyList()), emptyList(), null, HistoryCoverage.OBSERVED, 0))
+        for (x in Spice.entries) {
+            val p = PromptBuilder.build(ReplyRequest(c, spice = x), "<<B>>").joinToString("\n") { it.text }
+            assertTrue(p.contains(x.guidance))
+            assertTrue(p.contains("under 18"))
+        }
     }
 }

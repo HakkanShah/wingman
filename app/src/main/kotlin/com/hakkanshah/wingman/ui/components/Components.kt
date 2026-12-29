@@ -1,6 +1,7 @@
 package com.hakkanshah.wingman.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -28,7 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -41,7 +42,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -135,6 +139,30 @@ fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null
     }
 }
 
+/** Shows the current choice on one line and opens to all of them, wrapped so that none are cut off. */
+@Composable
+fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, detail: String? = null, startOpen: Boolean = false, onSelect: (T) -> Unit) {
+    val c = LocalWing.current
+    var open by rememberSaveable { mutableStateOf(startOpen) }
+    Column(Modifier.animateContentSize(tween(Motion.QUICK))) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 54.dp).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).padding(end = Space.base), style = Type.body)
+            Text(items.firstOrNull { it.first == selected }?.second.orEmpty(), style = Type.label, color = c.accentText)
+        }
+        if (open) {
+            if (detail != null) Text(detail, Modifier.padding(bottom = Space.tight), style = Type.small, color = c.muted)
+            FlowRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(2.dp), Arrangement.spacedBy(6.dp)) {
+                items.forEach { (key, label) ->
+                    val on = key == selected
+                    Box(Modifier.clip(FlightShape).background(if (on) c.accent else c.raised).selectable(on, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = 20.dp), Alignment.Center) {
+                        Text(label, style = Type.label, color = if (on) c.onAccent else c.text)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Text tabs with a red underline. Used for tones, filters and the panels of a chat. */
 @Composable
 fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(0.dp), onSelect: (T) -> Unit) {
@@ -187,7 +215,7 @@ fun Field(
 @Composable
 fun Screen(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalWing.current
-    Column(modifier.fillMaxSize().background(c.ground).statusBarsPadding()) {
+    Column(modifier.fillMaxSize().background(c.ground).systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (onBack != null) 8.dp else Space.edge, end = Space.edge, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onBack) { Icon(Icons.Back, "Back", tint = c.text) }
             Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)

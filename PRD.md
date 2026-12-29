@@ -15,8 +15,8 @@ Writing a good reply takes the whole conversation into account, not just the las
 
 | Area | Requirement |
 | --- | --- |
-| Control | Nothing is sent automatically. Nothing is captured until an app is switched on. Nothing goes to a provider until the user asks for a reply or a summary and has agreed to that provider. |
-| Right chat | A reply is only inserted if the same chat is still open. An existing draft is never replaced without asking. |
+| Control | Nothing is sent automatically. Nothing is captured until an app is switched on. Nothing goes to a provider until the user asks for a reply or a summary (or switches on "Suggest before I ask", which is off by default) and has agreed to that provider. |
+| Right chat | A reply is only inserted if the same chat is still open. Text the user had typed is replaced only by tapping a reply, and one tap on Undo puts it back. |
 | Separation | Chats with the same name are never merged. If Wingman cannot tell them apart it says so. |
 | Honesty | The app says where its history came from: seen on screen, notifications only, or imported. |
 | Cost | No request per incoming message. Prompts stay within a chosen budget. Repeats come from a cache. Daily limits per provider. |

@@ -1,10 +1,20 @@
 package com.hakkanshah.wingman
 
 import android.content.Context
+import com.hakkanshah.wingman.ui.settings.MoreSettingsLayout
+import com.hakkanshah.wingman.ui.components.ChoiceRow
+import com.hakkanshah.wingman.core.context.Tone
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -21,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -41,8 +52,8 @@ import com.hakkanshah.wingman.data.db.ConversationEntity
 import com.hakkanshah.wingman.data.db.ConversationRow
 import com.hakkanshah.wingman.data.db.MemoryEntity
 import com.hakkanshah.wingman.data.db.MessageEntity
-import com.hakkanshah.wingman.overlay.Conflict
 import com.hakkanshah.wingman.overlay.Fix
+import com.hakkanshah.wingman.overlay.PeekLayout
 import com.hakkanshah.wingman.overlay.PanelActions
 import com.hakkanshah.wingman.overlay.PanelLayout
 import com.hakkanshah.wingman.overlay.PanelState
@@ -56,6 +67,7 @@ import com.hakkanshah.wingman.ui.chats.DetailActions
 import com.hakkanshah.wingman.ui.chats.DetailTab
 import com.hakkanshah.wingman.ui.home.HomeLayout
 import com.hakkanshah.wingman.ui.home.HomeState
+import com.hakkanshah.wingman.ui.onboarding.LocalHeldShot
 import com.hakkanshah.wingman.ui.onboarding.OnboardingLayout
 import com.hakkanshah.wingman.ui.providers.Check
 import com.hakkanshah.wingman.ui.providers.ProviderLayout
@@ -84,12 +96,16 @@ class ScreensTest {
         ConversationRow(3, Platform.TELEGRAM, "Ananya", false, false, "ok see you then", now - 86_400_000, 57),
     )
     private val panel = PanelState(
-        "Rohan Mehta", "Remembers 1,284 messages seen on screen", "dinner at 8 tonight? that new place near the station",
-        suggestions = listOf(Suggestion("natural", "yes, 8 works. meet you outside the station?"), Suggestion("natural", "in! see you at 8"), Suggestion("natural", "could we do 8:30? I finish late today")), source = "Groq, gpt-oss-120b",
+        "Rohan Mehta",
+        suggestions = listOf(Suggestion("natural", "yes, 8 works. meet you outside the station?"), Suggestion("short", "in! see you at 8"), Suggestion("alternative", "could we do 8:30? I finish late today, and the metro has been slow all week")),
     )
 
-    private fun shoot(name: String, dark: Boolean, content: @Composable () -> Unit) {
-        rule.setContent { WingmanTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT, content) }
+    private fun shoot(name: String, dark: Boolean, shot: Int = 0, content: @Composable () -> Unit) {
+        rule.setContent { CompositionLocalProvider(LocalHeldShot provides shot) { WingmanTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT, content) } }
+        save(name)
+    }
+
+    private fun save(name: String) {
         val folder = ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir("screens")
         File(folder, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -97,40 +113,57 @@ class ScreensTest {
     @Composable private fun SmallPhoneLargeText(content: @Composable () -> Unit) =
         DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(1.5f), content)
 
-    @Composable private fun Panel(s: PanelState, a: PanelActions = PanelActions()) = PanelLayout(s, a, animate = false)
+    @Composable private fun Panel(s: PanelState, a: PanelActions = PanelActions()) =
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B141A)).padding(bottom = 60.dp), Alignment.BottomCenter) { PanelLayout(s, a, animate = false) }
 
-    @Test fun panelDark() {
+    @Test fun oneTapPicksAReplyOnce() {
         val used = mutableListOf<String>()
-        shoot("panel-dark", true) { Panel(panel, PanelActions(use = { t, _, _ -> used += t })) }
-        rule.onAllNodesWithText("Insert")[1].performClick()
+        shoot("panel-dark", true) { Panel(panel, PanelActions(use = { used += it })) }
+        rule.onNodeWithText("in! see you at 8").performClick()
+        rule.onNodeWithText("in! see you at 8").performClick()
         assertEquals(listOf("in! see you at 8"), used)
     }
-    @Test fun panelLight() { shoot("panel-light", false) { Panel(panel.copy(draft = "ok i will")) }; rule.onNodeWithText("Rewrite draft").assertExists() }
-    @Test fun panelWorking() { rule.mainClock.autoAdvance = false; shoot("panel-working", true) { Panel(panel.copy(working = true, suggestions = panel.suggestions.take(1), source = null)) } }
+    @Test fun toolsForOwnTextOnlyWithADraft() {
+        shoot("panel-light", false) { Panel(panel.copy(draft = "ok i will")) }
+        rule.onNodeWithText("Fix my text").assertExists()
+    }
+    @Test fun noDraftNoTextTools() { rule.setContent { WingmanTheme(ThemeMode.DARK) { Panel(panel) } }; rule.onNodeWithText("Fix my text").assertDoesNotExist(); rule.onNodeWithText("Funny").assertExists() }
+    @Test fun panelWorking() { rule.mainClock.autoAdvance = false; shoot("panel-working", true) { Panel(panel.copy(working = true, suggestions = panel.suggestions.take(1))) } }
     @Test fun panelProblem() {
         var opened = false
-        shoot("panel-problem", false) { Panel(panel.copy(suggestions = emptyList(), source = null, problem = Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)), PanelActions(providers = { opened = true })) }
+        shoot("panel-problem", false) { Panel(panel.copy(suggestions = emptyList(), problem = Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)), PanelActions(providers = { opened = true })) }
         rule.onNodeWithText("Set up providers").performClick()
         assertTrue(opened)
     }
-    @Test fun panelDraft() {
-        var call: Triple<String, Boolean, Boolean>? = null
-        shoot("panel-draft", true) { Panel(panel.copy(conflict = Conflict("in! see you at 8", "wait let me check")), PanelActions(use = { t, o, ap -> call = Triple(t, o, ap) })) }
-        rule.onNodeWithText("Replace it").performClick()
-        assertEquals(Triple("in! see you at 8", true, false), call)
+    @Test fun peek() {
+        val long = "could we do 8:30? I finish late today, and the metro has been slow all week"
+        var used = false; var more = false
+        shoot("peek", true) { Box(Modifier.fillMaxSize().background(Color(0xFF0B141A)).padding(bottom = 60.dp), Alignment.BottomEnd) { PeekLayout(long, { used = true }, { more = true }, animate = false) } }
+        rule.onNodeWithText(long).performClick()
+        rule.onNodeWithContentDescription("Wingman").assertIsDisplayed().performClick()
+        assertTrue(used && more)
     }
-    @Test fun panelEdit() { shoot("panel-edit", false) { Panel(panel.copy(editing = 0 to panel.suggestions[0].text)) } }
+    @Test fun panelTyping() { shoot("panel-typing", true) { Panel(panel.copy(typing = true, instruction = "say I'll be late")) }; rule.onNodeWithContentDescription("Write it").assertIsDisplayed() }
 
     private val home = HomeState(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", rows, true)
-    @Test fun homeDark() { shoot("home-dark", true) { HomeLayout(home, on, {}, { _, _ -> }, {}, {}, {}, {}) }; rule.onNodeWithText("Rohan Mehta").assertExists() }
-    @Test fun homeLight() { shoot("home-light", false) { HomeLayout(home, on, {}, { _, _ -> }, {}, {}, {}, {}) } }
-    @Test fun homeNoAccess() { shoot("home-off", false) { HomeLayout(home.copy(recent = emptyList()), Access(false, false, false), {}, { _, _ -> }, {}, {}, {}, {}) }; rule.onNodeWithText("Turn it on").assertIsDisplayed() }
+    @Test fun homeDark() { shoot("home-dark", true) { HomeLayout(home, on, {}, {}, {}, {}, {}) }; rule.onNodeWithText("Rohan Mehta").assertExists() }
+    @Test fun homeLight() { shoot("home-light", false) { HomeLayout(home, on, {}, {}, {}, {}, {}) } }
+    @Test fun homeNoAccess() { shoot("home-off", false) { HomeLayout(home.copy(recent = emptyList()), Access(false, false, false), {}, {}, {}, {}, {}) }; rule.onNodeWithText("Turn it on").assertIsDisplayed() }
 
-    @Test fun onboarding0() = shoot("onboarding-0", true) { OnboardingLayout(0, Settings(), on, {}, { _, _ -> }, {}) }
+    @Test fun onboarding0() = shoot("onboarding-0", true, 2) { OnboardingLayout(0, Settings(), on, {}, { _, _ -> }, {}) }
     @Test fun onboarding2() {
-        shoot("onboarding-2", false) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) }
+        shoot("onboarding-2", false, 2) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) }
         rule.onNodeWithText("I agree, open settings").assertIsDisplayed()
         rule.onNodeWithText("It never presses send", substring = true).assertExists()
+    }
+    @Test fun onboardingApps() = shoot("onboarding-1", false) { OnboardingLayout(1, Settings(enabledPackages = setOf("com.whatsapp")), on, {}, { _, _ -> }, {}) }
+    @Test fun onboardingNotifications() = shoot("onboarding-3", true, 1) { OnboardingLayout(3, Settings(), Access(true, false, false), {}, { _, _ -> }, {}) }
+    @Test fun onboardingButton() = shoot("onboarding-4", false, 1) { OnboardingLayout(4, Settings(), Access(true, true, false), {}, { _, _ -> }, {}) }
+    @Test fun onboardingRestricted() {
+        rule.setContent { CompositionLocalProvider(LocalHeldShot provides 1) { WingmanTheme(ThemeMode.DARK) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) } } }
+        rule.onNodeWithText("Does Android say it's restricted?").performScrollTo().performClick()
+        rule.onNodeWithText("Open App info").assertIsDisplayed()
+        save("onboarding-restricted")
     }
     @Test fun onboardingSmallPhoneLargeText() = shoot("onboarding-small", true) { SmallPhoneLargeText { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) } }
     @Test fun panelSmallPhoneLargeText() = shoot("panel-small", true) { SmallPhoneLargeText { Panel(panel) } }
@@ -163,12 +196,19 @@ class ScreensTest {
         val shown = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)).fetchSemanticsNode().config
         assertEquals("•".repeat(10), shown[SemanticsProperties.EditableText].text)
     }
-    @Test fun settings() = shoot("settings", true) { SettingsLayout(Settings(enabledPackages = setOf("com.whatsapp")), on, {}, {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun settings() = shoot("settings", true) { SettingsLayout(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun more() = shoot("more", false) { MoreSettingsLayout(Settings(), on, {}, {}, {}, {}) }
+    @Test fun choice() {
+        var tone = Tone.NATURAL
+        shoot("choice", true) { Column(Modifier.background(Color(0xFF0B0B0C)).padding(22.dp)) { ChoiceRow("How replies sound", Tone.entries.map { it to it.label }, tone, startOpen = true) { tone = it } } }
+        rule.onNodeWithText("Sarcastic").performClick()
+        assertEquals(Tone.SARCASTIC, tone)
+    }
 
     @Test fun intro0() = intro(.2f)
     @Test fun intro1() = intro(.38f)
     @Test fun intro2() = intro(.6f)
     @Test fun intro3() = intro(.8f)
     @Test fun intro4() = intro(.95f)
-    private fun intro(t: Float) = shoot("intro-${(t * 100).toInt()}", false) { HomeLayout(home, on, {}, { _, _ -> }, {}, {}, {}, {}); Canvas(Modifier.fillMaxSize()) { introFrame(t) } }
+    private fun intro(t: Float) = shoot("intro-${(t * 100).toInt()}", false) { HomeLayout(home, on, {}, {}, {}, {}, {}); Canvas(Modifier.fillMaxSize()) { introFrame(t) } }
 }

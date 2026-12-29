@@ -16,8 +16,8 @@ data class ActiveChat(
 )
 
 sealed interface InsertResult {
-    data object Inserted : InsertResult
-    data class DraftExists(val draft: String) : InsertResult
+    /** [replaced] is what the user had typed before, if anything, so that it can be put back. */
+    data class Inserted(val replaced: String?) : InsertResult
     data object WrongChat : InsertResult
 
     /** Typing was not possible. The text is on the clipboard and the user can paste it. */

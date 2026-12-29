@@ -1,5 +1,8 @@
 package com.hakkanshah.wingman.ui.chats
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -63,7 +66,9 @@ fun ChatsScreen(onBack: () -> Unit, vm: ChatsViewModel = hiltViewModel(), onOpen
 
 @Composable
 fun ChatsLayout(query: String, onQuery: (String) -> Unit, platform: Platform?, onPlatform: (Platform?) -> Unit, chats: List<ConversationRow>?, onBack: () -> Unit, onOpen: (Long) -> Unit) = Screen("Chats", onBack) {
-    Field(query, onQuery, "", Modifier.padding(horizontal = Space.edge, vertical = Space.tight), placeholder = "Search by name or message")
+    // The field owns its text. Going through the view model and back could lose fast typing.
+    var typed by rememberSaveable { mutableStateOf(query) }
+    Field(typed, { typed = it; onQuery(it) }, "", Modifier.padding(horizontal = Space.edge, vertical = Space.tight), placeholder = "Search by name or message")
     Tabs(listOf(null to "All") + Platform.entries.map { it to it.label }, platform, padding = PaddingValues(horizontal = Space.edge), onSelect = onPlatform)
     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
         if (chats != null && chats.isEmpty()) item {

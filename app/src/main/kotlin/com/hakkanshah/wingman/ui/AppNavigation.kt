@@ -25,6 +25,7 @@ import com.hakkanshah.wingman.ui.onboarding.OnboardingScreen
 import com.hakkanshah.wingman.ui.providers.ProviderScreen
 import com.hakkanshah.wingman.ui.providers.ProvidersScreen
 import com.hakkanshah.wingman.ui.settings.DiagnosticsScreen
+import com.hakkanshah.wingman.ui.settings.MoreSettingsScreen
 import com.hakkanshah.wingman.ui.settings.SettingsScreen
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
@@ -55,7 +56,8 @@ fun AppNavigation(onboarded: Boolean, open: String?, onOpened: () -> Unit) {
         composable("context/{id}", listOf(navArgument("id") { type = NavType.LongType })) { ContextScreen(back) }
         composable("providers") { ProvidersScreen(back) { nav.navigate("provider/${it.id}") } }
         composable("provider/{provider}") { e -> ProviderScreen(ProviderId.fromId(e.arguments!!.getString("provider")!!)!!, back) }
-        composable("settings") { SettingsScreen(back, onProviders = { nav.navigate("providers") }, onDiagnostics = { nav.navigate("diagnostics") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
+        composable("settings") { SettingsScreen(back, onProviders = { nav.navigate("providers") }, onMore = { nav.navigate("more") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
+        composable("more") { MoreSettingsScreen(back, onDiagnostics = { nav.navigate("diagnostics") }) }
         composable("diagnostics") { DiagnosticsScreen(back) }
     }
 }

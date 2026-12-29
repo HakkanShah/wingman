@@ -7,8 +7,8 @@ import com.hakkanshah.wingman.core.capture.ScreenReading
 data class InsertionTicket(val conversationId: Long, val packageName: String, val title: String)
 
 sealed interface InsertionCheck {
-    data object Ok : InsertionCheck
-    data class NeedsDraftDecision(val draft: String) : InsertionCheck
+    /** [draft] is text the user had typed, which the reply will replace and Undo brings back. */
+    data class Ok(val draft: String?) : InsertionCheck
     data object WrongConversation : InsertionCheck
     data object NoInput : InsertionCheck
 }
@@ -21,7 +21,6 @@ object InsertionGuard {
             ConversationResolver.normalize(reading.title) != ConversationResolver.normalize(ticket.title) ||
             liveConversationId != ticket.conversationId -> InsertionCheck.WrongConversation
         !reading.hasInput -> InsertionCheck.NoInput
-        !reading.draft.isNullOrBlank() -> InsertionCheck.NeedsDraftDecision(reading.draft)
-        else -> InsertionCheck.Ok
+        else -> InsertionCheck.Ok(reading.draft?.takeIf { it.isNotBlank() })
     }
 }

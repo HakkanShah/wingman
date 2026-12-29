@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.hakkanshah.wingman.core.context.Spice
 import com.hakkanshah.wingman.core.context.Tone
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -25,6 +26,8 @@ data class Settings(
     val enabledPackages: Set<String> = emptySet(),
     val readNotifications: Boolean = true,
     val bubble: Boolean = true,
+    /** Offer one reply without being asked. Off by default because it sends chat to the provider on its own. */
+    val peek: Boolean = false,
     val bubbleSizeDp: Int = 52,
     val bubbleRight: Boolean = true,
     val bubbleY: Float = 0.45f,
@@ -36,6 +39,7 @@ data class Settings(
     val allowFallback: Boolean = true,
     val autoSummary: Boolean = true,
     val tone: Tone = Tone.NATURAL,
+    val spice: Spice = Spice.FITS,
     /** Empty means "follow the chat". */
     val replyLanguage: String = "",
 )
@@ -50,6 +54,8 @@ class SettingsStore(private val context: Context) {
         val bubbleSize = intPreferencesKey("bubble_size")
         val bubbleRight = booleanPreferencesKey("bubble_right")
         val bubbleY = floatPreferencesKey("bubble_y")
+        val spice = stringPreferencesKey("spice")
+        val peek = booleanPreferencesKey("peek")
         val haptics = booleanPreferencesKey("haptics")
         val theme = stringPreferencesKey("theme")
         val retention = intPreferencesKey("retention")
@@ -70,6 +76,7 @@ class SettingsStore(private val context: Context) {
             p[K.packages] = s.enabledPackages
             p[K.notifications] = s.readNotifications
             p[K.bubble] = s.bubble
+            p[K.peek] = s.peek
             p[K.bubbleSize] = s.bubbleSizeDp
             p[K.bubbleRight] = s.bubbleRight
             p[K.bubbleY] = s.bubbleY
@@ -80,6 +87,7 @@ class SettingsStore(private val context: Context) {
             p[K.fallback] = s.allowFallback
             p[K.autoSummary] = s.autoSummary
             p[K.tone] = s.tone.name
+            p[K.spice] = s.spice.name
             p[K.language] = s.replyLanguage
         }
     }
@@ -94,6 +102,7 @@ class SettingsStore(private val context: Context) {
             enabledPackages = p[K.packages] ?: d.enabledPackages,
             readNotifications = p[K.notifications] ?: d.readNotifications,
             bubble = p[K.bubble] ?: d.bubble,
+            peek = p[K.peek] ?: d.peek,
             bubbleSizeDp = p[K.bubbleSize] ?: d.bubbleSizeDp,
             bubbleRight = p[K.bubbleRight] ?: d.bubbleRight,
             bubbleY = p[K.bubbleY] ?: d.bubbleY,
@@ -104,6 +113,7 @@ class SettingsStore(private val context: Context) {
             allowFallback = p[K.fallback] ?: d.allowFallback,
             autoSummary = p[K.autoSummary] ?: d.autoSummary,
             tone = Tone.entries.firstOrNull { it.name == p[K.tone] } ?: d.tone,
+            spice = Spice.entries.firstOrNull { it.name == p[K.spice] } ?: d.spice,
             replyLanguage = p[K.language] ?: d.replyLanguage,
         )
     }

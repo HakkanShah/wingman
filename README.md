@@ -1,6 +1,6 @@
 # Wingman
 
-An Android app that helps you answer messages. It remembers your chats on your phone and suggests three replies inside WhatsApp, WhatsApp Business and Telegram. You pick one, edit it if you want, and press send yourself. Wingman never sends anything.
+An Android app that helps you answer messages. It remembers your chats on your phone and suggests three replies inside WhatsApp, WhatsApp Business and Telegram. Tap one and it goes into the message box, where you can change it and press send yourself. Wingman never sends anything.
 
 - Android 10 or later. Built with Android 13 phones such as the Realme 8i in mind.
 - Bring your own key: Groq, Google Gemini, OpenRouter, Cloudflare Workers AI, or any OpenAI-compatible server.
@@ -13,7 +13,9 @@ An Android app that helps you answer messages. It remembers your chats on your p
 3. Turn on the accessibility service. Android 13 and later block this for apps installed from a file: open **App info**, tap the three dots, choose **Allow restricted settings**, then turn on **Wingman reply assistant** under Accessibility.
 4. Allow notification access (optional) and display over other apps (recommended).
 5. In **AI providers**, add a key, read the data note, agree to it, tap **Test**, then **Save**.
-6. Open a chat and tap the floating button.
+6. Open a chat, tap the W, and tap a reply.
+
+The setup screens show each of these steps as a short animation.
 
 On Realme, Oppo and other phones that stop background apps, also allow auto-launch and unrestricted battery use for Wingman.
 

@@ -16,12 +16,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -103,10 +108,12 @@ val WingShape: Shape = GenericShape { size, _ ->
     moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width - cut, size.height); lineTo(0f, size.height); close()
 }
 
-/** The reply panel's top edge climbs from left to right. */
-fun climbShape(density: Density): Shape = GenericShape { size, _ ->
-    val rise = with(density) { 26.dp.toPx() }
-    moveTo(0f, rise); lineTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
+/** [FlightShape] for things that can grow tall: the lean stops at [most], so text never meets the edge. */
+fun leanShape(most: Dp): Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val cut = (size.height * LEAN).coerceAtMost(with(density) { most.toPx() })
+        return Outline.Generic(Path().apply { moveTo(cut, 0f); lineTo(size.width, 0f); lineTo(size.width - cut, size.height); lineTo(0f, size.height); close() })
+    }
 }
 
 @Composable

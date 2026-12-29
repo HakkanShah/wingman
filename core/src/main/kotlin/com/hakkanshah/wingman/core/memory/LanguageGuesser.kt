@@ -1,11 +1,12 @@
 package com.hakkanshah.wingman.core.memory
 
 import com.hakkanshah.wingman.core.model.ChatMessage
+import com.hakkanshah.wingman.core.model.Direction
 
 /** Names the language of a chat well enough to stop a model from drifting into formal English. */
 object LanguageGuesser {
     private val hinglish = "hai hain nahi nhi kya kyu kyun kaise kab kahan kaha acha accha theek thik haan bhai yaar mein mai tum aap tera mera kar karo karna raha rahi hoga gaya gya chal chalo abhi kal bol bata matlab sahi bas wala wali aaj toh koi kuch".split(' ').toSet()
-    private val banglish = "ami tumi apni achi acho ache bhalo valo kemon kothay kobe keno hobe hoyeche korbo korchi korche jabo jachi asbo ashbo bolo bolchi thik amar tomar amader khub ekhon ajke kalke nai nei ki dada didi bujhlam accha".split(' ').toSet()
+    private val banglish = "ami tumi apni achi acho ache bhalo valo kemon kothay kobe keno hobe hoyeche korbo korchi korche jabo jachi asbo ashbo bolo bolchi thik amar tomar amader khub ekhon ajke kalke nai nei ki dada didi bujhlam accha kichu kothai ekhane ekhaney okhane korchis achis jabi asbi kene hobek parbo parchi lagche dekha hocche".split(' ').toSet()
 
     fun guess(text: String): String? {
         var deva = 0; var beng = 0; var latin = 0; var other = 0
@@ -30,8 +31,8 @@ object LanguageGuesser {
         }
     }
 
-    /** The newest messages weigh the most, since people switch language mid-chat. */
+    /** The newest messages weigh the most, and the user's own count double: the reply has to sound like them. */
     fun ofConversation(recent: List<ChatMessage>): String? =
-        recent.takeLast(8).mapIndexedNotNull { i, m -> guess(m.text)?.let { it to i + 1 } }
+        recent.takeLast(8).mapIndexedNotNull { i, m -> guess(m.text)?.let { it to (i + 1) * if (m.direction == Direction.OUTGOING) 2 else 1 } }
             .groupBy({ it.first }, { it.second }).maxByOrNull { it.value.sum() }?.key
 }

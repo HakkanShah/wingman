@@ -137,7 +137,10 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
 
     /** The front-most app window, but only if it belongs to an app the user enabled. */
     private fun messagingRoot(s: Settings): AccessibilityNodeInfo? {
-        val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        // Wingman's own floating windows sit on top of the chat and must not count as leaving it.
+        val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.let { all ->
+            if (overlay.open) all.filter { it.root?.packageName?.toString() != packageName } else all
+        }
         val front = apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { it.layer } ?: return rootInActiveWindow?.takeIf { it.packageName?.toString() in s.enabledPackages }
         return front.root?.takeIf { it.packageName?.toString() in s.enabledPackages }
     }
@@ -159,9 +162,9 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         serviceInfo = info
     }
 
-    override suspend fun insert(ticket: InsertionTicket, text: String, overDraft: Boolean, append: Boolean): InsertResult {
+    override suspend fun insert(ticket: InsertionTicket, text: String): InsertResult {
         val adapter = adapters.forPackage(ticket.packageName) ?: return copy(text)
-        // The panel has just closed; give the messaging app a moment to become the front window again.
+        // The panel may still hold the keyboard for a moment.
         var root: AccessibilityNodeInfo? = null
         for (attempt in 0 until 10) {
             root = messagingRoot(settings)?.takeIf { it.packageName?.toString() == ticket.packageName }
@@ -171,23 +174,21 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         val live = root ?: return InsertResult.WrongChat
         val reading = withContext(Dispatchers.Default) { adapter.read(NodeSnapshot.of(live), ticket.packageName) }
         val id = reading?.let { withContext(Dispatchers.IO) { repo.get().identify(it) } }
-        val existing = when (val check = InsertionGuard.check(ticket, id, reading)) {
+        val replaced = when (val check = InsertionGuard.check(ticket, id, reading)) {
             InsertionCheck.WrongConversation -> return InsertResult.WrongChat
             InsertionCheck.NoInput -> return copy(text)
-            is InsertionCheck.NeedsDraftDecision -> if (overDraft || append) check.draft else return InsertResult.DraftExists(check.draft)
-            InsertionCheck.Ok -> null
+            is InsertionCheck.Ok -> check.draft?.takeIf { it.trim() != text.trim() }
         }
-        val value = if (append && existing != null) "${existing.trimEnd()} $text" else text
         val input = NodeSnapshot.find(live, adapter::isInput) ?: return copy(text)
         input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val typed = input.performAction(
             AccessibilityNodeInfo.ACTION_SET_TEXT,
-            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) },
+            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) },
         )
         delay(120)
         // Some apps report success and change nothing, so trust only what the field now says.
-        val confirmed = typed && (!input.refresh() || input.text?.toString()?.trim() == value.trim())
-        return if (confirmed) InsertResult.Inserted else copy(text)
+        val confirmed = typed && (!input.refresh() || input.text?.toString()?.trim() == text.trim())
+        return if (confirmed) InsertResult.Inserted(replaced) else copy(text)
     }
 
     private fun copy(text: String): InsertResult {

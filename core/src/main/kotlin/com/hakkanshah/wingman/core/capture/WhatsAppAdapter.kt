@@ -45,7 +45,8 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
             // A group header lists members ("Asha, Ravi, You") where a contact shows presence.
             isGroup = sawGroupSender || subtitle.count { it == ',' } >= 1 && !subtitle.contains("last seen", ignoreCase = true),
             messages = messages,
-            draft = input?.draftText(),
+            // The microphone gives way to a send button as soon as anything is typed.
+            draft = input?.draftText(looksEmpty = root.findId("voice_note_btn") != null && root.findId("send") == null),
             hasInput = input != null,
         )
     }
@@ -93,8 +94,19 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
 
 internal fun String.clean(): String = ClockText.normalizeSpaces(this).trim()
 
-internal fun UiNode.draftText(): String? {
+/**
+ * What the user typed, or null. Some apps report the grey "Message" placeholder as ordinary text with
+ * no hint attached, so a known placeholder, or a short text while the app itself shows an
+ * empty message box ([looksEmpty]), is not a draft.
+ */
+internal fun UiNode.draftText(looksEmpty: Boolean = false): String? {
     if (showingHint) return null
     val value = text?.clean().orEmpty()
-    return value.takeIf { it.isNotEmpty() && it != hint?.clean() }
+    if (value.isEmpty() || value == hint?.clean() || value.lowercase().trimEnd('.', '…', ' ') in PLACEHOLDERS) return null
+    return value.takeUnless { looksEmpty && it.length <= 24 }
 }
+
+private val PLACEHOLDERS = setOf(
+    "message", "type a message", "write a message", "मैसेज", "मैसेज लिखें", "संदेश", "मेसेज", "মেসেজ", "মেসেজ লিখুন", "বার্তা",
+    "پیغام", "رسالة", "mensaje", "mensagem", "nachricht", "messaggio", "pesan", "செய்தி", "సందేశం",
+)

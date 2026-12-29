@@ -52,6 +52,19 @@ class CaptureTest {
         assertNull(tg.read(telegram(cells = emptyList()), "org.telegram.messenger")!!.draft)
     }
 
+    @Test fun `placeholder reported as plain text is not a draft`() {
+        fun box(text: String, button: String) = whatsApp(rows = emptyList()).let { r ->
+            r.copy(children = r.children.filterNot { it.editable } +
+                UiNode("android.widget.EditText", "com.whatsapp:id/entry", text = text, editable = true, bounds = Bounds(120, 2180, 900, 2280)) +
+                UiNode("android.widget.ImageButton", "com.whatsapp:id/$button", bounds = Bounds(920, 2180, 1060, 2280)))
+        }
+        fun draft(text: String, button: String) = wa.read(box(text, button), "com.whatsapp")!!.draft
+        assertNull(draft("Message", "voice_note_btn"))
+        assertNull(draft("Message", "some_new_button"))
+        assertNull(draft("Beskjed", "voice_note_btn"))
+        assertEquals("message me later", draft("message me later", "send"))
+    }
+
     @Test fun `screens that are not conversations yield nothing`() {
         assertNull(wa.read(UiNode("android.widget.FrameLayout", children = listOf(UiNode(text = "Chats"))), "com.whatsapp"))
         assertNull(tg.read(UiNode("android.widget.FrameLayout", children = listOf(UiNode(text = "Telegram"))), "org.telegram.messenger"))

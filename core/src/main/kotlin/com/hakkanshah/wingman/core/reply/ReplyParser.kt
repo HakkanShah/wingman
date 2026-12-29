@@ -18,6 +18,7 @@ object ReplyParser {
     private val listItem = Regex("""^\s*(?:\d+[.)]|[-*•])\s+(.+)$""")
     private val preamble = Regex("""(?i)^(sure|certainly|of course|here (are|is|'s)|okay, here)\b.*[:!.]\s*$""")
     private val label = Regex("""(?i)^\**(natural|short|alternative|casual|reply|option)\s*\d*\**\s*[:\-–]\s*""")
+    private val longDash = Regex("""\s*[—–]\s+|\s+[—–]\s*|(?<=\p{L})—(?=\p{L})""")
     private val leaks = Regex("""(?i)<<CHAT-|ghostwrite|system prompt|"replies"\s*:|\bUNCLEAR SENDER\b|^THEM \(|^USER:""")
 
     fun parse(raw: String): List<Suggestion> {
@@ -76,7 +77,8 @@ object ReplyParser {
     }
 
     private fun tidy(s: String): String {
-        var t = label.replace(s.trim(), "").trim()
+        // Nobody types a long dash in a chat, and models cannot stop doing it.
+        var t = label.replace(s.trim(), "").trim().replace(longDash, ", ")
         for ((a, b) in listOf('"' to '"', '“' to '”', '\'' to '\'')) {
             if (t.length > 2 && t.first() == a && t.last() == b && t.count { it == a || it == b } == 2) t = t.substring(1, t.length - 1).trim()
         }

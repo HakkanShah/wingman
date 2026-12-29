@@ -22,6 +22,7 @@ import com.hakkanshah.wingman.core.reply.ReplyParser
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.ProviderStore
+import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.data.db.FeedbackEntity
 import com.hakkanshah.wingman.data.db.WingmanDatabase
@@ -46,7 +47,7 @@ data class GeneratedReplies(val suggestions: List<Suggestion>, val provider: Pro
 /** What would be sent, exactly as it would be sent. Backs the "See what is sent" screen. */
 data class ContextPreview(val context: AssembledContext, val messages: List<PromptMessage>, val firstProvider: ProviderId?)
 
-/** Joins local memory with the provider router. Nothing here runs unless the user asked for a reply. */
+/** Joins local memory with the provider router. Runs when the user asks for a reply, or has switched on "Suggest before I ask". */
 @Singleton
 class ReplyEngine @Inject constructor(
     private val db: WingmanDatabase,
@@ -66,7 +67,7 @@ class ReplyEngine @Inject constructor(
     suspend fun generate(conversationId: Long, options: ReplyOptions, onPartial: (List<Suggestion>) -> Unit): GeneratedReplies = withContext(Dispatchers.Default) {
         val s = settings.settings.first()
         val context = assemble(conversationId, s.tokenBudget)
-        val request = request(context, options, s.replyLanguage)
+        val request = request(context, options, s)
         // The random fence differs per request, so the key is built with a fixed one.
         val key = CacheKey(conversationId, PromptBuilder.build(request, "<<KEY>>").joinToString("\n") { it.text })
         cache.get(key)?.takeIf { System.currentTimeMillis() - it.at < CACHE_MS }?.let { return@withContext it.replies.copy(cached = true) }
@@ -93,11 +94,11 @@ class ReplyEngine @Inject constructor(
     suspend fun preview(conversationId: Long): ContextPreview = withContext(Dispatchers.Default) {
         val s = settings.settings.first()
         val context = assemble(conversationId, s.tokenBudget)
-        ContextPreview(context, PromptBuilder.build(request(context, ReplyOptions(s.tone), s.replyLanguage), "<<CHAT-EXAMPLE>>"), providers.current().firstOrNull { it.usable }?.id)
+        ContextPreview(context, PromptBuilder.build(request(context, ReplyOptions(s.tone), s), "<<CHAT-EXAMPLE>>"), providers.current().firstOrNull { it.usable }?.id)
     }
 
-    private fun request(context: AssembledContext, o: ReplyOptions, language: String) = ReplyRequest(
-        if (language.isBlank()) context else context.copy(language = language), o.tone, o.instruction, o.task, o.avoid,
+    private fun request(context: AssembledContext, o: ReplyOptions, s: Settings) = ReplyRequest(
+        if (s.replyLanguage.isBlank()) context else context.copy(language = s.replyLanguage), o.tone, o.instruction, s.spice, o.task, o.avoid,
     )
 
     private suspend fun assemble(id: Long, budget: Int): AssembledContext {

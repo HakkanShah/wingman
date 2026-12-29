@@ -5,7 +5,6 @@ import com.hakkanshah.wingman.core.ai.NoProviderException
 import com.hakkanshah.wingman.core.context.ReplyTask
 import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.model.Direction
-import com.hakkanshah.wingman.core.model.HistoryCoverage
 import com.hakkanshah.wingman.core.reply.InsertionTicket
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.db.WingmanDatabase
@@ -20,12 +19,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Mode(val label: String) { REPLY("Reply"), CONTINUE("Keep it going"), REWRITE("Rewrite draft"), GRAMMAR("Fix draft"), TRANSLATE("Translate draft") }
+enum class Mode(val label: String) { REPLY("Reply"), GRAMMAR("Fix my text"), REWRITE("Say it better"), TRANSLATE("Translate") }
 
 data class PanelState(
     val title: String,
-    val memory: String = "",
-    val latest: String? = null,
     val draft: String? = null,
     val mode: Mode = Mode.REPLY,
     val tone: Tone = Tone.NATURAL,
@@ -33,19 +30,15 @@ data class PanelState(
     val language: String = "English",
     val suggestions: List<Suggestion> = emptyList(),
     val working: Boolean = false,
-    val source: String? = null,
     val problem: Problem? = null,
-    /** Index of the suggestion being edited, and its text so far. */
-    val editing: Pair<Int, String>? = null,
-    /** A reply waiting for the user to say what happens to the text already in the message box. */
-    val conflict: Conflict? = null,
+    /** The user is telling Wingman what to say. */
+    val typing: Boolean = false,
 )
 
-data class Conflict(val reply: String, val draft: String)
 data class Problem(val text: String, val fix: Fix)
 enum class Fix { RETRY, PROVIDERS, NONE }
 
-/** One opening of the reply panel. Bound to a single chat for its whole life. */
+/** One opening of the replies. Bound to a single chat for its whole life. */
 class ReplySession(
     private val chat: ActiveChat,
     private val engine: ReplyEngine,
@@ -55,10 +48,7 @@ class ReplySession(
 ) {
     val ticket: InsertionTicket? = chat.conversationId?.let { InsertionTicket(it, chat.reading.packageName, chat.reading.title) }
     val state = MutableStateFlow(
-        PanelState(
-            title = chat.reading.title, draft = chat.reading.draft, tone = defaultTone,
-            latest = chat.reading.messages.lastOrNull { it.direction == Direction.INCOMING }?.text,
-        ),
+        PanelState(title = chat.reading.title, draft = chat.reading.draft, tone = defaultTone, working = true),
     )
     private var job: Job? = null
     private val shown = mutableListOf<String>()
@@ -75,33 +65,23 @@ class ReplySession(
             val c = db.conversations().get(id)
             c?.tone?.let { saved -> Tone.entries.firstOrNull { it.name == saved } }?.let { t -> state.update { it.copy(tone = t) } }
             val count = db.messages().observeCount(id).first()
-            val coverage = HistoryCoverage.of(db.messages().sources(id).toSet())
-            state.update { it.copy(memory = memoryLine(count, coverage, chat.captureEnabled)) }
             if (!chat.captureEnabled && count == 0) state.update { it.copy(problem = Problem("Memory is off for this chat, so there is nothing to base a reply on. Turn it on from Wingman's chat list.", Fix.NONE)) }
             else generate()
         }
     }
 
-    private fun memoryLine(count: Int, coverage: HistoryCoverage, enabled: Boolean): String {
-        val n = if (count == 1) "1 message" else "%,d messages".format(count)
-        return when {
-            !enabled -> "Memory is off for this chat"
-            coverage == HistoryCoverage.NONE -> "Nothing remembered yet"
-            coverage == HistoryCoverage.IMPORTED -> "Remembers $n, imported history included"
-            coverage == HistoryCoverage.NOTIFICATIONS_ONLY -> "$n from notifications, your side is missing"
-            else -> "Remembers $n seen on screen"
-        }
+    fun setTone(t: Tone) {
+        val s = state.value
+        if (t == s.tone && s.mode == Mode.REPLY) return
+        state.update { it.copy(tone = t, mode = Mode.REPLY) }
+        generate()
     }
-
-    fun setTone(t: Tone) { if (t != state.value.tone) { state.update { it.copy(tone = t) }; generate() } }
     fun setMode(m: Mode) { state.update { it.copy(mode = m) }; generate() }
     fun setInstruction(s: String) = state.update { it.copy(instruction = s.take(500)) }
     fun setLanguage(s: String) { state.update { it.copy(language = s) }; if (state.value.mode == Mode.TRANSLATE) generate() }
+    fun setTyping(on: Boolean) = state.update { it.copy(typing = on, instruction = if (on) it.instruction else "") }
+    fun write() { state.update { it.copy(typing = false, mode = Mode.REPLY) }; generate() }
     fun regenerate() = generate(fresh = true)
-
-    fun edit(i: Int) = state.update { s -> s.suggestions.getOrNull(i)?.let { s.copy(editing = i to it.text) } ?: s }
-    fun editText(text: String) = state.update { s -> s.copy(editing = s.editing?.copy(second = text)) }
-    fun cancelEdit() = state.update { it.copy(editing = null) }
 
     fun generate(fresh: Boolean = false) {
         val id = ticket?.conversationId ?: return
@@ -109,19 +89,19 @@ class ReplySession(
         val s = state.value
         val draft = s.draft.orEmpty()
         val task = when (s.mode) {
-            Mode.REPLY -> ReplyTask.Reply
-            Mode.CONTINUE -> ReplyTask.Continue
+            // When the user spoke last there is nothing to answer, so carry the conversation on instead.
+            Mode.REPLY -> if (s.instruction.isBlank() && chat.reading.messages.lastOrNull()?.direction == Direction.OUTGOING) ReplyTask.Continue else ReplyTask.Reply
             Mode.REWRITE -> ReplyTask.Rewrite(draft)
             Mode.GRAMMAR -> ReplyTask.FixGrammar(draft)
             Mode.TRANSLATE -> ReplyTask.Translate(draft, s.language)
         }
         if (fresh) shown += s.suggestions.map { it.text } else shown.clear()
-        state.update { it.copy(working = true, problem = null, suggestions = emptyList(), editing = null, source = null) }
+        state.update { it.copy(working = true, problem = null, suggestions = emptyList()) }
         job = scope.launch {
             try {
                 val options = ReplyOptions(s.tone, s.instruction.ifBlank { null }, task, shown.toList())
                 val result = engine.generate(id, options) { ready -> state.update { it.copy(suggestions = ready) } }
-                state.update { it.copy(working = false, suggestions = result.suggestions, source = "${result.provider.label}, ${result.model.substringAfterLast('/')}") }
+                state.update { it.copy(working = false, suggestions = result.suggestions) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NoProviderException) {
@@ -149,12 +129,7 @@ class ReplySession(
         }
     }
 
-    fun rememberUse(used: String) {
-        val id = ticket?.conversationId ?: return
-        val s = state.value
-        val original = s.editing?.let { s.suggestions.getOrNull(it.first)?.text } ?: used
-        engine.feedback(id, original, used)
-    }
+    fun rememberUse(used: String) { ticket?.let { engine.feedback(it.conversationId, used, used) } }
 
     fun close() { job?.cancel() }
 }

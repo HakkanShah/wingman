@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.hakkanshah.wingman.BuildConfig
 import com.hakkanshah.wingman.capture.CaptureState
+import com.hakkanshah.wingman.core.context.Spice
 import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.Exporter
@@ -45,7 +46,7 @@ import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.Screen
 import com.hakkanshah.wingman.ui.components.SectionTitle
 import com.hakkanshah.wingman.ui.components.SwitchRow
-import com.hakkanshah.wingman.ui.components.Tabs
+import com.hakkanshah.wingman.ui.components.ChoiceRow
 import com.hakkanshah.wingman.ui.onboarding.SUPPORTED_APPS
 import com.hakkanshah.wingman.ui.rememberAccess
 import com.hakkanshah.wingman.ui.theme.LocalWing
@@ -57,6 +58,7 @@ import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -71,6 +73,7 @@ class SettingsViewModel @Inject constructor(
     val capture: CaptureState,
 ) : ViewModel() {
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
+    val provider = providers.providers.map { list -> list.firstOrNull { it.usable }?.id?.label }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val notice = MutableStateFlow<String?>(null)
 
     fun update(change: (Settings) -> Settings) = viewModelScope.launch { store.update(change) }
@@ -95,48 +98,77 @@ class SettingsViewModel @Inject constructor(
     }
 }
 
-private val RETENTION = listOf(30 to "30 days", 90 to "3 months", 180 to "6 months", 365 to "1 year", 0 to "Until I delete them")
+private val RETENTION = listOf(30 to "30 days", 90 to "3 months", 180 to "6 months", 365 to "1 year", 0 to "Never")
 private val LANGUAGES = listOf("" to "Follow the chat", "English" to "English", "Hindi" to "Hindi", "Hinglish" to "Hinglish", "Bengali" to "Bengali", "Banglish" to "Banglish")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onProviders: () -> Unit, onDiagnostics: () -> Unit, onErased: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onProviders: () -> Unit, onMore: () -> Unit, onErased: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val s by vm.settings.collectAsStateWithLifecycle()
+    val provider by vm.provider.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) vm.export(it) }
     LaunchedEffect(notice) { notice?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); vm.notice.value = null } }
-    SettingsLayout(s, rememberAccess(), onBack, vm::update, vm::retention, onProviders, onDiagnostics, { export.launch("wingman-export.json") }, vm::deleteChats) { vm.erase(onErased) }
+    SettingsLayout(s, provider, onBack, vm::update, onProviders, onMore, { export.launch("wingman-export.json") }, vm::deleteChats) { vm.erase(onErased) }
 }
 
+/** The few things people change. Everything set once and forgotten lives under "More settings". */
 @Composable
 fun SettingsLayout(
-    s: Settings, access: Access, onBack: () -> Unit, update: ((Settings) -> Settings) -> Unit, onRetention: (Int) -> Unit,
-    onProviders: () -> Unit, onDiagnostics: () -> Unit, onExport: () -> Unit, onDeleteChats: () -> Unit, onErase: () -> Unit,
+    s: Settings, provider: String?, onBack: () -> Unit, update: ((Settings) -> Settings) -> Unit,
+    onProviders: () -> Unit, onMore: () -> Unit, onExport: () -> Unit, onDeleteChats: () -> Unit, onErase: () -> Unit,
 ) = Screen("Settings", onBack) {
     val context = LocalContext.current
     var ask by remember { mutableStateOf<String?>(null) }
-    var retention by remember { mutableStateOf<Int?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
         SectionTitle("Replies", Modifier.padding(top = 0.dp))
-        LinkRow("AI providers", detail = "Keys, models, order and limits", onClick = onProviders); Rule()
-        Label("Default tone"); Tabs(Tone.entries.map { it to it.label }, s.tone) { t -> update { it.copy(tone = t) } }; Rule()
-        Label("Language"); Tabs(LANGUAGES, s.replyLanguage) { l -> update { it.copy(replyLanguage = l) } }; Rule()
-        Label("How much of the chat to send", "More gives better replies and uses more of your provider's quota.")
-        Tabs(listOf(900 to "Less", 1800 to "Balanced", 3500 to "More"), s.tokenBudget) { b -> update { it.copy(tokenBudget = b) } }; Rule()
-        SwitchRow("Keep summaries up to date", s.autoSummary, detail = "After a reply, long chats get one extra request to fold new messages into the summary") { on -> update { it.copy(autoSummary = on) } }
+        LinkRow("AI provider", value = provider ?: "Add one", onClick = onProviders); Rule()
+        SwitchRow("Suggest before I ask", s.peek, detail = "A reply slides up when a new message arrives in an open chat. Each one sends that chat to your AI provider and uses a request.") { on -> update { it.copy(peek = on) } }; Rule()
+        ChoiceRow("How replies sound", Tone.entries.map { it to it.label }, s.tone) { t -> update { it.copy(tone = t) } }; Rule()
+        ChoiceRow("Slang and swearing", Spice.entries.map { it to it.label }, s.spice, "Unfiltered is for adults. Your AI provider may still refuse some things.") { x -> update { it.copy(spice = x) } }; Rule()
+        ChoiceRow("Language", LANGUAGES, s.replyLanguage) { l -> update { it.copy(replyLanguage = l) } }
 
-        SectionTitle("Button")
-        SwitchRow("Show it in chats", s.bubble) { on -> update { it.copy(bubble = on) } }; Rule()
-        Label("Size"); Tabs(listOf(44 to "Small", 52 to "Medium", 62 to "Large"), s.bubbleSizeDp) { d -> update { it.copy(bubbleSizeDp = d) } }; Rule()
+        SectionTitle("Works in")
+        val apps = SUPPORTED_APPS.filter { (_, p) -> p.any { SystemAccess.installed(context, it) } }
+        if (apps.isEmpty()) Text("Install WhatsApp or Telegram to use Wingman.", style = Type.body, color = LocalWing.current.muted)
+        apps.forEachIndexed { i, (name, p) -> if (i > 0) Rule(); SwitchRow(name, s.enabledPackages.containsAll(p)) { on -> update { it.copy(enabledPackages = if (on) it.enabledPackages + p else it.enabledPackages - p) } } }
+
+        SectionTitle("Your data")
+        LinkRow("Export everything", detail = "A readable file. API keys are not included.", onClick = onExport); Rule()
+        LinkRow("Delete all chats and memories", danger = true) { ask = "chats" }; Rule()
+        LinkRow("Erase Wingman completely", danger = true) { ask = "all" }
+
+        SectionTitle("Everything else")
+        LinkRow("More settings", detail = "Button, theme, memory, permissions and help", onClick = onMore)
+    }
+    when (ask) {
+        "chats" -> Confirm("Delete all chats?", "Wingman forgets every message, summary and memory. Your chats in WhatsApp and Telegram are not touched.", "Delete", { ask = null }, onDeleteChats)
+        "all" -> Confirm("Erase everything?", "Deletes all chats, memories, API keys and settings from this phone. This can't be undone.", "Erase", { ask = null }, onErase)
+    }
+}
+
+@Composable
+fun MoreSettingsScreen(onBack: () -> Unit, onDiagnostics: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    MoreSettingsLayout(s, rememberAccess(), onBack, vm::update, vm::retention, onDiagnostics)
+}
+
+@Composable
+fun MoreSettingsLayout(s: Settings, access: Access, onBack: () -> Unit, update: ((Settings) -> Settings) -> Unit, onRetention: (Int) -> Unit, onDiagnostics: () -> Unit) = Screen("More settings", onBack) {
+    val context = LocalContext.current
+    var retention by remember { mutableStateOf<Int?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
+        SectionTitle("Look and feel", Modifier.padding(top = 0.dp))
+        ChoiceRow("Theme", listOf(ThemeMode.SYSTEM to "Same as phone", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"), s.theme) { m -> update { it.copy(theme = m) } }; Rule()
+        SwitchRow("Show the button in chats", s.bubble) { on -> update { it.copy(bubble = on) } }; Rule()
+        ChoiceRow("Button size", listOf(44 to "Small", 52 to "Medium", 62 to "Large"), s.bubbleSizeDp) { d -> update { it.copy(bubbleSizeDp = d) } }; Rule()
         SwitchRow("Vibrate on touch", s.haptics) { on -> update { it.copy(haptics = on) } }
 
-        SectionTitle("Look")
-        Tabs(listOf(ThemeMode.SYSTEM to "Same as phone", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"), s.theme) { m -> update { it.copy(theme = m) } }
-
-        SectionTitle("What it reads")
-        SwitchRow("Pause everything", s.paused) { on -> update { it.copy(paused = on) } }
-        SUPPORTED_APPS.forEach { (name, p) -> Rule(); SwitchRow(name, s.enabledPackages.containsAll(p)) { on -> update { it.copy(enabledPackages = if (on) it.enabledPackages + p else it.enabledPackages - p) } } }
-        Rule(); SwitchRow("Read their notifications", s.readNotifications) { on -> update { it.copy(readNotifications = on) } }
+        SectionTitle("Memory")
+        ChoiceRow("Chat sent with each request", listOf(900 to "Less", 1800 to "Balanced", 3500 to "More"), s.tokenBudget, "More gives better replies and uses more of your provider's quota.") { b -> update { it.copy(tokenBudget = b) } }; Rule()
+        SwitchRow("Keep summaries up to date", s.autoSummary, detail = "Long chats use one extra request now and then") { on -> update { it.copy(autoSummary = on) } }; Rule()
+        SwitchRow("Remember from notifications", s.readNotifications, detail = "Messages that arrive while the chat is closed") { on -> update { it.copy(readNotifications = on) } }; Rule()
+        ChoiceRow("Forget messages after", RETENTION, s.retentionDays) { d -> if (d != 0 && (s.retentionDays == 0 || d < s.retentionDays)) retention = d else onRetention(d) }
 
         SectionTitle("Permissions")
         LinkRow("Accessibility", value = onOff(access.screen)) { SystemAccess.openAccessibility(context) }; Rule()
@@ -144,30 +176,13 @@ fun SettingsLayout(
         LinkRow("Display over other apps", value = onOff(access.overlay)) { SystemAccess.openOverlay(context) }; Rule()
         LinkRow("Battery", detail = "If Wingman keeps switching off, let it run without battery limits") { SystemAccess.openBattery(context) }
 
-        SectionTitle("Your data")
-        Label("Forget messages after"); Tabs(RETENTION, s.retentionDays) { d -> if (d != 0 && (s.retentionDays == 0 || d < s.retentionDays)) retention = d else onRetention(d) }; Rule()
-        LinkRow("Export everything", detail = "A readable JSON file. API keys are not included.", onClick = onExport); Rule()
-        LinkRow("Delete all chats and memories", danger = true) { ask = "chats" }; Rule()
-        LinkRow("Erase Wingman completely", detail = "Chats, memories, API keys and settings", danger = true) { ask = "all" }
-
         SectionTitle("Help")
-        LinkRow("Diagnostics", detail = "Check what is working and what isn't", onClick = onDiagnostics); Rule()
-        LinkRow("Version", value = BuildConfig.VERSION_NAME) {}
+        LinkRow("Diagnostics", detail = "Check what is working and what isn't", value = BuildConfig.VERSION_NAME, onClick = onDiagnostics)
     }
     retention?.let { d -> Confirm("Delete older messages?", "Messages older than ${RETENTION.first { it.first == d }.second} are deleted now, and from then on as they age. Memories you wrote or edited stay.", "Delete", { retention = null }) { onRetention(d) } }
-    when (ask) {
-        "chats" -> Confirm("Delete all chats?", "Wingman forgets every message, summary and memory. Your chats in WhatsApp and Telegram are not touched.", "Delete", { ask = null }, onDeleteChats)
-        "all" -> Confirm("Erase everything?", "Deletes all chats, memories, API keys and settings from this phone. This can't be undone.", "Erase", { ask = null }, onErase)
-    }
 }
 
 private fun onOff(on: Boolean) = if (on) "On" else "Off"
-
-@Composable
-private fun Label(text: String, detail: String? = null) = Column(Modifier.padding(top = 13.dp)) {
-    Text(text, style = Type.body)
-    if (detail != null) Text(detail, style = Type.small, color = LocalWing.current.muted)
-}
 
 @Composable
 fun DiagnosticsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {

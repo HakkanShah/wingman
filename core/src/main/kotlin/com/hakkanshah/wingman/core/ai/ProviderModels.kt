@@ -68,7 +68,8 @@ data class ProviderConfig(
 
 data class LlmRequest(
     val messages: List<PromptMessage>,
-    val maxTokens: Int = 900,
+    /** Some models spend part of this on thinking, so a tight limit cuts off the third reply. */
+    val maxTokens: Int = 1500,
     val temperature: Double = 0.8,
     val json: Boolean = true,
 )

@@ -16,7 +16,9 @@ Wingman has no server. Its developer receives nothing: no messages, no analytics
 
 ## Sent out, and when
 
-Only when you ask for replies, or for a summary, and only to providers you set up and agreed to. A request holds recent messages from that one chat, its summary and memories, older messages related to the topic, examples of how you write, and the contact's name as shown. **Options > See what is sent** shows the exact text.
+When you ask for replies or for a summary, and only to providers you set up and agreed to. A request holds recent messages from that one chat, its summary and memories, older messages related to the topic, examples of how you write, and the contact's name as shown. **Options > See what is sent** shows the exact text.
+
+**Suggest before I ask** is off until you switch it on. While it is on, a new message in a chat you have open also sends a request, without a tap. Each message is asked about once.
 
 If **Keep summaries up to date** is on, a reply in a long chat is followed by one more request to extend the summary. If **Try the next one if one fails** is on, a request may go to the next provider on your list.
 

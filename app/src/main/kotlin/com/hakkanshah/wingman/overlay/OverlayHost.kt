@@ -19,7 +19,7 @@ import com.hakkanshah.wingman.core.reply.InsertionTicket
 /** What the overlay needs from the accessibility service that owns its windows. */
 interface OverlayHost {
     val context: Context
-    suspend fun insert(ticket: InsertionTicket, text: String, overDraft: Boolean, append: Boolean): InsertResult
+    suspend fun insert(ticket: InsertionTicket, text: String): InsertResult
 }
 
 /** Compose expects an activity's owners on the view tree. A window added by a service has to bring its own. */

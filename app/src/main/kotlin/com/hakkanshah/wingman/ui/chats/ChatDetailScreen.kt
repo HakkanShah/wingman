@@ -1,5 +1,8 @@
 package com.hakkanshah.wingman.ui.chats
 
+import com.hakkanshah.wingman.ui.components.ChoiceRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -103,9 +106,9 @@ fun ChatDetailLayout(s: ChatDetailState, tab: DetailTab, onTab: (DetailTab) -> U
             var preferences by remember(chat.id) { mutableStateOf(chat.preferences.orEmpty()) }
             Field(preferences, { preferences = it }, "Always keep in mind for this chat", Modifier.padding(top = Space.edge), placeholder = "e.g. she's my manager, keep it formal", singleLine = false)
             if (preferences.trim() != chat.preferences.orEmpty()) TextAction("Save", strong = true) { a.preferences(preferences) }
-            SectionTitle("Usual tone")
-            Tabs(listOf<Pair<Tone?, String>>(null to "App default") + Tone.entries.map { it to it.label }, Tone.entries.firstOrNull { it.name == chat.tone }, onSelect = a.tone)
-            Rule(Modifier.padding(top = Space.base))
+            Spacer(Modifier.height(Space.base))
+            ChoiceRow("How replies sound here", listOf<Pair<Tone?, String>>(null to "Same as settings") + Tone.entries.map { it to it.label }, Tone.entries.firstOrNull { it.name == chat.tone }, onSelect = a.tone)
+            Rule()
             SwitchRow("Remember this chat", chat.captureEnabled, detail = "Off means nothing new is saved. What is already here stays until you delete it.", onChange = a.capture)
             Rule()
             LinkRow("See what is sent", detail = "The exact text a provider gets when you ask for a reply", onClick = a.context)
