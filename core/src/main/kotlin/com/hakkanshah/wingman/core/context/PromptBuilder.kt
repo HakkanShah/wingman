@@ -103,7 +103,7 @@ object PromptBuilder {
         c.recent.forEach { appendLine(line(it, c.contact, b)) }
         appendLine(b)
         if (c.pendingQuestions.isNotEmpty()) {
-            appendLine("The user has not answered ${c.pendingQuestions.size} question(s) above.")
+            appendLine("Questions above the user has not answered: ${c.pendingQuestions.size}")
         }
 
         appendLine().appendLine("## Task")

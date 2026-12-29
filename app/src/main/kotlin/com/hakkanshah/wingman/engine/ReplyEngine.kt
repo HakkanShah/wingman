@@ -85,7 +85,8 @@ class ReplyEngine @Inject constructor(
         )
         GeneratedReplies(answer.value, answer.provider, answer.model, context).also {
             cache.put(key, Cached(System.currentTimeMillis(), it))
-            if (s.autoSummary) scope.launch { summarize(conversationId, minimum = SUMMARY_THRESHOLD) }
+            // The chat can be deleted while this runs, and a missed summary is not worth a crash.
+            if (s.autoSummary) scope.launch { runCatching { summarize(conversationId, minimum = SUMMARY_THRESHOLD) } }
         }
     }
 

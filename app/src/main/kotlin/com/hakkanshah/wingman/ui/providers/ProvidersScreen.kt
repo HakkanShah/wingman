@@ -51,6 +51,7 @@ import com.hakkanshah.wingman.ui.components.Confirm
 import com.hakkanshah.wingman.ui.components.Field
 import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
+import com.hakkanshah.wingman.ui.components.ButtonRow
 import com.hakkanshah.wingman.ui.components.PrimaryButton
 import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.Screen
@@ -215,7 +216,7 @@ fun ProviderLayout(
         SwitchRow("Send my chat context here when I ask for replies", d.consented) { edit(d.copy(consented = it)) }
         Rule()
         check?.let { Text(it.text, style = Type.strong, color = if (it.ok) c.text else c.accentText) }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.edge), verticalAlignment = Alignment.CenterVertically) {
+        ButtonRow {
             PrimaryButton("Save", enabled = d.complete && d.consented && !busy, onClick = onSave)
             TextAction(if (busy) "Checking…" else "Test", enabled = d.complete && !busy, onClick = onTest)
         }

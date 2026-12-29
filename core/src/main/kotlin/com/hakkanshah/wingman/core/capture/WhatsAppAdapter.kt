@@ -58,8 +58,14 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
         val list = root.walk().firstOrNull {
             it.shortId == "list" || it.className.endsWith("ListView") || it.className.endsWith("RecyclerView")
         }
-        return list?.children ?: emptyList()
+        val known = list?.children.orEmpty()
+        return if (known.any { bodies(it) > 0 }) known else split(root)
     }
+
+    /** Finds rows without knowing the container, in case an update swaps the list for something else. */
+    private fun split(node: UiNode): List<UiNode> = if (bodies(node) <= 1) listOf(node) else node.children.flatMap(::split)
+
+    private fun bodies(node: UiNode) = node.walk().count { it.shortId == "message_text" || it.shortId == "caption" }
 
     private fun direction(row: UiNode, body: UiNode, list: Bounds, sender: String?): Direction {
         // Delivery ticks exist only on messages the user sent.

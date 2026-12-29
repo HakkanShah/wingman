@@ -70,9 +70,9 @@ class OpenAiCompatibleProvider(
     }
 
     private fun request(url: String, c: ProviderConfig): Request.Builder {
-        val parsed = url.toHttpUrlOrNull() ?: throw LlmError.BadRequest("invalid address")
+        val parsed = url.toHttpUrlOrNull() ?: throw LlmError.BadAddress("That address is not valid. It should look like https://example.com/v1")
         // Plain HTTP is for a model running on the user's own network, never for the open internet.
-        if (!parsed.isHttps && !isLocalHost(parsed.host)) throw LlmError.BadRequest("https required")
+        if (!parsed.isHttps && !isLocalHost(parsed.host)) throw LlmError.BadAddress("Use an https address. Plain http only works for a server on your own network.")
         return Request.Builder().url(parsed).apply {
             if (c.apiKey.isNotBlank()) header("Authorization", "Bearer ${c.apiKey.trim()}")
             if (c.id == ProviderId.OPENROUTER) header("X-Title", "Wingman")

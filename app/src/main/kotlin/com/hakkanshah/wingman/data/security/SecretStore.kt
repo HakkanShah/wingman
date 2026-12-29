@@ -33,8 +33,8 @@ class AndroidKeystoreSource(private val alias: String = "wingman_master") : KeyS
 }
 
 /** Small encrypted key-value store for API credentials and the database passphrase. */
-class SecretStore(context: Context, private val keys: KeySource) {
-    private val prefs = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
+class SecretStore(context: Context, private val keys: KeySource, file: String = "secrets") {
+    private val prefs = context.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     @Synchronized
     fun put(name: String, value: ByteArray) {

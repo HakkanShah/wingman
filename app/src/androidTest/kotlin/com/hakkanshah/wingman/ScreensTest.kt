@@ -1,18 +1,30 @@
 package com.hakkanshah.wingman
 
-import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.then
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hakkanshah.wingman.core.ai.ProviderConfig
 import com.hakkanshah.wingman.core.ai.ProviderHealth
 import com.hakkanshah.wingman.core.ai.ProviderId
@@ -52,19 +64,15 @@ import com.hakkanshah.wingman.ui.providers.ProvidersLayout
 import com.hakkanshah.wingman.ui.providers.ProvidersState
 import com.hakkanshah.wingman.ui.settings.SettingsLayout
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-/** Renders every screen in both themes and checks the parts people act on. Run with -Pscreenshots to save images. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, sdk = [33], qualifiers = "w411dp-h914dp-xhdpi")
+/** Renders every screen, checks the parts people act on, and saves a picture of each to the app's files folder. */
+@RunWith(AndroidJUnit4::class)
 class ScreensTest {
     @get:Rule val rule = createComposeRule()
 
@@ -82,8 +90,12 @@ class ScreensTest {
 
     private fun shoot(name: String, dark: Boolean, content: @Composable () -> Unit) {
         rule.setContent { WingmanTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT, content) }
-        if (System.getProperty("roborazzi.test.record") == "true") rule.onRoot().captureRoboImage("build/screens/$name.png")
+        val folder = ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir("screens")
+        File(folder, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    @Composable private fun SmallPhoneLargeText(content: @Composable () -> Unit) =
+        DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(1.5f), content)
 
     @Composable private fun Panel(s: PanelState, a: PanelActions = PanelActions()) = PanelLayout(s, a, animate = false)
 
@@ -120,8 +132,8 @@ class ScreensTest {
         rule.onNodeWithText("I agree, open settings").assertIsDisplayed()
         rule.onNodeWithText("It never presses send", substring = true).assertExists()
     }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f) fun onboardingSmallPhoneLargeText() = shoot("onboarding-small", true) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f) fun panelSmallPhoneLargeText() = shoot("panel-small", true) { Panel(panel) }
+    @Test fun onboardingSmallPhoneLargeText() = shoot("onboarding-small", true) { SmallPhoneLargeText { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) } }
+    @Test fun panelSmallPhoneLargeText() = shoot("panel-small", true) { SmallPhoneLargeText { Panel(panel) } }
 
     @Test fun chats() = shoot("chats-dark", true) { ChatsLayout("", {}, null, {}, rows, {}, {}) }
 
@@ -146,7 +158,11 @@ class ScreensTest {
         }
         rule.onNodeWithContentDescription("Move Groq down").assertExists()
     }
-    @Test fun provider() { val c = ProviderConfig(ProviderId.GEMINI, true, "abcdefghij", consented = true); shoot("provider", false) { ProviderLayout(c, c, {}, false, Check(true, "Works. It answered in 1.2 seconds."), {}, {}, {}, {}, {}, {}) }; rule.onNodeWithText("abcdefghij").assertDoesNotExist() }
+    @Test fun provider() { val c = ProviderConfig(ProviderId.GEMINI, true, "abcdefghij", consented = true); shoot("provider", false) { ProviderLayout(c, c, {}, false, Check(true, "Works. It answered in 1.2 seconds."), {}, {}, {}, {}, {}, {}) }
+        // What other apps can read from the screen: dots, marked as a password.
+        val shown = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)).fetchSemanticsNode().config
+        assertEquals("•".repeat(10), shown[SemanticsProperties.EditableText].text)
+    }
     @Test fun settings() = shoot("settings", true) { SettingsLayout(Settings(enabledPackages = setOf("com.whatsapp")), on, {}, {}, {}, {}, {}, {}, {}, {}) }
 
     @Test fun intro0() = intro(.2f)

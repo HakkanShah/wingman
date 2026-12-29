@@ -26,6 +26,7 @@ import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.overlay.OverlayController
 import com.hakkanshah.wingman.overlay.OverlayHost
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +50,8 @@ import kotlinx.coroutines.withContext
 class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
     @Inject lateinit var settingsStore: SettingsStore
     @Inject lateinit var adapters: AdapterRegistry
-    @Inject lateinit var repo: ConversationRepository
+    /** Lazy, so the encrypted database is opened on a background thread and not while the service starts. */
+    @Inject lateinit var repo: Lazy<ConversationRepository>
     @Inject lateinit var state: CaptureState
     @Inject lateinit var overlay: OverlayController
 
@@ -118,7 +120,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
             state.chat.value = previous.copy(floorY = floor)
             return
         }
-        val located = withContext(Dispatchers.IO) { repo.ingestScreen(reading) }
+        val located = withContext(Dispatchers.IO) { repo.get().ingestScreen(reading) }
         lastReading = reading
         state.chat.value = ActiveChat(
             reading, (located as? Located.Found)?.id, (located as? Located.Found)?.captureEnabled ?: false, located is Located.Ambiguous, floor,
@@ -168,7 +170,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         }
         val live = root ?: return InsertResult.WrongChat
         val reading = withContext(Dispatchers.Default) { adapter.read(NodeSnapshot.of(live), ticket.packageName) }
-        val id = reading?.let { withContext(Dispatchers.IO) { repo.identify(it) } }
+        val id = reading?.let { withContext(Dispatchers.IO) { repo.get().identify(it) } }
         val existing = when (val check = InsertionGuard.check(ticket, id, reading)) {
             InsertionCheck.WrongConversation -> return InsertResult.WrongChat
             InsertionCheck.NoInput -> return copy(text)

@@ -81,6 +81,7 @@ sealed class LlmError(message: String) : Exception(message) {
     class Network : LlmError("Could not reach the provider. Check your connection.")
     class Server(val code: Int) : LlmError("The provider had a problem (error $code).")
     class BadRequest(val detail: String) : LlmError("The provider refused the request.")
+    class BadAddress(message: String) : LlmError(message)
     class Blocked : LlmError("The provider declined to answer this conversation.")
     class Unusable : LlmError("The model's answer could not be turned into replies.")
 }

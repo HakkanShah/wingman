@@ -73,6 +73,8 @@ class BubbleView(context: Context, private val events: Events) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                // A quick flick can end without a last move event.
+                if (dragging && e.actionMasked == MotionEvent.ACTION_UP) events.drag(e.rawX - lastX, e.rawY - lastY)
                 if (dragging) events.drop() else if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
             }
         }

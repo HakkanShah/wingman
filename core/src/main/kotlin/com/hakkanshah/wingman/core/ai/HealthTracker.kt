@@ -43,7 +43,7 @@ class HealthTracker(private val clock: () -> Long = System::currentTimeMillis) {
             cooldownUntil = clock() + pause,
             lastError = error.message,
             rateLimited = error is LlmError.RateLimited,
-            needsAttention = error is LlmError.InvalidKey || error is LlmError.ModelUnavailable,
+            needsAttention = error is LlmError.InvalidKey || error is LlmError.ModelUnavailable || error is LlmError.BadAddress,
         ))
     }
 

@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
                     val clear = android.graphics.Color.TRANSPARENT
                     val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                     enableEdgeToEdge(style, style)
+                    // Otherwise phones with navigation buttons get a white strip behind them.
+                    window.isNavigationBarContrastEnforced = false
                 }
                 val open by destination.collectAsStateWithLifecycle()
                 WingmanTheme(s.theme) { Intro(play) { AppNavigation(s.onboarded, open) { destination.value = null } } }

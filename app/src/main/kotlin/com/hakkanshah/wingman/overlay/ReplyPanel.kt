@@ -45,8 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -58,6 +58,7 @@ import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.ui.components.Field
 import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
+import com.hakkanshah.wingman.ui.components.ButtonRow
 import com.hakkanshah.wingman.ui.components.PrimaryButton
 import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.Tabs
@@ -89,7 +90,7 @@ fun PanelLayout(s: PanelState, a: PanelActions, animate: Boolean = true) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .32f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = a.close), Alignment.BottomCenter) {
         AnimatedVisibility(shown, enter = slideInVertically(tween(Motion.STANDARD, easing = Motion.level)) { it / 3 } + fadeIn(tween(Motion.QUICK))) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .82f).dp).clip(climbShape(LocalDensity.current)).background(c.ground)
+                Modifier.fillMaxWidth().heightIn(max = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * .82f).toDp() }).clip(climbShape(LocalDensity.current)).background(c.ground)
                     .clickable(remember { MutableInteractionSource() }, null) {}.imePadding().navigationBarsPadding(),
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = Space.edge, end = 10.dp, top = 34.dp, bottom = Space.snug), verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +201,7 @@ private fun Editor(initial: String, a: PanelActions) {
     var text by remember { mutableStateOf(initial) }
     Column(Modifier.padding(horizontal = Space.edge).padding(bottom = Space.base)) {
         Field(text, { text = it; a.editText(it) }, "Your version", singleLine = false)
-        Row(Modifier.padding(top = Space.base), Arrangement.spacedBy(Space.edge), Alignment.CenterVertically) {
+        ButtonRow(Modifier.padding(top = Space.base)) {
             PrimaryButton("Insert", enabled = text.isNotBlank()) { a.use(text.trim(), false, false) }
             TextAction("Copy", enabled = text.isNotBlank()) { a.copy(text.trim()) }
             TextAction("Back", onClick = a.cancelEdit)
@@ -213,7 +214,7 @@ private fun DraftConflict(conflict: Conflict, a: PanelActions) {
     Column(Modifier.padding(horizontal = Space.edge).padding(bottom = Space.base)) {
         Text("You already typed something", style = Type.lead)
         Text("“${conflict.draft}”", Modifier.padding(vertical = Space.snug), style = Type.body, color = LocalWing.current.muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.edge), verticalAlignment = Alignment.CenterVertically) {
+        ButtonRow {
             PrimaryButton("Add after it") { a.use(conflict.reply, false, true) }
             TextAction("Replace it") { a.use(conflict.reply, true, false) }
             TextAction("Copy instead") { a.copy(conflict.reply); a.close() }

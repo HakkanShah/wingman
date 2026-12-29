@@ -12,6 +12,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.hakkanshah.wingman.ui.theme.FlightShape
 import com.hakkanshah.wingman.ui.theme.LocalWing
@@ -77,10 +80,17 @@ fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean
 fun TextAction(label: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalWing.current
     Box(
-        modifier.defaultMinSize(minHeight = 44.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 4.dp),
-        contentAlignment = Alignment.Center,
+        modifier.defaultMinSize(minHeight = 44.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.CenterStart,
     ) { Text(label, style = Type.label, color = if (!enabled) c.muted.copy(alpha = .5f) else if (strong) c.accentText else c.text) }
 }
+
+/** Buttons side by side, moving to a new line when large text leaves no room. */
+@Composable
+fun ButtonRow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) = FlowRow(
+    modifier, horizontalArrangement = Arrangement.spacedBy(Space.edge), verticalArrangement = Arrangement.spacedBy(Space.tight),
+    itemVerticalAlignment = Alignment.CenterVertically, content = content,
+)
 
 @Composable
 fun Rule(modifier: Modifier = Modifier) = Spacer(modifier.fillMaxWidth().height(1.dp).background(LocalWing.current.line))
@@ -95,7 +105,7 @@ fun FlightSwitch(on: Boolean, modifier: Modifier = Modifier) {
     val track by animateColorAsState(if (on) c.accent else c.line, tween(Motion.QUICK), label = "track")
     val x by animateDpAsState(if (on) 24.dp else 4.dp, tween(Motion.QUICK, easing = Motion.level), label = "thumb")
     Box(modifier.size(48.dp, 24.dp).clip(FlightShape).background(track)) {
-        Box(Modifier.offset(x = x, y = 4.dp).size(20.dp, 16.dp).clip(FlightShape).background(if (on) Color.White else c.muted))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 4.dp.roundToPx()) }.size(20.dp, 16.dp).clip(FlightShape).background(if (on) Color.White else c.muted))
     }
 }
 
@@ -160,11 +170,11 @@ fun Field(
     Column(modifier.fillMaxWidth()) {
         if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), style = Type.label)
         Row(
-            Modifier.fillMaxWidth().background(c.raised).border(BorderStroke(if (focused) 2.dp else 1.dp, if (focused) c.accent else c.line)).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().background(c.raised).border(BorderStroke(if (focused) 2.dp else 1.dp, if (focused) c.accent else c.line)).heightIn(min = 50.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
-                value, onChange, Modifier.weight(1f).heightIn(min = 50.dp).padding(vertical = 14.dp).semantics { contentDescription = label.ifEmpty { placeholder } },
+                value, onChange, Modifier.weight(1f).padding(vertical = 14.dp).semantics { contentDescription = label.ifEmpty { placeholder } },
                 textStyle = Type.body.copy(color = c.text), cursorBrush = SolidColor(c.accent), singleLine = singleLine, maxLines = if (singleLine) 1 else 6,
                 visualTransformation = transform, keyboardOptions = keyboard, interactionSource = source,
                 decorationBox = { inner -> Box { if (value.isEmpty()) Text(placeholder, style = Type.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } },

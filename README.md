@@ -22,10 +22,10 @@ On Realme, Oppo and other phones that stop background apps, also allow auto-laun
 Needs JDK 17 or later and the Android SDK (platform 37.2, build-tools 37). Put the SDK path in `local.properties` as `sdk.dir=...`.
 
 ```
-./gradlew clean testDebugUnitTest :core:test lintDebug assembleDebug
+./gradlew clean :core:test lintDebug assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/`. Add `-Pscreenshots` to the test command to save a picture of every screen in `app/build/screens/`.
+The APK is written to `app/build/outputs/apk/debug/`. The app tests run on a device; see TESTING.md.
 
 Debug builds are signed with the debug key of the machine that built them. An APK from another machine will not install over it; uninstall first, which deletes Wingman's data.
 

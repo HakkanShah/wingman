@@ -3,6 +3,7 @@ package com.hakkanshah.wingman
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hakkanshah.wingman.core.ai.HealthTracker
 import com.hakkanshah.wingman.core.ai.LlmError
 import com.hakkanshah.wingman.core.ai.LlmProvider
@@ -34,14 +35,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** The whole path from a chat on screen to three replies, with only the network replaced. */
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@RunWith(AndroidJUnit4::class)
 class ReplyEngineTest {
     private class Fake : LlmProvider {
         val requests = mutableListOf<LlmRequest>()
@@ -56,11 +55,12 @@ class ReplyEngineTest {
     private val repo = ConversationRepository(db)
     private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val health = HealthTracker()
-    private val providers = ProviderStore(context, SecretStore(context) { key }, health)
+    private val providers = ProviderStore(context, SecretStore(context, { key }, "secrets-test"), health)
     private val fake = Fake()
     private val engine = ReplyEngine(db, repo, providers, SettingsStore(context), ProviderRouter({ fake }, health, repo), CoroutineScope(Dispatchers.Default))
 
-    @After fun close() = db.close()
+    @Before fun clean() = runBlocking { providers.clear() }
+    @After fun close() { runBlocking { providers.clear() }; db.close() }
 
     private suspend fun chat(vararg texts: String): Long = (repo.ingestScreen(
         ScreenReading(Platform.WHATSAPP, "com.whatsapp", "Rohan", false, texts.map { ObservedMessage(it, Direction.INCOMING) }, null, true),
@@ -68,7 +68,7 @@ class ReplyEngineTest {
 
     private suspend fun ready() = providers.save(ProviderConfig(ProviderId.GROQ, enabled = true, apiKey = "k", consented = true))
 
-    @Test fun `a chat becomes three replies and a repeat is served from cache`() = runBlocking {
+    @Test fun aChatBecomesThreeRepliesAndARepeatIsServedFromCache() = runBlocking {
         ready()
         val id = chat("dinner at 8 tonight?")
         val first = engine.generate(id, ReplyOptions()) {}
@@ -80,14 +80,14 @@ class ReplyEngineTest {
         assertEquals(2, fake.requests.size)
     }
 
-    @Test fun `nothing leaves the phone without consent`() = runBlocking {
+    @Test fun nothingLeavesThePhoneWithoutConsent() = runBlocking {
         providers.save(ProviderConfig(ProviderId.GROQ, enabled = true, apiKey = "k", consented = false))
         val id = chat("hello")
         try { engine.generate(id, ReplyOptions()) {}; fail() } catch (e: NoProviderException) { assertEquals(NoProviderException.Kind.NOT_CONFIGURED, e.kind) }
         assertTrue(fake.requests.isEmpty())
     }
 
-    @Test fun `a bad key is reported by name`() = runBlocking {
+    @Test fun aBadKeyIsReportedByName() = runBlocking {
         ready(); fake.error = LlmError.InvalidKey()
         try { engine.generate(chat("hello"), ReplyOptions()) {}; fail() } catch (e: NoProviderException) {
             assertEquals(ProviderId.GROQ, e.attempts.single().provider)
@@ -96,7 +96,7 @@ class ReplyEngineTest {
         assertTrue(health.of(ProviderId.GROQ).needsAttention)
     }
 
-    @Test fun `the preview shows the chat, sends nothing and hides the key`() = runBlocking {
+    @Test fun thePreviewShowsTheChatSendsNothingAndHidesTheKey() = runBlocking {
         ready()
         val p = engine.preview(chat("dinner at 8 tonight?"))
         assertTrue(p.messages.any { "dinner at 8 tonight?" in it.text })
@@ -104,9 +104,9 @@ class ReplyEngineTest {
         assertTrue(fake.requests.isEmpty())
     }
 
-    @Test fun `a summary is stored once and then only new messages are sent`() = runBlocking {
+    @Test fun aSummaryIsStoredOnceAndThenOnlyNewMessagesAreSent() = runBlocking {
         ready()
-        fake.answer = """{"summary":"They are planning dinner.","memories":[{"kind":"fact","text":"Rohan lives in Pune"}]}"""
+        fake.answer = """{"summary":"They are planning dinner.","facts":["Rohan lives in Pune"],"preferences":[],"commitments":[],"topics":[]}"""
         val id = chat("I live in Pune now", "dinner?")
         assertTrue(engine.summarizeNow(id))
         assertEquals("They are planning dinner.", db.conversations().get(id)!!.summary)

@@ -28,7 +28,7 @@ data class StyleProfile(
         if (endsWithPeriod < 0.15) add("rarely ends with a full stop") else if (endsWithPeriod > 0.6) add("ends sentences with full stops")
         if (emojiRate < 0.05) add("almost never uses emoji")
         else add("uses emoji in about ${(emojiRate * 100).toInt()}% of messages" + if (topEmojis.isEmpty()) "" else ", mostly ${topEmojis.joinToString(" ")}")
-        language?.let { add("writes in $it") }
+        language?.takeUnless { it.startsWith("Latin-script") }?.let { add("writes in $it") }
         if (mixesLanguages) add("switches between languages")
         add(if (formality > 0.65) "formal and polite" else if (formality < 0.35) "very casual" else "relaxed but clear")
         if (expressions.isNotEmpty()) add("often says: ${expressions.joinToString(", ") { "“$it”" }}")

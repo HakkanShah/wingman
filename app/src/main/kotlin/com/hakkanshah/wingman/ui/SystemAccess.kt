@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Composable
@@ -45,7 +44,7 @@ object SystemAccess {
     fun openOverlay(c: Context) = open(c, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${c.packageName}".toUri()), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
     fun openAppInfo(c: Context) = open(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${c.packageName}".toUri()))
     fun openBattery(c: Context) = open(c, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), Intent(Settings.ACTION_SETTINGS))
-    fun openWeb(c: Context, url: String) = open(c, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    fun openWeb(c: Context, url: String) = open(c, Intent(Intent.ACTION_VIEW, url.toUri()))
 
     fun installed(c: Context, pkg: String) = runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
     fun version(c: Context, pkg: String): String? = runCatching { c.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull()

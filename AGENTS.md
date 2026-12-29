@@ -17,7 +17,7 @@ Read ARCHITECTURE.md first.
 
 ```
 ./gradlew :core:test                       # fast, no Android
-./gradlew :app:testDebugUnitTest -Pscreenshots
+./gradlew :app:connectedDebugAndroidTest   # needs an emulator or a spare phone
 ./gradlew lintDebug assembleDebug
 ```
 

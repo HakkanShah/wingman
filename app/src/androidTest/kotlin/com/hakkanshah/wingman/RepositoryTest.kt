@@ -1,8 +1,8 @@
 package com.hakkanshah.wingman
 
-import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hakkanshah.wingman.core.capture.ObservedMessage
 import com.hakkanshah.wingman.core.capture.ScreenReading
 import com.hakkanshah.wingman.core.capture.WhatsAppExportParser
@@ -29,11 +29,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@RunWith(AndroidJUnit4::class)
 class RepositoryTest {
     private val zone = ZoneId.of("Asia/Kolkata")
     private var now = LocalDateTime.of(2026, 5, 10, 18, 0).atZone(zone).toInstant().toEpochMilli()
@@ -49,7 +46,7 @@ class RepositoryTest {
         texts.mapIndexed { i, t -> ChatMessage(text = t, direction = Direction.INCOMING, timestamp = now - 60_000L * (texts.size - i), source = MessageSource.NOTIFICATION) },
     )
 
-    @Test fun `scrolling back and forth stores each message once`() = runBlocking {
+    @Test fun scrollingBackAndForthStoresEachMessageOnce() = runBlocking {
         val a = msg("hey", 10); val b = msg("free tonight?", 11); val c = msg("yes, 8 works", 12, true)
         val id = (repo.ingestScreen(screen("Rohan", a, b)) as Located.Found).id
         repo.ingestScreen(screen("Rohan", b, c))
@@ -57,14 +54,14 @@ class RepositoryTest {
         assertEquals(listOf("hey", "free tonight?", "yes, 8 works"), db.messages().allOf(id).map { it.text })
     }
 
-    @Test fun `a message seen in a notification and then on screen is one message`() = runBlocking {
+    @Test fun aMessageSeenInANotificationAndThenOnScreenIsOneMessage() = runBlocking {
         repo.ingestNotification(note("Rohan", "k1", "are you coming?"))
         val id = (repo.ingestScreen(screen("Rohan", ObservedMessage("are you coming?", Direction.INCOMING, null, 17 * 60 + 59, null))) as Located.Found).id
         assertEquals(1, db.messages().allOf(id).size)
         assertEquals(1, db.conversations().all().size)
     }
 
-    @Test fun `two contacts with the same name never share history`() = runBlocking {
+    @Test fun twoContactsWithTheSameNameNeverShareHistory() = runBlocking {
         val one = repo.ingestNotification(note("Amit", "k1", "the invoice is ready")) as Located.Found
         val two = repo.ingestNotification(note("Amit", "k2", "happy birthday bhai")) as Located.Found
         assertNotEquals(one.id, two.id)
@@ -73,13 +70,13 @@ class RepositoryTest {
         assertEquals(listOf("happy birthday bhai"), db.messages().allOf(two.id).map { it.text })
     }
 
-    @Test fun `the same name on two apps is two chats`() = runBlocking {
+    @Test fun theSameNameOnTwoAppsIsTwoChats() = runBlocking {
         repo.ingestScreen(screen("Rohan", msg("hi", 1)))
         repo.ingestScreen(screen("Rohan", msg("hi", 1), platform = Platform.TELEGRAM))
         assertEquals(2, db.conversations().all().size)
     }
 
-    @Test fun `codes are not stored and a chat with memory off stores nothing`() = runBlocking {
+    @Test fun codesAreNotStoredAndAChatWithMemoryOffStoresNothing() = runBlocking {
         val id = (repo.ingestScreen(screen("Bank", msg("Your OTP is 482913. Do not share it.", 1), msg("Lunch at 2?", 2))) as Located.Found).id
         assertEquals(listOf("Lunch at 2?"), db.messages().allOf(id).map { it.text })
         db.conversations().setCapture(id, false)
@@ -87,7 +84,7 @@ class RepositoryTest {
         assertEquals(1, db.messages().allOf(id).size)
     }
 
-    @Test fun `search finds old messages and stays inside one chat`() = runBlocking {
+    @Test fun searchFindsOldMessagesAndStaysInsideOneChat() = runBlocking {
         val a = (repo.ingestScreen(screen("A", msg("the Goa hotel is booked", 1))) as Located.Found).id
         repo.ingestScreen(screen("B", msg("Goa was great", 1)))
         val hits = db.messages().search(a, TextTokens.ftsQuery("when is goa hotel")!!, 10)
@@ -96,7 +93,7 @@ class RepositoryTest {
         assertTrue(db.messages().search(a, TextTokens.ftsQuery("goa hotel")!!, 10).isEmpty())
     }
 
-    @Test fun `import overlaps with what was already seen`() = runBlocking {
+    @Test fun importOverlapsWithWhatWasAlreadySeen() = runBlocking {
         val id = (repo.ingestScreen(screen("Rohan", msg("free tonight?", 11), msg("yes, 8 works", 12, true))) as Located.Found).id
         val export = WhatsAppExportParser.parse(sequenceOf("09/05/2026, 9:00 am - Rohan: old one", "10/05/2026, 5:11 pm - Rohan: free tonight?", "10/05/2026, 5:12 pm - Me: yes, 8 works"))
         assertEquals(1, repo.import(id, export, "Me"))
@@ -104,7 +101,7 @@ class RepositoryTest {
         assertEquals(listOf("old one", "free tonight?", "yes, 8 works"), db.messages().recent(id, 10).map { it.text })
     }
 
-    @Test fun `retention deletes old messages and keeps what the user wrote`() = runBlocking {
+    @Test fun retentionDeletesOldMessagesAndKeepsWhatTheUserWrote() = runBlocking {
         val id = (repo.ingestScreen(screen("Rohan", msg("hello", 1))) as Located.Found).id
         repo.addCorrection(id, "is vegetarian")
         now += 100L * 86_400_000
@@ -114,7 +111,7 @@ class RepositoryTest {
         assertEquals("", db.conversations().get(id)!!.preview)
     }
 
-    @Test fun `deleting a chat removes everything that belongs to it`() = runBlocking {
+    @Test fun deletingAChatRemovesEverythingThatBelongsToIt() = runBlocking {
         val id = (repo.ingestScreen(screen("Rohan", msg("I moved to Pune last week", 1))) as Located.Found).id
         repo.addCorrection(id, "note")
         repo.delete(id)
@@ -123,7 +120,7 @@ class RepositoryTest {
         assertEquals(0, db.messages().observeCount(id).first())
     }
 
-    @Test fun `export is valid JSON and has the messages`() = runBlocking {
+    @Test fun exportIsValidJSONAndHasTheMessages() = runBlocking {
         repo.ingestScreen(screen("Rohan \"Ro\"", msg("line one\nline two", 1)))
         val out = ByteArrayOutputStream()
         Exporter(db).export(out)

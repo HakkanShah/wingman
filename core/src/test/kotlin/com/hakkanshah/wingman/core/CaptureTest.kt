@@ -31,6 +31,18 @@ class CaptureTest {
         assertEquals(listOf("Asha", "Ravi"), r.messages.map { it.sender })
     }
 
+    @Test fun `whatsapp messages are found even if the list container changes`() {
+        fun rename(n: UiNode): UiNode = n.copy(
+            className = n.className.replace("ListView", "ViewGroup").replace("RecyclerView", "ViewGroup"),
+            viewId = n.viewId?.takeUnless { it.endsWith("/list") }, children = n.children.map(::rename),
+        )
+        val rows = listOf(waRow("hey", false, day = "Yesterday"), waRow("yes", true), waRow("dinner?", false))
+        val r = wa.read(rename(whatsApp(rows = rows)), "com.whatsapp")!!
+        assertEquals(listOf("hey", "yes", "dinner?"), r.messages.map { it.text })
+        assertEquals(listOf(Direction.INCOMING, Direction.OUTGOING, Direction.INCOMING), r.messages.map { it.direction })
+        assertEquals("Yesterday", r.messages.last().dayLabel)
+    }
+
     @Test fun `whatsapp presence line with a comma is not a group`() {
         assertFalse(wa.read(whatsApp(subtitle = "last seen today, 7:10 PM", rows = listOf(waRow("hi there", false))), "com.whatsapp")!!.isGroup)
     }

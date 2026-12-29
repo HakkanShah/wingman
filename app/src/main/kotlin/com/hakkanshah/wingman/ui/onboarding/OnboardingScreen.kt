@@ -38,6 +38,7 @@ import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.ui.Access
 import com.hakkanshah.wingman.ui.SystemAccess
 import com.hakkanshah.wingman.ui.brand.Wordmark
+import com.hakkanshah.wingman.ui.components.ButtonRow
 import com.hakkanshah.wingman.ui.components.PrimaryButton
 import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.SwitchRow
@@ -134,7 +135,7 @@ private fun Step(title: String, action: String, onAction: () -> Unit, enabled: B
             Text(title.uppercase(), Modifier.padding(top = Space.wide, bottom = Space.edge).semantics { heading() }, style = Type.hero)
             content()
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = Space.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.edge)) {
+        ButtonRow(Modifier.fillMaxWidth().padding(vertical = Space.edge)) {
             PrimaryButton(action, enabled = enabled, onClick = onAction)
             if (skip != null) TextAction(skipLabel, onClick = skip)
             if (back != null && skip == null) TextAction("Back", onClick = back)

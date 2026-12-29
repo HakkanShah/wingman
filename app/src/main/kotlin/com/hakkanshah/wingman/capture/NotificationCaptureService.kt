@@ -13,6 +13,7 @@ import com.hakkanshah.wingman.core.model.Platform
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.NotificationBatch
 import com.hakkanshah.wingman.data.SettingsStore
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +72,7 @@ object NotificationParser {
 class NotificationCaptureService : NotificationListenerService() {
     @Inject lateinit var adapters: AdapterRegistry
     @Inject lateinit var settings: SettingsStore
-    @Inject lateinit var repo: ConversationRepository
+    @Inject lateinit var repo: Lazy<ConversationRepository>
     @Inject lateinit var state: CaptureState
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -84,7 +85,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 val s = settings.settings.first()
                 if (s.paused || !s.readNotifications || batch.packageName !in s.enabledPackages) continue
                 // One bad notification must not stop the ones after it.
-                runCatching { repo.ingestNotification(batch) }
+                runCatching { repo.get().ingestNotification(batch) }
             }
         }
     }

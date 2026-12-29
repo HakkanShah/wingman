@@ -143,7 +143,7 @@ class ReplySession(
                 Problem("Your providers are at their limit. Try again $wait.", Fix.RETRY)
             }
             NoProviderException.Kind.ALL_FAILED -> {
-                val key = e.attempts.any { it.reason.contains("API key") || it.reason.contains("model \"") }
+                val key = e.attempts.any { it.reason.contains("API key") || it.reason.contains("address") || it.reason.contains("model \"") }
                 Problem(listOfNotNull(last?.provider?.label, last?.reason).joinToString(": "), if (key) Fix.PROVIDERS else Fix.RETRY)
             }
         }

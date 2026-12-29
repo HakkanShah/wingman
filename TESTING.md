@@ -3,8 +3,11 @@
 ## Automatic
 
 ```
-./gradlew :core:test :app:testDebugUnitTest lintDebug
+./gradlew :core:test lintDebug
+./gradlew :app:connectedDebugAndroidTest -Pemulator
 ```
+
+The second command needs an emulator or a spare phone (leave out `-Pemulator` for an ARM phone). Do not run it on a phone where you use Wingman: it clears the saved providers and removes the app when done.
 
 | Suite | Covers |
 | --- | --- |
@@ -18,14 +21,24 @@
 | `ReplyEngineTest` | From a chat on screen to three replies, cache, consent, summaries |
 | `ScreensTest` | Every screen drawn in light or dark, small phone with large text, and the main buttons |
 
-Database tests use plain SQLite, since the encrypted library only runs on Android.
+`CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest` and `ProviderTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
+
+## Checked for 1.0.0
+
+On an Android 13 emulator without hardware acceleration, against a stand-in chat app that imitates a WhatsApp screen and a mock AI server:
+
+- Onboarding, the floating button, dragging it, and keeping its place, chats and providers across an app update.
+- Three replies from the chat on screen, inserted into the message box without sending.
+- Asking before touching a draft, refusing to insert into a different chat, and leaving a one-time code out of what is stored and sent.
+
+Not checked: any real phone, the real WhatsApp and Telegram apps, or a reply from a real AI provider. Android reported the app as slow to start on this emulator, so start-up speed also needs a look on a phone.
 
 ## On a phone
 
 Tick each item on Android 13. Use a chat you do not mind sending to a provider.
 
 Setup
-- [ ] Opening film plays once, and a tap skips it.
+- [ ] Opening film plays once, and a tap skips it. The app opens within a few seconds, with no "not responding" message.
 - [ ] Accessibility: "restricted setting" appears, App info > Allow restricted settings fixes it.
 - [ ] Coming back from each settings screen, the step shows as done.
 - [ ] A provider test succeeds, and a wrong key says so.

@@ -18,7 +18,6 @@ import android.view.WindowManager.LayoutParams
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
-import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.compose.ui.platform.ComposeView
@@ -31,6 +30,7 @@ import com.hakkanshah.wingman.data.db.WingmanDatabase
 import com.hakkanshah.wingman.engine.ReplyEngine
 import com.hakkanshah.wingman.ui.MainActivity
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
+import dagger.Lazy
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +49,8 @@ import kotlinx.coroutines.launch
 class OverlayController @Inject constructor(
     private val state: CaptureState,
     private val settingsStore: SettingsStore,
-    private val engine: ReplyEngine,
-    private val db: WingmanDatabase,
+    private val engine: Lazy<ReplyEngine>,
+    private val db: Lazy<WingmanDatabase>,
 ) {
     private var host: OverlayHost? = null
     private var scope: CoroutineScope? = null
@@ -61,6 +61,7 @@ class OverlayController @Inject constructor(
     private var bubbleParams: LayoutParams? = null
     private var dismissTarget: View? = null
     private var overTarget = false
+    private var notice: View? = null
     /** Set when the user throws the bubble away. Cleared once they leave the messaging app. */
     private var dismissed = false
 
@@ -89,6 +90,8 @@ class OverlayController @Inject constructor(
     fun detach() {
         closePanel()
         hideBubble()
+        notice?.let { runCatching { windows.removeViewImmediate(it) } }
+        notice = null
         scope?.cancel()
         scope = null
         host = null
@@ -221,7 +224,7 @@ class OverlayController @Inject constructor(
         hideBubble()
 
         val panelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val session = ReplySession(c, engine, db, panelScope, settings.tone)
+        val session = ReplySession(c, engine.get(), db.get(), panelScope, settings.tone)
         val owner = OverlayOwner()
         val root = object : FrameLayout(context) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -246,7 +249,7 @@ class OverlayController @Inject constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) p.fitInsetsTypes = 0
         if (!add(root, p)) {
             owner.destroy(); panelScope.cancel()
-            Toast.makeText(context, "Android blocked the reply panel. Check Wingman's permissions.", Toast.LENGTH_LONG).show()
+            say("Android blocked the reply panel. Check Wingman's permissions.")
             sync()
             return
         }
@@ -292,7 +295,7 @@ class OverlayController @Inject constructor(
                 InsertResult.WrongChat -> "That reply was for ${ticket.title}, and a different chat is open. Nothing was inserted."
                 is InsertResult.DraftExists -> "There is already text in the message box, so nothing was changed."
             }
-            if (message != null) Toast.makeText(host.context, message, Toast.LENGTH_LONG).show()
+            if (message != null) say(message)
         }
     }
 
@@ -301,7 +304,27 @@ class OverlayController @Inject constructor(
         val clip = ClipData.newPlainText("Wingman reply", text)
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         // Android 13 shows its own confirmation.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) say("Copied")
+    }
+
+    /** A strip of our own: Android 13 hides toasts from apps that may not post notifications. */
+    private fun say(message: String) {
+        notice?.let { runCatching { windows.removeViewImmediate(it) } }
+        val pad = (18 * density).toInt()
+        val view = TextView(context).apply {
+            text = message
+            textSize = 15f
+            setTextColor(0xFFF6F6F4.toInt())
+            setBackgroundColor(0xFF0B0B0C.toInt())
+            setPadding(pad, pad * 3 / 4, pad, pad * 3 / 4)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val p = params(screen().first - 2 * pad, LayoutParams.WRAP_CONTENT, LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE)
+        p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        p.y = (96 * density).toInt()
+        if (!add(view, p)) return
+        notice = view
+        view.postDelayed({ if (notice === view) { runCatching { windows.removeViewImmediate(view) }; notice = null } }, 4500)
     }
 
     private fun openProviders() {
