@@ -25,7 +25,7 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 
 ## Checked for 1.3.1
 
-On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server, installed as an update over 1.2.0.
+On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server, installed as an update over the version before. The wheel and the light setting were checked on 1.3.1, the rest on 1.3.0 and by the automatic tests since.
 
 - The W opens where it stands, and the glass blurs the chat behind it, on a light and a dark chat.
 - A tap puts exactly that reply in the message box. A sideways swipe closes.
