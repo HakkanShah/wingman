@@ -340,9 +340,6 @@ class OverlayController @Inject constructor(
         }
     }
 
-    /** A chat app can be dark on a light phone, and white cards glare there. Dark ones, like the button, sit well on both. */
-    private fun overChat(chosen: ThemeMode) = if (chosen == ThemeMode.LIGHT) ThemeMode.LIGHT else ThemeMode.DARK
-
     private fun openPanel(modes: Boolean = false) {
         val h = host ?: return
         if (panel != null || opening) return
@@ -388,11 +385,11 @@ class OverlayController @Inject constructor(
             place = { at -> panel?.let { frost(it, false); blurred.value = false; it.place = at; settle(it); placed.value = at } },
             settled = { still -> panel?.let { blurred.value = frost(it, still) } },
         )
-        val theme = overChat(settings.theme)
         val right = settings.bubbleRight
         val compose = ComposeView(context).apply {
             setContent {
-                WingmanTheme(theme) {
+                // Always the dark glass, like the button. White panels glare, on a light chat as well as on a dark one.
+                WingmanTheme(ThemeMode.DARK) {
                     val s by session.state.collectAsState()
                     // Counted from when it can be read, not from when it was asked for.
                     if (unasked) LaunchedEffect(Unit) { delay(PEEK_STAYS_MS); if (!touched) closePanel() }
@@ -467,8 +464,8 @@ class OverlayController @Inject constructor(
             Place.BUTTON -> { q.gravity = Gravity.BOTTOM or side; q.y = displayHeight() - onScreen(top) - size }
             // The middle line of the wheel sits where the button was, as far as the screen allows.
             Place.WHEEL -> {
-                val height = (WHEEL_DP * density).toInt()
-                val lens = onScreen(top) + size / 2 - (WHEEL_ROW.value * 2.5f * density).toInt()
+                val height = (WHEEL_HEIGHT.value * density).toInt()
+                val lens = onScreen(top) + size / 2 - height / 2
                 q.gravity = Gravity.BOTTOM or side
                 q.y = displayHeight() - lens.coerceAtMost(minOf(c.floorY, displayHeight()) - height - (8 * density).toInt()).coerceAtLeast((36 * density).toInt()) - height
             }
@@ -587,8 +584,6 @@ class OverlayController @Inject constructor(
 
     private companion object {
         const val DISMISS_DP = 84
-        /** The five lines of the wheel and the row of buttons under them. */
-        const val WHEEL_DP = 252
         const val PEEK_STAYS_MS = 10_000L
         const val PEEK_FRESH_MS = 6 * 3_600_000L
         const val PANEL_FLAGS = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED

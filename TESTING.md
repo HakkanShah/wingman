@@ -23,16 +23,16 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 
 `CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest` and `ProviderTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
 
-## Checked for 1.3.0
+## Checked for 1.3.1
 
 On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server, installed as an update over 1.2.0.
 
 - The W opens where it stands, and the glass blurs the chat behind it, on a light and a dark chat.
 - A tap puts exactly that reply in the message box. A sideways swipe closes.
-- Holding the W, sliding and letting go picks a mode. So does the wheel opened from the W beside a reply. Each new mode cost one request.
+- Holding the W on either edge, sliding and letting go picks a mode. With the app set to light the glass stays dark. So does the wheel opened from the W beside a reply. Each new mode cost one request.
 - The explanation of the gestures appeared on the first reply and not on the next ones.
 
-On a real phone, version 1.0.0 read WhatsApp 2.26.49.97 and got replies from Groq. Not checked: 1.3.0 on a real phone, so neither how smoothly the glass moves nor whether that phone blurs behind windows; how replies read with a real AI model; and Telegram on a real phone.
+On a real phone, version 1.0.0 read WhatsApp 2.26.49.97 and got replies from Groq. Version 1.3.0 showed the button and the wheel there, on a phone that does not blur behind windows. Not checked: 1.3.1 on a real phone; how replies read with a real AI model; and Telegram on a real phone.
 ## On a phone
 
 Tick each item on Android 13. Use a chat you do not mind sending to a provider.
@@ -63,12 +63,12 @@ Replying
 - [ ] A tap uses the reply, swipe up shows the others, and swipe sideways closes.
 - [ ] The gestures are explained on the first reply only.
 - [ ] Hold the W, slide and let go: that mode is used, and it is still set the next time in that chat. Tapping the W beside a reply opens the same wheel.
-- [ ] Three different replies appear and sound right. The round arrow under the wheel gives other ones.
+- [ ] Three different replies appear and sound right. The round arrow beside the wheel gives other ones.
 - [ ] Insert fills the message box and does not send.
 - [ ] With nothing typed, the reply goes in without the word "Message" in front of it.
 - [ ] With text already typed, the reply replaces it and Undo brings it back.
 - [ ] While replies are showing, the chat still scrolls. Switching chats closes them.
-- [ ] The pen under the wheel opens a typing line just above the keyboard. Back returns to the replies.
+- [ ] The pen beside the wheel opens a typing line just above the keyboard. Back returns to the replies.
 - [ ] With "Suggest before I ask" on, the W opens with a reply when a message arrives, once per message.
 - [ ] Slang and swearing: "Keep it clean" and "Unfiltered" make a clear difference in a chat with a friend.
 - [ ] Airplane mode gives a clear message, and trying again works once online.

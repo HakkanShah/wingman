@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -111,13 +112,13 @@ import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.components.PrimaryButton
 import com.hakkanshah.wingman.ui.components.TextAction
-import com.hakkanshah.wingman.ui.theme.Ink
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
 import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.theme.Type
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.launch
@@ -199,7 +200,6 @@ uniform float round;
 uniform float dp;
 uniform float tint;
 uniform float glint;
-uniform float dark;
 half4 main(float2 at) {
     float2 halfSize = size * .5;
     float2 p = at - corner - halfSize;
@@ -214,11 +214,10 @@ half4 main(float2 at) {
     float lit = .16 + .62 * pow(max(facing, 0.0), 1.5) + .5 * pow(max(-facing, 0.0), 2.5);
     float spot = exp(-pow((at.x - corner.x - size.x * glint) / (size.x * .14 + 8.0 * dp), 2.0)) * max(-n.y, 0.0);
     float light = rim * lit + glow * (.05 + .16 * max(-facing, 0.0) + .07 * max(facing, 0.0)) + spot * (rim * .55 + glow * .13);
-    light = min(light * (dark > .5 ? 1.0 : 1.3), 1.0);
+    light = min(light, 1.0);
     float3 split = float3(1.0 + .1 * n.x, 1.0, 1.0 - .1 * n.x) - .1 * rim;
-    float3 base = dark > .5 ? mix(float3(.085, .085, .105), float3(.03, .03, .04), clamp(at.y / size.y, 0.0, 1.0)) : float3(1.0);
+    float3 base = mix(float3(.085, .085, .105), float3(.03, .03, .04), clamp(at.y / size.y, 0.0, 1.0));
     float a = tint * (1.0 - .22 * glow);
-    if (dark < .5) base -= .3 * rim * (1.0 - light);
     float3 c = base * a * (1.0 - light) + clamp(split, 0.0, 1.0) * light;
     float alpha = a + light * (1.0 - a);
     return half4(half3(min(c, float3(alpha))), alpha);
@@ -226,15 +225,15 @@ half4 main(float2 at) {
 """
 
 /**
- * Clear glass over the chat. From Android 13 it is drawn by [GLASS], before that by a plain tint with a bright rim.
+ * Dark liquid glass over the chat, whatever theme the app has. From Android 13 it is drawn by [GLASS], before that by a plain tint with a bright rim.
  *
  * @param glint where along the top the glint sits, from 0 to 1. Read while drawing, so moving it costs little.
  */
 @Composable
 private fun Modifier.glass(shape: Shape, glint: () -> Float = { .24f }): Modifier {
-    val dark = LocalWing.current.dark
     // Words from the chat must never be readable through the words of a reply.
-    val tint by animateFloatAsState(if (LocalBlurred.current) .7f else .95f, if (LocalBlurred.current) tween(Motion.STANDARD) else snap(), label = "glass")
+    val blurred = LocalBlurred.current
+    val tint by animateFloatAsState(if (blurred) .7f else .95f, if (blurred) tween(Motion.STANDARD) else snap(), label = "glass")
     val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GLASS) else null }
     val brush = remember(shader) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) ShaderBrush(shader) else null }
     return clip(shape).drawWithContent {
@@ -247,14 +246,12 @@ private fun Modifier.glass(shape: Shape, glint: () -> Float = { .24f }): Modifie
             shader.setFloatUniform("dp", density)
             shader.setFloatUniform("tint", tint)
             shader.setFloatUniform("glint", glint())
-            shader.setFloatUniform("dark", if (dark) 1f else 0f)
             drawOutline(outline, brush)
             drawContent()
         } else {
             val light = Color.White
-            drawOutline(outline, (if (dark) Color(0xFF101014) else light).copy(alpha = tint))
+            drawOutline(outline, Color(0xFF101014).copy(alpha = tint))
             drawContent()
-            if (!dark) drawOutline(outline, Color.Black.copy(alpha = .14f), style = Stroke(2.dp.toPx()))
             drawOutline(outline, Brush.linearGradient(0f to light.copy(alpha = .75f), .3f to light.copy(alpha = .2f), .7f to light.copy(alpha = .1f), 1f to light.copy(alpha = .5f), end = Offset(size.width, size.height)), style = Stroke(2.dp.toPx()))
         }
     }
@@ -380,8 +377,7 @@ private fun ButtonLine(s: PanelState, a: LineActions, right: Boolean, animate: B
 /** The W inside the glass. It opens the wheel. */
 @Composable
 private fun Mark(a: LineActions) = Box(Modifier.size(48.dp).clip(Soft.pill).combinedClickable(role = Role.Button, onClickLabel = "Change the mode", onLongClick = { a.modes(true) }, onClick = { a.modes(true) }), Alignment.Center) {
-    // Half of the W is white, so on pale glass it keeps a dark ground.
-    Box(if (LocalWing.current.dark) Modifier else Modifier.size(38.dp).clip(Soft.pill).background(Ink), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), "Modes", Modifier.size(if (LocalWing.current.dark) 28.dp else 21.dp)) }
+    Image(painterResource(R.drawable.ic_mark), "Modes", Modifier.size(28.dp))
 }
 
 /**
@@ -511,14 +507,19 @@ private fun options(s: PanelState, a: LineActions): List<Option> = when {
         Tone.entries.map { t -> Option(t.label, s.mode == Mode.REPLY && s.tone == t) { a.tone(t) } }
 }
 
-val WHEEL_ROW = 40.dp
-private const val WHEEL_ROWS = 5
+private val WHEEL_ROW = 40.dp
+/** Three lines and a hint of the next one on either side. The three buttons beside it fill the same height. */
+val WHEEL_HEIGHT = 144.dp
 /** Rows turned per row of finger travel, so that the last mode is one comfortable slide away. */
 private const val WHEEL_GEAR = 1.7f
 
+/** Lines stick to the lens and jump over the gap between two, so a finger that rests is nearly always on a word. */
+internal fun click(at: Float): Float = at.roundToInt().let { val off = at - it; it + 16 * off.pow(5) }
+
 /**
  * A small wheel that turns under the thumb. Letting go on a line picks it, whether the slide began on the wheel or
- * on the floating button ([thumb]). A tap on any line picks that one.
+ * on the floating button ([thumb]). A tap on any line picks that one. It has no first or last line: it goes round, so
+ * there is always something above and below, and nothing is more than a few lines away.
  */
 @Composable
 private fun Wheel(s: PanelState, a: LineActions, right: Boolean, thumb: Thumb?, animate: Boolean) {
@@ -530,33 +531,37 @@ private fun Wheel(s: PanelState, a: LineActions, right: Boolean, thumb: Thumb?, 
     val scope = rememberCoroutineScope()
     val act by rememberUpdatedState(a)
     val row = with(LocalDensity.current) { WHEEL_ROW.toPx() }
-    val last = all.lastIndex
-    fun nearest(x: Float) = x.roundToInt().coerceIn(0, last)
+    val count = all.size
+    /** How far line [i] is from the lens, the short way round. */
+    fun away(i: Int, at: Float = turn.value) = (i - at).mod(count.toFloat()).let { if (it > count / 2f) it - count else it }
     var chosen by remember { mutableStateOf(false) }
-    fun choose(i: Int) {
+    /** [to] counts on past the last line, once for every time round. */
+    fun choose(to: Int) {
         if (chosen) return
         chosen = true
-        scope.launch { turn.animateTo(i.toFloat(), spring(dampingRatio = .7f, stiffness = 700f, visibilityThreshold = .02f)); live[i].pick() }
+        val i = to.mod(count)
+        scope.launch { turn.animateTo(to.toFloat(), spring(dampingRatio = .7f, stiffness = 700f, visibilityThreshold = .02f)); live[i].pick() }
     }
     // The mode remembered for this chat is read while the wheel opens, and can arrive a moment after it.
     val on = all.indexOfFirst { it.on }.coerceAtLeast(0)
     LaunchedEffect(on) { if (on != start && !chosen) { turn.snapTo(turn.value + on - start); start = on } }
-    LaunchedEffect(Unit) { var before = start; snapshotFlow { nearest(turn.value) }.collect { if (it != before) { before = it; act.tick() } } }
+    LaunchedEffect(Unit) { var before = start; snapshotFlow { turn.value.roundToInt() }.collect { if (it != before) { before = it; act.tick() } } }
     // A thumb that had already let go when the wheel came up did not see it, so it chose nothing.
     val held = remember { thumb != null && !thumb.up }
     LaunchedEffect(thumb) {
         if (!held || thumb == null || chosen) return@LaunchedEffect
-        val to = (start - thumb.y / row * WHEEL_GEAR).coerceIn(-.4f, last + .4f)
-        if (!thumb.up) turn.snapTo(to) else if (abs(thumb.y) > row / 3) choose(nearest(to))
+        val to = start - thumb.y / row * WHEEL_GEAR
+        if (!thumb.up) turn.snapTo(click(to)) else if (abs(thumb.y) > row / 3) choose(to.roundToInt())
     }
     val drop = rememberDrop(a, animate)
     val lean = { (turn.value - start) * .05f }
     val d = LocalDensity.current
     // Rows have a fixed height, so very large text settles for the largest size that fits.
     CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.2f))) {
-        Column(Modifier.width(156.dp).drop(drop, right, animate, up = true, tilt = lean).graphicsLayer { alpha = drop.words() }) {
+        // Centred on the button's side, where the thumb is.
+        Row(Modifier.width(196.dp).height(WHEEL_HEIGHT).drop(drop, right, animate, up = true, tilt = lean).graphicsLayer { alpha = drop.words() }, verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.fillMaxWidth().height(WHEEL_ROW * WHEEL_ROWS).pointerInput(Unit) {
+                Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val from = turn.value
@@ -566,10 +571,10 @@ private fun Wheel(s: PanelState, a: LineActions, right: Boolean, thumb: Thumb?, 
                             change.consume()
                             val y = change.position.y - down.position.y
                             if (abs(y) > viewConfiguration.touchSlop) slid = true
-                            val to = (from - y / row * WHEEL_GEAR).coerceIn(-.4f, last + .4f)
-                            if (change.pressed) { if (slid) scope.launch { if (!chosen) turn.snapTo(to) } }
+                            val to = from - y / row * WHEEL_GEAR
+                            if (change.pressed) { if (slid) scope.launch { if (!chosen) turn.snapTo(click(to)) } }
                             else {
-                                if (slid) choose(nearest(to)) else (from + (down.position.y - size.height / 2f) / row).roundToInt().let { if (it in 0..last) choose(it) }
+                                choose((if (slid) to else from + (down.position.y - size.height / 2f) / row).roundToInt())
                                 break
                             }
                         }
@@ -580,27 +585,27 @@ private fun Wheel(s: PanelState, a: LineActions, right: Boolean, thumb: Thumb?, 
                 // The lens. Whatever is under it is chosen.
                 // Between two lines it draws out tall and narrow, and on a line it relaxes again.
                 Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 7.dp).height(WHEEL_ROW).graphicsLayer {
+                    Modifier.fillMaxWidth().padding(start = 8.dp).height(WHEEL_ROW).graphicsLayer {
                         val between = abs(turn.value - turn.value.roundToInt())
                         scaleX = 1f - between * .16f; scaleY = 1f + between * .26f
                     }.clip(Soft.pill).background(Brush.verticalGradient(0f to c.text.copy(alpha = .2f), .5f to c.text.copy(alpha = .07f), 1f to c.text.copy(alpha = .16f)))
                         .border(1.dp, Brush.linearGradient(0f to c.text.copy(alpha = .7f), .4f to c.text.copy(alpha = .12f), 1f to c.text.copy(alpha = .4f)), Soft.pill),
                 )
                 all.forEachIndexed { i, o ->
-                    val near = nearest(turn.value) == i
+                    val near = turn.value.roundToInt().mod(count) == i
                     Text(
                         o.label,
-                        Modifier.graphicsLayer {
-                            val away = i - turn.value
+                        Modifier.padding(start = 8.dp).graphicsLayer {
+                            val away = away(i)
                             translationY = away * row * (1f - abs(away) * .05f)
-                            alpha = (1f - abs(away) * .34f).coerceIn(0f, 1f)
+                            alpha = (1f - abs(away).pow(2.5f) * .2f).coerceIn(0f, 1f)
                             scaleX = (1.08f - abs(away) * .13f).coerceAtLeast(.5f); scaleY = scaleX
-                        }.semantics { selected = o.on; onClick("Choose") { choose(i); true } },
+                        }.semantics { selected = o.on; onClick("Choose") { choose((turn.value + away(i)).roundToInt()); true } },
                         style = Type.strong, color = if (near) c.accentText else c.text, maxLines = 1,
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 4.dp), Arrangement.SpaceEvenly) {
+            Column(Modifier.width(52.dp).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) {
                 if (s.held != null) IconAction(Icons.Close, "Leave it as it is") { a.hold(null) }
                 else {
                     if (s.suggestions.isNotEmpty()) IconAction(Icons.Refresh, "Other replies", a.others)

@@ -68,6 +68,7 @@ import com.hakkanshah.wingman.overlay.LineActions
 import com.hakkanshah.wingman.overlay.LineLayout
 import com.hakkanshah.wingman.overlay.PanelState
 import com.hakkanshah.wingman.overlay.Thumb
+import com.hakkanshah.wingman.overlay.click
 import com.hakkanshah.wingman.overlay.Problem
 import com.hakkanshah.wingman.ui.Access
 import com.hakkanshah.wingman.ui.brand.introFrame
@@ -133,9 +134,9 @@ class ScreensTest {
         DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(1.5f), content)
 
     /** The glass over a made-up chat, where the floating button would be. */
-    @Composable private fun Line(s: PanelState, a: LineActions = LineActions(), thumb: Thumb? = null) = Box(Modifier.fillMaxSize().background(Color(0xFF0B141A))) {
+    @Composable private fun Line(s: PanelState, a: LineActions = LineActions(), thumb: Thumb? = null, night: Boolean = true) = Box(Modifier.fillMaxSize().background(if (night) Color(0xFF0B141A) else Color(0xFFEFE7DE))) {
         Column(Modifier.fillMaxSize().padding(12.dp), Arrangement.spacedBy(8.dp)) {
-            repeat(9) { i -> Text(if (i % 2 == 0) "the match is at 7 and everyone is coming over" else "nice, who is bringing the food this time?", Modifier.align(if (i % 2 == 0) Alignment.Start else Alignment.End).background(if (i % 2 == 0) Color(0xFF202C33) else Color(0xFF005C4B), RoundedCornerShape(14.dp)).padding(12.dp), color = Color.White) }
+            repeat(9) { i -> Text(if (i % 2 == 0) "the match is at 7 and everyone is coming over" else "nice, who is bringing the food this time?", Modifier.align(if (i % 2 == 0) Alignment.Start else Alignment.End).background(if (night) (if (i % 2 == 0) Color(0xFF202C33) else Color(0xFF005C4B)) else if (i % 2 == 0) Color.White else Color(0xFFD9FDD3), RoundedCornerShape(14.dp)).padding(12.dp), color = if (night) Color.White else Color(0xFF111B21)) }
         }
         Box(Modifier.align(if (s.typing || s.problem != null) Alignment.BottomCenter else Alignment.CenterEnd).padding(8.dp)) { LineLayout(s, a, thumb = thumb, animate = false) }
     }
@@ -169,7 +170,7 @@ class ScreensTest {
     }
     @Test fun aLongReplyIsShownWhole() {
         val long = panel.suggestions[2].text + ", so I would rather not rush over there and then have to wait around outside"
-        shoot("line-long", false) { Line(panel.copy(suggestions = listOf(Suggestion("natural", long)))) }
+        shoot("line-long", true) { Line(panel.copy(suggestions = listOf(Suggestion("natural", long))), night = false) }
         rule.onNodeWithText(long).assertIsDisplayed()
     }
     private fun wheel(): Pair<MutableList<Tone>, () -> PanelState> {
@@ -189,8 +190,14 @@ class ScreensTest {
     }
     @Test fun tappingALineOfTheWheelPicksIt() {
         val (picked, _) = wheel()
-        rule.onNodeWithText("Funny").performClick()
-        rule.waitForIdle(); assertEquals(listOf(Tone.FUNNY), picked)
+        rule.onNodeWithText("Short").performClick()
+        rule.waitForIdle(); assertEquals(listOf(Tone.SHORT), picked)
+    }
+    @Test fun theWheelGoesRoundPastTheFirstMode() {
+        val (picked, _) = wheel()
+        // The last mode sits right above the first, so the panel has no empty part.
+        rule.onNodeWithText("Professional").assertIsDisplayed().performClick()
+        rule.waitForIdle(); assertEquals(listOf(Tone.PROFESSIONAL), picked)
     }
     @Test fun aSlideThatBeganOnTheButtonTurnsTheWheel() {
         val picked = mutableListOf<Tone>(); var thumb by mutableStateOf<Thumb?>(Thumb(0f, false)); var row = 0f
@@ -200,6 +207,11 @@ class ScreensTest {
         rule.runOnIdle { thumb = Thumb(-row * 8 / 1.7f, true) }
         rule.waitForIdle(); assertEquals(listOf(Tone.PROFESSIONAL), picked)
     }
+    @Test fun theWheelRestsOnALine() {
+        assertEquals(2f, click(2f), 0f); assertEquals(2f, click(2.25f), .02f); assertEquals(-1f, click(-.75f), .02f)
+        // No jump at the halfway point where one line hands over to the next.
+        assertEquals(click(2.499f), click(2.501f), .03f)
+    }
     @Test fun theWheelTurnsToAModeThatIsReadLate() {
         var s by mutableStateOf(short.copy(modes = true)); val picked = mutableListOf<Tone>(); var thumb by mutableStateOf<Thumb?>(Thumb(0f, false)); var row = 0f
         rule.setContent { row = with(LocalDensity.current) { 40.dp.toPx() }; WingmanTheme(ThemeMode.DARK) { Line(s, LineActions(tone = { picked += it }), thumb) } }
@@ -208,7 +220,7 @@ class ScreensTest {
         rule.waitForIdle(); assertEquals(listOf(Tone.SARCASTIC), picked)
     }
     @Test fun ownTextToolsWithLargeText() {
-        shoot("line-wheel-small", false) { SmallPhoneLargeText { Line(short.copy(draft = "ok i will", modes = true)) } }
+        shoot("line-wheel-small", true) { SmallPhoneLargeText { Line(short.copy(draft = "ok i will", modes = true), night = false) } }
         rule.onNodeWithText("Translate").assertIsDisplayed(); rule.onNodeWithContentDescription("Close").assertIsDisplayed()
     }
     @Test fun holdingAReplyOffersChanges() {
@@ -235,7 +247,7 @@ class ScreensTest {
     }
     @Test fun aProblemSaysWhatToDo() {
         var opened = false
-        shoot("line-problem", false) { Line(panel.copy(suggestions = emptyList(), problem = Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)), LineActions(providers = { opened = true })) }
+        shoot("line-problem", true) { Line(panel.copy(suggestions = emptyList(), problem = Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)), LineActions(providers = { opened = true })) }
         rule.onNodeWithText("Set up providers").performClick()
         assertTrue(opened)
     }
@@ -251,7 +263,7 @@ class ScreensTest {
         rule.onNodeWithText("Help me in chats").performClick()
         assertEquals(listOf(true, false), asked)
     }
-    @Test fun theWheelStartsAtTheModeInUse() { rule.setContent { WingmanTheme(ThemeMode.LIGHT) { Line(short.copy(tone = Tone.PROFESSIONAL, modes = true)) } }; rule.waitForIdle(); rule.onNodeWithText("Professional").assertIsDisplayed().assertIsSelected(); save("line-wheel-light") }
+    @Test fun theWheelStartsAtTheModeInUse() { rule.setContent { WingmanTheme(ThemeMode.DARK) { Line(short.copy(tone = Tone.PROFESSIONAL, modes = true), night = false) } }; rule.waitForIdle(); rule.onNodeWithText("Professional").assertIsDisplayed().assertIsSelected(); save("line-wheel-light") }
     @Test fun homeNoAccess() { shoot("home-off", false) { HomeLayout(home.copy(recent = emptyList()), Access(false, false, false), {}, {}, {}, {}, {}) }; rule.onNodeWithText("Turn it on").assertIsDisplayed() }
 
     @Test fun onboarding0() = shoot("onboarding-0", true, 2) { OnboardingLayout(0, Settings(), on, {}, { _, _ -> }, {}) }

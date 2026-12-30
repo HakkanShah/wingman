@@ -23,7 +23,7 @@ Writing a good reply takes the whole conversation into account, not just the las
 | Space | Only one reply is on screen at a time. The modes and changes are a small wheel that opens on request and closes by itself. Gestures are explained once per user. |
 | Cost | No request per incoming message. Prompts stay within a chosen budget. Reopening a chat with nothing new costs nothing. Daily limits per provider. |
 | Failure | Every provider error is explained in plain words with a next step. Configured fallbacks are tried in the user's order. |
-| Look | Black, off-white and one red. Soft, rounded shapes everywhere. Light and dark. Over a chat everything is one piece of clear glass that moves like a drop; it is dark unless the user chose the light theme. |
+| Look | Black, off-white and one red. Soft, rounded shapes everywhere. Light and dark. Over a chat everything is one piece of clear glass that moves like a drop; it is always dark, whatever theme the app has. |
 
 ## Languages
 

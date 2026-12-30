@@ -17,8 +17,8 @@ android {
         applicationId = "com.hakkanshah.wingman"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Real phones only. Leaving out the emulator ABIs keeps the encrypted-database library small.
         // Pass -Pemulator to add x86_64 for a desktop emulator.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- The mode wheel is much smaller and goes round, so it no longer has an empty part at the top and every mode is a short slide away. Its three buttons sit beside it.
+- The lines of the wheel click into the lens, so a resting finger is not between two of them.
+- The white panel is gone. Over a chat Wingman is always the same dark liquid glass, also when the app itself is light.
+
 ## 1.3.0
 
 A new way to see replies
