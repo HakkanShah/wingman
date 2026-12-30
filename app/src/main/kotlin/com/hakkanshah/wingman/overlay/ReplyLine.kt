@@ -2,7 +2,6 @@ package com.hakkanshah.wingman.overlay
 
 import android.graphics.RuntimeShader
 import android.os.Build
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -235,7 +234,7 @@ half4 main(float2 at) {
 private fun Modifier.glass(shape: Shape, glint: () -> Float = { .24f }): Modifier {
     val dark = LocalWing.current.dark
     // Words from the chat must never be readable through the words of a reply.
-    val tint by animateFloatAsState(if (LocalBlurred.current) .7f else .9f, if (LocalBlurred.current) tween(Motion.STANDARD) else snap(), label = "glass")
+    val tint by animateFloatAsState(if (LocalBlurred.current) .7f else .95f, if (LocalBlurred.current) tween(Motion.STANDARD) else snap(), label = "glass")
     val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GLASS) else null }
     val brush = remember(shader) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) ShaderBrush(shader) else null }
     return clip(shape).drawWithContent {
@@ -404,10 +403,12 @@ private fun Words(
                 down.consume()
                 var level: Boolean? = null
                 var moved = Offset.Zero
+                // Counted by the touches themselves: on a phone that stutters, a tap handled late is still a tap.
+                var heldFor = 0L
                 var ended = false
                 try {
                     while (!ended) {
-                        val left = viewConfiguration.longPressTimeoutMillis - (SystemClock.uptimeMillis() - down.uptimeMillis)
+                        val left = viewConfiguration.longPressTimeoutMillis - heldFor
                         val event = if (level != null) awaitPointerEvent() else withTimeoutOrNull(left.coerceAtLeast(1)) { awaitPointerEvent() }
                         if (event == null) {
                             ended = true
@@ -416,6 +417,7 @@ private fun Words(
                         }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
+                        heldFor = change.uptimeMillis - down.uptimeMillis
                         moved = change.position - down.position
                         // The first movement decides the direction, so a crooked swipe does one thing and not two.
                         if (level == null && moved.getDistance() > viewConfiguration.touchSlop) level = abs(moved.x) > abs(moved.y)
