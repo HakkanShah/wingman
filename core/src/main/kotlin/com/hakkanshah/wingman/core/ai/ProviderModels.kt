@@ -70,6 +70,8 @@ data class LlmRequest(
     val messages: List<PromptMessage>,
     /** Some models spend part of this on thinking, so a tight limit cuts off the third reply. */
     val maxTokens: Int = 1500,
+    /** What the answer itself should need, without thinking. Lets a provider that counts [maxTokens] up front ask for less. */
+    val answerTokens: Int? = null,
     val temperature: Double = 0.8,
     val json: Boolean = true,
 )

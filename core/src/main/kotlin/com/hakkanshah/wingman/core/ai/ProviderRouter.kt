@@ -35,6 +35,9 @@ class ProviderRouter(
 
     /**
      * @param key identical concurrent requests share one network call.
+     * @param background nobody waits for this answer. It never waits for a busy provider, and a limit it runs into does not
+     *   hold up the replies, which are often smaller and may still fit.
+     * @param wanted asked after waiting for a busy provider, right before the request is sent after all.
      * @param accept turns raw output into a value, or null if it is unusable, which counts as a failure.
      */
     suspend fun <T : Any> run(
@@ -42,6 +45,8 @@ class ProviderRouter(
         order: List<ProviderConfig>,
         request: LlmRequest,
         allowFallback: Boolean = true,
+        background: Boolean = false,
+        wanted: () -> Boolean = { true },
         onPartial: (String) -> Unit = {},
         accept: (String) -> T?,
     ): RoutedAnswer<T> {
@@ -50,7 +55,7 @@ class ProviderRouter(
             val other = inFlight.putIfAbsent(key, mine)
             if (other == null) {
                 try {
-                    return route(order, request, allowFallback, onPartial, accept).also { mine.complete(it) }
+                    return patiently(order, request, allowFallback, background, wanted, onPartial, accept).also { mine.complete(it) }
                 } catch (e: Throwable) {
                     mine.completeExceptionally(if (e is CancellationException) LeaderGone() else e)
                     throw e
@@ -69,8 +74,27 @@ class ProviderRouter(
 
     private class LeaderGone : Exception()
 
+    /**
+     * A free plan is often full for a few seconds only. When no provider can answer and one names a time that
+     * soon, this waits for it and asks that one again, once. Anything longer is for the caller to decide.
+     */
+    private suspend fun <T : Any> patiently(
+        order: List<ProviderConfig>, request: LlmRequest, allowFallback: Boolean, background: Boolean, wanted: () -> Boolean, onPartial: (String) -> Unit, accept: (String) -> T?,
+    ): RoutedAnswer<T> {
+        try {
+            return route(order, request, allowFallback, background, onPartial, accept)
+        } catch (e: NoProviderException) {
+            val busy = order.filter { it.usable }.let { if (allowFallback) it else it.take(1) }
+                .filter { c -> health.of(c.id).let { it.rateLimited && !it.needsAttention && it.cooldownUntil - clock() in 1..SHORT_WAIT_MS } }
+            if (background || busy.isEmpty()) throw e
+            pause((busy.minOf { health.of(it.id).cooldownUntil } - clock()).coerceAtLeast(0) + 250)
+            if (!wanted()) throw e
+            return route(busy, request, allowFallback, background, onPartial, accept)
+        }
+    }
+
     private suspend fun <T : Any> route(
-        order: List<ProviderConfig>, request: LlmRequest, allowFallback: Boolean, onPartial: (String) -> Unit, accept: (String) -> T?,
+        order: List<ProviderConfig>, request: LlmRequest, allowFallback: Boolean, background: Boolean, onPartial: (String) -> Unit, accept: (String) -> T?,
     ): RoutedAnswer<T> {
         val usable = order.filter { it.usable }.let { if (allowFallback) it else it.take(1) }
         if (usable.isEmpty()) throw NoProviderException(NoProviderException.Kind.NOT_CONFIGURED, emptyList())
@@ -94,7 +118,7 @@ class ProviderRouter(
                 health.success(config.id)
                 return RoutedAnswer(value, config.id, config.model, attempts)
             } catch (e: LlmError) {
-                health.failure(config.id, e)
+                if (!background || e !is LlmError.RateLimited) health.failure(config.id, e)
                 attempts += Attempt(config.id, e.message.orEmpty())
             }
         }
@@ -132,5 +156,8 @@ class ProviderRouter(
         throw last!!
     }
 
-    private companion object { const val MAX_TRIES = 2 }
+    private companion object {
+        const val MAX_TRIES = 2
+        const val SHORT_WAIT_MS = 20_000L
+    }
 }

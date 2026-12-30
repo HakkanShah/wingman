@@ -2,6 +2,7 @@ package com.hakkanshah.wingman.engine
 
 import android.util.LruCache
 import com.hakkanshah.wingman.core.ai.LlmRequest
+import com.hakkanshah.wingman.core.ai.Lull
 import com.hakkanshah.wingman.core.ai.NoProviderException
 import com.hakkanshah.wingman.core.ai.ProviderId
 import com.hakkanshah.wingman.core.ai.ProviderRouter
@@ -78,7 +79,7 @@ class ReplyEngine @Inject constructor(
     private data class CacheKey(val conversation: Long, val stamp: String, val options: ReplyOptions)
     private class Cached(val at: Long, val replies: GeneratedReplies)
 
-    private class Flight { val partial = MutableStateFlow<List<Suggestion>>(emptyList()); val result = CompletableDeferred<GeneratedReplies>(); var job: Job? = null }
+    private class Flight { val partial = MutableStateFlow<List<Suggestion>>(emptyList()); val result = CompletableDeferred<GeneratedReplies>(); var job: Job? = null; var waiting = 0 }
 
     private val cache = LruCache<CacheKey, Cached>(40)
     private val boards = LruCache<Long, Board>(40)
@@ -87,12 +88,17 @@ class ReplyEngine @Inject constructor(
     private class Twin(val count: Int, val own: StyleProfile, val style: StyleProfile, val samples: List<String>, val exchanges: List<Exchange>)
     private val twins = LruCache<Long, Twin>(24)
     private val summarizing = Mutex()
+    private val lull = Lull()
+    /** Chats whose summary is due once it has been quiet for a while. */
+    private val due = LinkedHashSet<Long>()
+    private var summaries: Job? = null
 
     /**
      * Writes three replies, or returns the ones already written for the same question.
      *
      * The request runs on its own once it is sent. Closing the replies early does not throw it away, and
-     * asking for the same thing again while it runs joins it, so no answer is ever paid for twice.
+     * asking for the same thing again while it runs joins it, so no answer is ever paid for twice. Only a request
+     * still held back by a busy provider is dropped when nobody waits for it any more.
      *
      * @param settleMs waits this long before a new request, so that tapping through tones sends only the last one.
      */
@@ -103,19 +109,28 @@ class ReplyEngine @Inject constructor(
         val flight = synchronized(flights) {
             // It may have landed between the first look and now.
             fresh(key)?.let { return@withContext it }
-            flights.getOrPut(key) { Flight().also { f -> f.job = launchFlight(key, f) } }
+            flights.getOrPut(key) { Flight().also { f -> f.job = launchFlight(key, f) } }.also { it.waiting++ }
         }
-        coroutineScope {
-            val watch = launch { flight.partial.collect { if (it.isNotEmpty()) onPartial(it) } }
-            try { flight.result.await() } finally { watch.cancel() }
+        try {
+            coroutineScope {
+                val watch = launch { flight.partial.collect { if (it.isNotEmpty()) onPartial(it) } }
+                try { flight.result.await() } finally { watch.cancel() }
+            }
+        } finally {
+            synchronized(flights) { flight.waiting-- }
         }
     }
 
     private fun fresh(key: CacheKey) = cache.get(key)?.takeIf { System.currentTimeMillis() - it.at < CACHE_MS }?.replies?.copy(cached = true)
 
+    /** Checked under the same lock that joins a flight, so a caller can never join one that has just been given up. */
+    private fun wanted(key: CacheKey, f: Flight) = synchronized(flights) {
+        (f.waiting > 0).also { if (!it && flights[key] === f) flights.remove(key) }
+    }
+
     private fun launchFlight(key: CacheKey, f: Flight) = scope.launch(Dispatchers.Default) {
         try {
-            val replies = write(key) { f.partial.value = it }
+            val replies = write(key, { wanted(key, f) }) { f.partial.value = it }
             synchronized(flights) { if (flights[key] === f) { cache.put(key, Cached(System.currentTimeMillis(), replies)); flights.remove(key) } }
             f.result.complete(replies)
         } catch (e: Throwable) {
@@ -125,7 +140,7 @@ class ReplyEngine @Inject constructor(
         }
     }
 
-    private suspend fun write(key: CacheKey, onPartial: (List<Suggestion>) -> Unit): GeneratedReplies {
+    private suspend fun write(key: CacheKey, wanted: () -> Boolean, onPartial: (List<Suggestion>) -> Unit): GeneratedReplies {
         val id = key.conversation
         val s = settings.settings.first()
         val context = assemble(id, s.tokenBudget)
@@ -136,20 +151,39 @@ class ReplyEngine @Inject constructor(
             else db.messages().outgoing(id, 3).map { it.text }.let { Fillers(context.style, o.tone, it, context.latestIncoming?.text) }
         fun clean(items: List<Suggestion>, done: Boolean = true) = (polish?.apply(items, done) ?: items).let { fillers?.apply(it) ?: it }
         var shown = emptyList<Suggestion>()
+        val ask = request(context, key.options, s)
+        lull.busy()
         val answer = router.run(
             key = "reply:$key",
             order = providers.current(),
-            request = LlmRequest(PromptBuilder.build(request(context, key.options, s), PromptBuilder.newBoundary())),
+            request = LlmRequest(PromptBuilder.build(ask, PromptBuilder.newBoundary()), answerTokens = PromptBuilder.answerTokens(ask)),
             allowFallback = s.allowFallback,
+            wanted = { wanted().also { if (it) lull.busy() } },
             onPartial = { text ->
                 val ready = clean(ReplyParser.partial(text), done = false)
                 if (ready != shown) { shown = ready; onPartial(ready) }
             },
             accept = { raw -> clean(ReplyParser.parse(raw)).takeIf { it.isNotEmpty() } },
         )
-        // The chat can be deleted while this runs, and a missed summary is not worth a crash.
-        if (s.autoSummary) scope.launch { runCatching { summarize(id, minimum = SUMMARY_THRESHOLD) } }
+        lull.busy()
+        if (s.autoSummary) summarizeLater(id)
         return GeneratedReplies(answer.value, answer.provider, answer.model, context, key.stamp)
+    }
+
+    /** Waits until no reply has been asked for in a while, or the summary would use up what the next reply needs. One at a time. */
+    private fun summarizeLater(id: Long) = synchronized(due) {
+        due += id
+        if (summaries?.isActive == true) return@synchronized
+        summaries = scope.launch {
+            while (true) {
+                while (lull.remaining() > 0) delay(lull.remaining())
+                val next = synchronized(due) { due.firstOrNull()?.also { due -= it } ?: run { summaries = null; null } } ?: break
+                val s = settings.settings.first()
+                // The chat can be deleted while this runs, and a missed summary is not worth a crash.
+                val asked = s.autoSummary && !s.paused && runCatching { summarize(next, minimum = SUMMARY_THRESHOLD) }.getOrDefault(true)
+                if (asked) lull.busy()
+            }
+        }
     }
 
     /**
@@ -237,6 +271,7 @@ class ReplyEngine @Inject constructor(
         if (!summarizing.tryLock()) return false
         try {
             val c = db.conversations().get(id) ?: return false
+            if (quiet && !c.captureEnabled) return false
             // The first portrait of how someone talks is worth having early.
             if (db.messages().countAfter(id, c.summarizedTo) < (if (c.summary == null) minOf(minimum, FIRST_SUMMARY) else minimum)) return false
             // After a large import only the newest stretch is worth paying for.
@@ -249,6 +284,7 @@ class ReplyEngine @Inject constructor(
                 order = providers.current(),
                 request = LlmRequest(Summarizer.prompt(c.title, c.summary, fresh.map { it.toModel() }, boundary, db.memories().voice(id)?.text) { written.has(id, it.text, it.timestamp) }, maxTokens = 700, temperature = 0.2),
                 allowFallback = settings.settings.first().allowFallback,
+                background = quiet,
                 accept = { Summarizer.parse(it, System.currentTimeMillis()) },
             )
             db.conversations().setSummary(id, answer.value.summary, upTo)
@@ -264,6 +300,7 @@ class ReplyEngine @Inject constructor(
     }
 
     fun forget() {
+        synchronized(due) { due.clear() }
         synchronized(flights) { flights.values.forEach { it.job?.cancel() }; flights.clear() }
         cache.evictAll(); boards.evictAll(); twins.evictAll()
     }

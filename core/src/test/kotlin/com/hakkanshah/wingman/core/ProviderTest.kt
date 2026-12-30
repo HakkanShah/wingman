@@ -115,6 +115,96 @@ class ProviderTest {
         assertEquals(2, groq.calls)
     }
 
+    // Free limits
+    private val short = req.copy(answerTokens = 290)
+    private suspend fun asked(p: OpenAiCompatibleProvider, c: ProviderConfig, r: LlmRequest = short): Int {
+        p.stream(c, r).collect()
+        return Regex(""""max_tokens":(\d+)""").find(server.takeRequest().body!!.utf8())!!.groupValues[1].toInt()
+    }
+    private val fine = """{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"""
+
+    @Test fun `groq is asked for no more than three replies need`() = runBlocking {
+        val p = openAi()
+        repeat(4) { server.enqueue(sse(fine)) }
+        assertEquals(890, asked(p, cfg(ProviderId.GROQ)))
+        assertEquals("other requests keep their own limit", 1500, asked(p, cfg(ProviderId.GROQ), req))
+        assertEquals("a model that may think at length", 1500, asked(p, cfg(ProviderId.GROQ).copy(model = "qwen/some-model")))
+        assertEquals("another provider", 1500, asked(p, cfg(ProviderId.OPENROUTER)))
+    }
+
+    @Test fun `an answer that was cut off gets the full limit from then on`() = runBlocking {
+        val p = openAi()
+        server.enqueue(sse("""{"choices":[{"delta":{},"finish_reason":"length"}]}""")); server.enqueue(sse(fine))
+        assertEquals(890, asked(p, cfg(ProviderId.GROQ)))
+        assertEquals(1500, asked(p, cfg(ProviderId.GROQ)))
+        server.enqueue(sse(fine))
+        assertEquals("a long draft still gets more", 2600, asked(p, cfg(ProviderId.GROQ), req.copy(answerTokens = 2000)))
+    }
+
+    @Test fun `without its options the model gets the full limit`() = runBlocking {
+        server.enqueue(err(400, """{"error":{"message":"response_format not supported"}}""")); server.enqueue(sse(fine))
+        openAi().stream(cfg(ProviderId.GROQ), short).collect()
+        server.takeRequest()
+        assertTrue(server.takeRequest().body!!.utf8().contains("\"max_tokens\":1500"))
+    }
+
+    private val waits = mutableListOf<Long>()
+    private fun waiting(m: Map<ProviderId, Fake>) = ProviderRouter({ m.getValue(it) }, health, usage, { time }, pause = { waits += it; time += it })
+
+    @Test fun `a short limit is waited out once`() = runTest {
+        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), "ok"))
+        assertEquals("ok", waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req) { it }.value)
+        assertEquals(listOf(12_250L), waits)
+        assertEquals(2, groq.calls)
+    }
+
+    @Test fun `a second limit is passed on instead of asking again and again`() = runTest {
+        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), LlmError.RateLimited(9_000), "never"))
+        val e = runCatching { waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req) { it } }.exceptionOrNull() as NoProviderException
+        assertEquals(time + 9_000, e.retryAt)
+        assertEquals(2, groq.calls)
+    }
+
+    @Test fun `a provider that is still cooling down is waited for without a wasted call`() = runTest {
+        health.failure(ProviderId.GROQ, LlmError.RateLimited(5_000))
+        val groq = Fake(mutableListOf("ok"))
+        assertEquals("ok", waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req) { it }.value)
+        assertEquals(1, groq.calls)
+    }
+
+    @Test fun `a long limit is not waited for`() = runTest {
+        val groq = Fake(mutableListOf(LlmError.RateLimited(60_000)))
+        assertTrue(runCatching { waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req) { it } }.exceptionOrNull() is NoProviderException)
+        assertTrue(waits.isEmpty())
+    }
+
+    @Test fun `nothing is sent after the wait when nobody wants it any more`() = runTest {
+        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), "stale"))
+        assertTrue(runCatching { waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req, wanted = { false }) { it } }.exceptionOrNull() is NoProviderException)
+        assertEquals(1, groq.calls)
+    }
+
+    @Test fun `a limited background request neither waits nor holds up a reply`() = runTest {
+        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), "reply")); val r = waiting(mapOf(ProviderId.GROQ to groq))
+        assertTrue(runCatching { r.run("summary", order.take(1), req, background = true) { it } }.exceptionOrNull() is NoProviderException)
+        assertEquals("reply", r.run("reply", order.take(1), req) { it }.value)
+        assertTrue(waits.isEmpty())
+    }
+
+    @Test fun `a lull starts over with every request`() {
+        val lull = Lull(75_000) { time }
+        time = 1_000_000
+        assertEquals(0, lull.remaining())
+        lull.busy(); time += 50_000
+        assertEquals(25_000, lull.remaining())
+        lull.busy()
+        assertEquals(75_000, lull.remaining())
+        time -= 3_600_000
+        assertEquals("the clock was set back", 75_000, lull.remaining())
+        time += 3_600_000 + 75_000
+        assertEquals(0, lull.remaining())
+    }
+
     @Test fun `unusable output falls back`() = runTest {
         val r = router(mapOf(ProviderId.GROQ to Fake(mutableListOf("junk")), ProviderId.GEMINI to Fake(mutableListOf("good"))))
         assertEquals("good", r.run("1", order, req) { it.takeIf { s -> s == "good" } }.value)

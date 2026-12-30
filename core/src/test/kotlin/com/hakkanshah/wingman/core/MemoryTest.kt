@@ -66,6 +66,27 @@ class MemoryTest {
         assertTrue(c.related.none { r -> c.recent.any { it.id == r.id } })
     }
 
+    @Test fun `a summary request stays small however long the messages are`() {
+        val fresh = (1..Summarizer.BATCH).map { msg("message $it " + "word ".repeat(600), it % 2 == 0, it.toLong(), it.toLong()) }
+        val prompt = Summarizer.prompt("R", "They work together.", fresh, "<<B>>") { it.text.startsWith("message 80 ") && it.text.length > 1000 }
+        assertTrue(prompt.sumOf { TokenEstimator.estimate(it.text) } < 2600)
+        assertTrue("the newest is kept, and recognised by its full text", "ASSISTED USER: message 80 " in prompt[1].text)
+        assertFalse("message 1 " in prompt[1].text)
+        val few = Summarizer.prompt("R", null, (1..40).map { msg("short message $it", id = it.toLong()) }, "<<B>>")[1].text
+        assertTrue("short message 1\n" in few && "short message 40\n" in few)
+    }
+
+    @Test fun `the answer gets room for what was asked`() {
+        fun ask(vararg m: ChatMessage, task: ReplyTask = ReplyTask.Reply, instruction: String? = null) =
+            PromptBuilder.answerTokens(ReplyRequest(ContextAssembler().assemble(ContextInput("R", false, m.toList(), now = now)), task = task, instruction = instruction))
+        val usual = ask(msg("free tonight?"))
+        assertEquals(290, usual)
+        val long = "I will explain the whole plan again. ".repeat(20)
+        assertTrue(ask(msg(long, true), msg("ok?")) > usual)
+        assertTrue(ask(msg("ok?"), instruction = "tell the whole story") > usual)
+        assertTrue(ask(msg("ok?"), task = ReplyTask.FixGrammar(long)) > 3 * TokenEstimator.estimate(long))
+    }
+
     @Test fun `summary parsing tolerates noise and rejects junk`() {
         val r = Summarizer.parse("Sure! {\"summary\":\"You and Rohan plan a movie.\",\"facts\":[\"Rohan lives in Pune\"],\"commitments\":null} done", 5)!!
         assertEquals("Rohan lives in Pune", r.memories.single().text)

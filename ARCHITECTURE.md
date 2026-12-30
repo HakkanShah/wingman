@@ -52,11 +52,19 @@ The fixed instructions come first and the random marker last, so providers that 
 
 ## Not paying twice (`ReplyEngine`)
 
-Replies are cached by a stamp of what would make them wrong: the newest message, the user's settings and notes for the chat, and the provider list. The mode is part of the request instead, so an earlier mode finds its replies again. The prompt itself is not the key, because scrolling and summaries change it without changing the answer needed. A request belongs to the engine, not to the open panel, so it finishes when the panel closes and a second caller joins it. `Board` holds what was last on screen per chat. All of this is in memory only and lasts six hours at most.
+Replies are cached by a stamp of what would make them wrong: the newest message, the user's settings and notes for the chat, and the provider list. The mode is part of the request instead, so an earlier mode finds its replies again. The prompt itself is not the key, because scrolling and summaries change it without changing the answer needed. A request belongs to the engine, not to the open panel, so it finishes when the panel closes and a second caller joins it. The exception is a request still held back by a busy provider: when nobody waits for it any more, it is dropped before it is sent. `Board` holds what was last on screen per chat. All of this is in memory only and lasts six hours at most.
 
 ## Providers (`core/ai`)
 
-`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, and merges identical requests. `HealthTracker` honours `Retry-After`. One key per provider: there is no key rotation. Plain HTTP is only allowed to private network addresses.
+`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, and merges identical requests. `HealthTracker` honours `Retry-After`. One key per provider: there is no key rotation, and no switching to another model to get past a limit.
+
+Free plans count tokens per minute. On Groq that is 8,000 for the default model, and the answer's token limit appears to be reserved up front, so three things keep requests apart:
+
+- `LlmRequest.answerTokens` says what the replies themselves need. For gpt-oss on Groq the limit is that plus room to think. If an answer is ever cut off, that model gets the full limit until the app restarts.
+- When every provider is busy and one is free again within 20 seconds, the router waits and asks it once more. Longer limits go back to the caller.
+- Background summaries (`background = true`) wait for a `Lull`, 75 seconds without a request for a reply, and never wait for or cool down a provider. `Summarizer` caps the messages it sends.
+
+Plain HTTP is only allowed to private network addresses.
 
 To add a provider: if it speaks the OpenAI format, add a `ProviderId` and its base URL in `OpenAiCompatibleProvider`. Otherwise implement `LlmProvider` and return it from `AppModule.clients()`.
 

@@ -22,7 +22,7 @@ When you ask for replies or for a summary, and only to providers you set up and 
 
 **Suggest before I ask** is off until you switch it on. While it is on, a new message in a chat you have open also sends a request, without a tap. Each message is asked about once.
 
-If **Keep summaries up to date** is on, a reply is now and then followed by one more request that extends the summary and the portrait of how you talk in that chat: the first time after 16 new messages, later after 40. If **Try the next one if one fails** is on, a request may go to the next provider on your list.
+If **Keep summaries up to date** is on, a reply is now and then followed, once you haven't asked for another for over a minute, by one more request that extends the summary and the portrait of how you talk in that chat: the first time after 16 new messages, later after 40. If **Try the next one if one fails** is on, a request may go to the next provider on your list.
 
 What a provider does with the text is up to that provider. In particular, Google may use free-tier Gemini content to improve its products and have people review it, and many free models on OpenRouter log or train on what they get. Each provider's screen shows this before you agree. Terms change, so check them yourself.
 

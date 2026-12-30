@@ -1,6 +1,7 @@
 package com.hakkanshah.wingman.core.ai
 
 import com.hakkanshah.wingman.core.context.PromptMessage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -28,13 +29,17 @@ class OpenAiCompatibleProvider(
     private val baseUrlOverride: String? = null,
 ) : LlmProvider {
 
+    /** Models whose answer once did not fit the smaller limit. They get the full one from then on. */
+    private val cutShort: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override fun stream(config: ProviderConfig, request: LlmRequest): Flow<String> {
-        fun attempt(extras: Boolean) = client.sse(chatRequest(config, request, extras), config.model).mapNotNull(::delta)
+        fun attempt(extras: Boolean) = client.sse(chatRequest(config, request, extras), config.model).mapNotNull { delta(it, config.model) }
         return flow {
             var retry = false
             emitAll(attempt(true).catch { e ->
                 // Not every model accepts JSON mode or reasoning controls. Those arrive before any output.
                 if (e is LlmError.BadRequest && e.detail != "too large") retry = true else throw e
+                if ("completion tokens" in e.detail) cutShort += config.model
             })
             if (retry) emitAll(attempt(false))
         }
@@ -84,7 +89,7 @@ class OpenAiCompatibleProvider(
             put("model", c.model)
             put("stream", true)
             put("temperature", c.temperature ?: r.temperature)
-            put("max_tokens", r.maxTokens)
+            put("max_tokens", if (extras) limit(c, r) else r.maxTokens)
             putJsonArray("messages") {
                 r.messages.forEach { m ->
                     addJsonObject {
@@ -106,7 +111,19 @@ class OpenAiCompatibleProvider(
         return request("${baseUrl(c)}/chat/completions", c).post(body.toString().toRequestBody(JSON)).build()
     }
 
-    private fun delta(data: String): String? {
+    /**
+     * Groq appears to set this whole number aside from the tokens allowed per minute, used or not. With little effort
+     * gpt-oss thinks briefly, so asking for what three replies need leaves room for the next request.
+     * Other models may think at length whatever they are told, and keep the full limit.
+     */
+    private fun limit(c: ProviderConfig, r: LlmRequest): Int {
+        val answer = r.answerTokens ?: return r.maxTokens
+        if (c.id != ProviderId.GROQ || "gpt-oss" !in c.model) return r.maxTokens
+        val fitted = (answer + THINKING).coerceAtMost(MOST)
+        return if (c.model in cutShort) maxOf(fitted, r.maxTokens) else fitted
+    }
+
+    private fun delta(data: String, model: String): String? {
         val root = runCatching { LlmJson.parseToJsonElement(data).jsonObject }.getOrNull() ?: return null
         (root["error"] as? JsonObject)?.let { e ->
             throw when (val code = string(e, "code")?.toIntOrNull()) {
@@ -117,11 +134,15 @@ class OpenAiCompatibleProvider(
         }
         val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
         if (string(choice, "finish_reason") == "content_filter") throw LlmError.Blocked()
+        if (string(choice, "finish_reason") == "length") cutShort += model
         val part = choice["delta"] as? JsonObject ?: choice["message"] as? JsonObject ?: return null
         return string(part, "content")?.takeIf { it.isNotEmpty() }
     }
 
     private companion object {
+        /** Room for the thinking of gpt-oss at low effort, on the generous side. */
+        const val THINKING = 600
+        const val MOST = 3000
         val JSON = "application/json; charset=utf-8".toMediaType()
         val NOT_CHAT = Regex("(?i)whisper|tts|orpheus|embed|guard|safeguard|moderation|rerank|playai")
     }

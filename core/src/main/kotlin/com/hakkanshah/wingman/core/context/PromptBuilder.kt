@@ -197,6 +197,21 @@ object PromptBuilder {
         }
     }
 
+    /** Tokens that three replies and the JSON around them should take. Generous, because an answer that is cut off is worth nothing. */
+    fun answerTokens(req: ReplyRequest): Int {
+        fun size(s: String) = TokenEstimator.estimate(s)
+        val usual = req.context.recent.filter { it.direction == Direction.OUTGOING }.maxOfOrNull { size(it.text) } ?: 0
+        val asked = when (val t = req.task) {
+            is ReplyTask.Change -> size(t.text) * 2
+            is ReplyTask.Rewrite -> size(t.draft) * 3 / 2
+            is ReplyTask.FixGrammar -> size(t.draft) * 3 / 2
+            // Another script can take several times the tokens.
+            is ReplyTask.Translate -> size(t.draft) * 3
+            else -> if (req.instruction.isNullOrBlank()) 0 else 200
+        }
+        return 3 * maxOf(70, usual, asked) + 80
+    }
+
     private fun quote(s: String, b: String) = "“${neutralize(s, b)}”"
 
     fun line(m: ChatMessage, contact: String, b: String): String {

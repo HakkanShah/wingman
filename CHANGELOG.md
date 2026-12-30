@@ -18,6 +18,12 @@ Suggest before I ask
 - It now really does. A redraw of the chat or a busy provider used to lose the suggestion for good. Wingman now waits a busy provider out and tries again.
 - It comes sooner after you open a chat, also for messages up to a day old, and stays for 15 seconds instead of 10.
 
+Fewer "at their limit" messages
+- Each reply asks for less of your free plan, so more of them fit into a minute.
+- When your provider is full for up to 20 seconds, Wingman waits and then writes the reply, instead of telling you to try again.
+- The chat summary no longer takes the room your next reply needs. It is written once you haven't asked for a reply for over a minute.
+- If a new message arrives while a suggestion is still waiting its turn, the old one is dropped and costs nothing.
+
 No more "lol" on everything
 - Wingman took its own "lol" in the chat for your habit and added it again and again. A laugh or a "bro" now appears in one of the three replies at most, never twice in a row, and only if that is how you write.
 - Professional and Polite no longer get your slang and spelling. They write properly, even in a chat full of jokes.

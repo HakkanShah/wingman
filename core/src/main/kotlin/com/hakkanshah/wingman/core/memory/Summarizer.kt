@@ -2,6 +2,7 @@ package com.hakkanshah.wingman.core.memory
 
 import com.hakkanshah.wingman.core.context.PromptBuilder
 import com.hakkanshah.wingman.core.context.PromptMessage
+import com.hakkanshah.wingman.core.context.TokenEstimator
 import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.model.MemoryItem
@@ -17,6 +18,10 @@ data class SummaryResult(val summary: String, val memories: List<MemoryItem>, va
 /** Folds only the new messages into the existing summary, so cost stays flat as a chat grows. */
 object Summarizer {
     const val BATCH = 80
+
+    /** Keeps the whole request well inside the few thousand tokens a free plan allows per minute. */
+    private const val BUDGET = 1800
+    private const val LONGEST = 400
 
     private val json = Json { isLenient = true; ignoreUnknownKeys = true }
 
@@ -44,11 +49,17 @@ object Summarizer {
                 appendLine("Previous portrait: ${voice?.let { PromptBuilder.neutralize(it, boundary) } ?: "none"}")
                 appendLine(boundary).appendLine("New messages:").appendLine(boundary)
                 // What Wingman wrote says nothing about how the owner writes.
-                fresh.forEach { appendLine((if (it.direction == Direction.OUTGOING && assisted(it)) "ASSISTED " else "") + PromptBuilder.line(it, contact, boundary)) }
+                fit(fresh.map { (if (it.direction == Direction.OUTGOING && assisted(it)) "ASSISTED " else "") + PromptBuilder.line(if (it.text.length > LONGEST) it.copy(text = it.text.take(LONGEST) + "…") else it, contact, boundary) }).forEach(::appendLine)
                 append(boundary)
             },
         ),
     )
+
+    /** The newest lines that fit. */
+    private fun fit(lines: List<String>): List<String> {
+        var left = BUDGET
+        return lines.takeLastWhile { line -> left -= TokenEstimator.estimate(line); left >= 0 }
+    }
 
     fun parse(raw: String, now: Long): SummaryResult? {
         val start = raw.indexOf('{')
