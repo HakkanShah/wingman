@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -73,7 +74,8 @@ fun AppNavigation(onboarded: Boolean, open: Destination?, onUpdateNow: () -> Uni
 
     // The new screen slides over the old one, which gives way a little. Both stay solid, so nothing flashes between them.
     NavHost(
-        nav, start, Modifier.background(LocalWing.current.ground),
+        // Whatever was open last must not flash up before the screen that was asked for.
+        nav, start, Modifier.background(LocalWing.current.ground).drawWithContent { if (open == null || !onboarded) drawContent() },
         enterTransition = { if (jumping) EnterTransition.None else slideInHorizontally(travel) { it } },
         exitTransition = { if (jumping) ExitTransition.None else slideOutHorizontally(travel) { -it / 4 } },
         popEnterTransition = { if (jumping) EnterTransition.None else slideInHorizontally(travel) { -it / 4 } },
