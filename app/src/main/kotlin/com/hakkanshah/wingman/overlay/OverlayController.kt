@@ -34,6 +34,7 @@ import com.hakkanshah.wingman.capture.InsertResult
 import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.reply.InsertionTicket
+import com.hakkanshah.wingman.core.reply.ReplyNeed
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.data.db.WingmanDatabase
@@ -52,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Owns the floating button and the replies that fan out from it. Uses an ordinary overlay window when the user granted
@@ -79,7 +81,12 @@ class OverlayController @Inject constructor(
     private var dismissed = false
 
     private var panel: Panel? = null
-    private class Panel(val chat: ActiveChat, val root: View, val params: LayoutParams, val owner: OverlayOwner, val session: ReplySession, val scope: CoroutineScope) { var unregisterBack: () -> Unit = {} }
+    private var opening = false
+    private class Panel(val chat: ActiveChat, val root: View, val params: LayoutParams, val owner: OverlayOwner, val session: ReplySession, val scope: CoroutineScope) {
+        var unregisterBack: () -> Unit = {}
+        /** The messages on screen when they were last looked at. */
+        var seen = chat.reading.messages
+    }
 
     /** True while replies are on screen. */
     val open get() = panel != null || peek != null
@@ -132,14 +139,18 @@ class OverlayController @Inject constructor(
             when {
                 c == null -> closeIfGone()
                 c.conversationId != p.chat.conversationId || c.reading.title != p.chat.reading.title -> closePanel()
-                else -> lift(p.root, p.params, c.floorY)
+                else -> {
+                    lift(p.root, p.params, c.floorY)
+                    val now = c.reading.messages
+                    if (now != p.seen) { p.seen = now; p.scope.launch { if (p.session.chatMoved(now.lastOrNull()?.text) && panel === p) closePanel() } }
+                }
             }
             return
         }
         peek?.let { p ->
             when {
                 c == null -> closeIfGone()
-                c.conversationId != p.chat.conversationId || c.reading.title != p.chat.reading.title || c.reading.draft != null || c.reading.messages.lastOrNull() != p.chat.reading.messages.lastOrNull() || !settings.peek -> closePeek()
+                c.conversationId != p.chat.conversationId || c.reading.title != p.chat.reading.title || c.reading.draft != null || c.reading.messages.lastOrNull()?.text != p.chat.reading.messages.lastOrNull()?.text || !settings.peek -> closePeek()
                 else -> lift(p.root, p.params, c.floorY)
             }
             return
@@ -274,12 +285,14 @@ class OverlayController @Inject constructor(
         peekKey = key
         peekJob = scope?.launch {
             // People often send a few messages in a row. Wait for the last one.
-            delay(1500)
+            delay(2500)
             // Scrolled up, the last message on screen is an old one.
             val newest = db.get().messages().recent(id, 1).lastOrNull() ?: return@launch
             if (newest.text != last.text || newest.direction != Direction.INCOMING || peeked[id] == newest.id) return@launch
             if (System.currentTimeMillis() - newest.timestamp > PEEK_FRESH_MS) return@launch
             peeked[id] = newest.id
+            // A bare "ok" or thumbs up is not worth a request. The button still answers it.
+            if (!ReplyNeed.worthAsking(newest.text)) return@launch
             val tone = db.get().conversations().get(id)?.tone?.let { t -> Tone.entries.firstOrNull { it.name == t } } ?: settings.tone
             // The answer stays cached, so opening all three afterwards costs nothing. A failure is silent: nobody asked.
             val reply = try { engine.get().generate(id, ReplyOptions(tone)) {}.suggestions.firstOrNull() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
@@ -298,7 +311,7 @@ class OverlayController @Inject constructor(
             setContent { WingmanTheme(theme) {
                 // Counted from when it can be seen, not from when it was asked for.
                 LaunchedEffect(Unit) { delay(PEEK_STAYS_MS); closePeek() }
-                PeekLayout(text, onUse = { closePeek(); engine.get().feedback(ticket.conversationId, text, text); insert(h, ticket, text) }, onMore = { closePeek(); openPanel() })
+                PeekLayout(text, onUse = { closePeek(); tick(root); engine.get().used(ticket.conversationId, text); insert(h, ticket, text) }, onMore = { closePeek(); openPanel() }, onDismiss = ::closePeek)
             } }
         }
         root.addView(compose)
@@ -320,15 +333,26 @@ class OverlayController @Inject constructor(
     }
 
     private fun openPanel() {
-        peekJob?.cancel()
-        val c = chat ?: return
         val h = host ?: return
-        if (panel != null) return
-        if (settings.haptics) bubble?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if (panel != null || opening) return
+        peekJob?.cancel()
+        bubble?.let { tick(it) }
+        opening = true
+        scope?.launch {
+            // The chat may have changed since it was last read, and replies for the previous one are worse than none.
+            try { withTimeoutOrNull(2000) { h.current() } } finally { opening = false }
+            val c = state.chat.value
+            if (c != null && host === h && panel == null) openPanel(h, c)
+        }
+    }
+
+    private fun openPanel(h: OverlayHost, c: ActiveChat) {
+        closePeek()
         hideBubble()
 
         val panelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val session = ReplySession(c, engine.get(), db.get(), panelScope, settings.tone)
+        val session = ReplySession(c, engine.get(), db.get(), panelScope, settings.tone, tip = settings.opens < TIPS, auto = settings.peek)
+        if (settings.opens < TIPS) scope?.launch { settingsStore.update { it.copy(opens = it.opens + 1) } }
         val owner = OverlayOwner()
         val root = object : FrameLayout(context) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -340,7 +364,8 @@ class OverlayController @Inject constructor(
             close = ::closePanel, use = { use(h, session, it) }, copy = { copy(session, it) }, providers = ::openProviders,
             tone = session::setTone, mode = session::setMode, language = session::setLanguage,
             typing = ::setTyping, instruction = session::setInstruction, write = { focusable(false); session.write() },
-            retry = { session.generate() }, others = session::regenerate,
+            retry = { session.generate() }, others = session::regenerate, refresh = session::refresh,
+            hold = { t -> if (t != null) tick(root, HapticFeedbackConstants.LONG_PRESS); session.hold(t) }, twist = session::change,
         )
         val theme = settings.theme
         val compose = ComposeView(context).apply { setContent { WingmanTheme(theme) { ReplyPanel(session, actions) } } }
@@ -361,6 +386,8 @@ class OverlayController @Inject constructor(
         }
         panel = Panel(c, root, p, owner, session, panelScope).also { it.unregisterBack = registerBack(root) }
     }
+
+    private fun tick(view: View, kind: Int = HapticFeedbackConstants.VIRTUAL_KEY) { if (settings.haptics) view.performHapticFeedback(kind) }
 
     private fun lift(view: View, p: LayoutParams, floorY: Int) {
         val y = above(floorY)
@@ -407,6 +434,7 @@ class OverlayController @Inject constructor(
         val ticket = session.ticket ?: return
         val open = panel
         if (session.state.value.typing) setTyping(false)
+        open?.let { tick(it.root) }
         session.rememberUse(text)
         insert(host, ticket, text)
         // Leaves the card time to drop into the message box.
@@ -425,7 +453,6 @@ class OverlayController @Inject constructor(
     }
 
     private fun copy(session: ReplySession, text: String) {
-        session.rememberUse(text)
         val clip = ClipData.newPlainText("Wingman reply", text)
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         // Android 13 shows its own confirmation.
@@ -464,6 +491,7 @@ class OverlayController @Inject constructor(
 
     private companion object {
         const val DISMISS_DP = 84
+        const val TIPS = 3
         const val PEEK_STAYS_MS = 10_000L
         const val PEEK_FRESH_MS = 6 * 3_600_000L
         const val PANEL_FLAGS = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED

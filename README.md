@@ -29,7 +29,7 @@ Needs JDK 17 or later and the Android SDK (platform 37.2, build-tools 37). Put t
 
 The APK is written to `app/build/outputs/apk/debug/`. The app tests run on a device; see TESTING.md.
 
-Debug builds are signed with the debug key of the machine that built them. An APK from another machine will not install over it; uninstall first, which deletes Wingman's data.
+Debug builds are not debuggable, because Android runs debuggable Compose apps much slower. Add `-Pdebugger` when you need to attach a debugger. They are signed with the debug key of the machine that built them. An APK from another machine will not install over it; uninstall first, which deletes Wingman's data.
 
 ## Documents
 

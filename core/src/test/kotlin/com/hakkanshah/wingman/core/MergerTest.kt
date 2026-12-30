@@ -26,6 +26,23 @@ class MergerTest {
         assertTrue(merge(stored, listOf(msg("coming?", at = 10 * m))).inserts.isEmpty())
     }
 
+    @Test fun `a message in the same minute stays after the notification it followed`() {
+        val stored = listOf(msg("coming?", at = 10 * m + 42_000, source = MessageSource.NOTIFICATION))
+        val seen = listOf(msg("coming?", at = 10 * m), msg("hello??", at = 10 * m + 1), msg("yes 5 min", true, 10 * m + 2))
+        val all = (stored + merge(stored, seen).inserts).sortedBy { it.timestamp }
+        assertEquals(listOf("coming?", "hello??", "yes 5 min"), all.map { it.text })
+    }
+
+    @Test fun `an older message found by scrolling never becomes the newest`() {
+        // Same minute, and no readable time at all.
+        for (exact in listOf(true, false)) {
+            val stored = listOf(msg("dinner?", at = 10 * m, id = 1, exact = exact))
+            val seen = listOf(msg("hey", at = 10 * m + 5_000, exact = exact), msg("you there", at = 10 * m + 5_001, exact = exact), msg("dinner?", at = 10 * m + 5_002, exact = exact))
+            val all = (stored + merge(stored, seen).inserts).sortedBy { it.timestamp }
+            assertEquals(listOf("hey", "you there", "dinner?"), all.map { it.text })
+        }
+    }
+
     @Test fun `only new tail is inserted after scrolling`() {
         val stored = (1..5).map { msg("m$it", at = it * m) }
         assertEquals(listOf("m6"), merge(stored, (3..6).map { msg("m$it", at = it * m) }).inserts.map { it.text })

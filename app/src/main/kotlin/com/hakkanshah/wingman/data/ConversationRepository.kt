@@ -50,6 +50,8 @@ class ConversationRepository(
     /** One writer at a time, so a notification and a screen read cannot both insert the same message. */
     private val writer = Mutex()
 
+    suspend fun warmUp() { db.messages().maxId(0) }
+
     suspend fun ingestScreen(reading: ScreenReading): Located = writer.withLock {
         val sighting = ConversationSighting(reading.platform, reading.title, null, reading.messages.map { it.text })
         val found = locate(sighting, reading.packageName, reading.isGroup, create = true)!!
@@ -135,6 +137,7 @@ class ConversationRepository(
             db.withTransaction {
                 db.messages().deleteBefore(before)
                 db.memories().deleteBefore(before)
+                db.feedback().deleteBefore(before)
                 db.conversations().all().forEach { db.conversations().refreshPreview(it.id) }
                 db.conversations().deleteEmpty()
             }

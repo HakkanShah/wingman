@@ -18,23 +18,24 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 | `ProviderTest` | Request format, streaming, errors, rate limits, fallback, limits, cancellation, against a local web server |
 | `RepositoryTest` | Real SQL: storing, search, import, retention, deletion, export |
 | `SecurityAndCaptureTest` | Encrypted secrets, keys kept out of settings files, notification parsing |
-| `ReplyEngineTest` | From a chat on screen to three replies, cache, consent, summaries |
+| `ReplyEngineTest` | From a chat on screen to three replies, one request for repeats, closing early and scrolling, consent, summaries |
 | `ScreensTest` | Every screen drawn in light or dark, small phone with large text, and the main buttons |
 
 `CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest` and `ProviderTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
 
-## Checked for 1.1.0
+## Checked for 1.2.0
 
-On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server. The stand-in reports its grey "Message" placeholder as typed text, as WhatsApp did on a real phone.
+On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server, installed as an update over 1.1.0.
 
-- Tapping the W shows three replies above the message box with the chat still visible. Tapping one puts exactly that text in the box, without "Message" in front and without a draft warning.
-- Replacing typed text, and Undo bringing it back.
-- Telling it what to say: the line sits above the keyboard and the instruction reaches the request.
-- Switching chats closes the replies.
-- Suggest before I ask: one request per new message, one reply beside the W.
+- Closing while the replies were still loading, opening again, closing and opening once more: one request in total.
+- Tapping the W right after the chat on screen changed: the request was for the new chat.
+- A new message while replies were open, with Suggest before I ask on: fresh replies that include it.
+- Holding a reply and tapping Shorter: the request asks for shorter versions of that reply.
+- Suggest before I ask: the reply slides up beside the W, stays about ten seconds, and a tap puts exactly that text in the message box.
+- An unreachable provider shows one clear error with Try again.
 - A one-time code left out of the request.
 
-On a real phone, version 1.0.0 read WhatsApp 2.26.49.97 and got replies from Groq. Not checked: 1.1.0 on a real phone, how the new prompt and the slang setting read with a real AI model, and Telegram on a real phone.
+On a real phone, version 1.0.0 read WhatsApp 2.26.49.97 and got replies from Groq. Not checked: 1.2.0 on a real phone, how the prompt and the slang setting read with a real AI model, learning from edits over days of use, and Telegram on a real phone.
 
 ## On a phone
 
@@ -56,6 +57,10 @@ Reading, for WhatsApp, WhatsApp Business and Telegram
 - [ ] If the button never appears, open Diagnostics and note the app version.
 
 Replying
+- [ ] Switch from one chat to another and tap the W at once: the replies are for the chat on screen.
+- [ ] Send a message and tap the W within the same minute an answer came in: the replies are about the newest message.
+- [ ] Close and open the replies again: the same ones appear at once, and the count of requests under Providers stays the same.
+- [ ] Hold a reply, tap Shorter: three shorter versions appear.
 - [ ] The button drags, snaps to an edge, stays above the keyboard and keeps its place after a restart.
 - [ ] Three different replies appear and sound right. The round arrow gives new ones.
 - [ ] Insert fills the message box and does not send.

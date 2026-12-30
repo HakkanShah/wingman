@@ -4,8 +4,10 @@ import com.hakkanshah.wingman.capture.ActiveChat
 import com.hakkanshah.wingman.core.ai.NoProviderException
 import com.hakkanshah.wingman.core.context.ReplyTask
 import com.hakkanshah.wingman.core.context.Tone
+import com.hakkanshah.wingman.core.context.Twist
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.reply.InsertionTicket
+import com.hakkanshah.wingman.core.reply.ReplyNeed
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.db.WingmanDatabase
 import com.hakkanshah.wingman.engine.ReplyEngine
@@ -33,6 +35,12 @@ data class PanelState(
     val problem: Problem? = null,
     /** The user is telling Wingman what to say. */
     val typing: Boolean = false,
+    /** The reply being held, whose own changes the strip then offers. */
+    val held: String? = null,
+    /** A message came in after these replies were written. */
+    val stale: Boolean = false,
+    /** Explains holding a reply. Shown the first few times only. */
+    val tip: Boolean = false,
 )
 
 data class Problem(val text: String, val fix: Fix)
@@ -45,13 +53,19 @@ class ReplySession(
     private val db: WingmanDatabase,
     private val scope: CoroutineScope,
     defaultTone: Tone,
+    tip: Boolean = false,
+    /** With "Suggest before I ask" on, new messages get new replies without a tap. */
+    private val auto: Boolean = false,
 ) {
     val ticket: InsertionTicket? = chat.conversationId?.let { InsertionTicket(it, chat.reading.packageName, chat.reading.title) }
     val state = MutableStateFlow(
-        PanelState(title = chat.reading.title, draft = chat.reading.draft, tone = defaultTone, working = true),
+        PanelState(title = chat.reading.title, draft = chat.reading.draft, tone = defaultTone, working = true, tip = tip),
     )
     private var job: Job? = null
     private val shown = mutableListOf<String>()
+    private var change: ReplyTask.Change? = null
+    /** The newest message the replies on screen take into account. */
+    private var answered: Long? = null
 
     init {
         scope.launch {
@@ -59,49 +73,91 @@ class ReplySession(
             if (id == null) {
                 val why = if (chat.ambiguous) "You have more than one contact called ${chat.reading.title}, and Wingman can't tell which one this is yet. Scroll up a little so it can recognise the chat."
                 else "Wingman couldn't open its memory for this chat."
-                state.update { it.copy(problem = Problem(why, Fix.NONE)) }
+                state.update { it.copy(working = false, problem = Problem(why, Fix.NONE)) }
                 return@launch
             }
             val c = db.conversations().get(id)
             c?.tone?.let { saved -> Tone.entries.firstOrNull { it.name == saved } }?.let { t -> state.update { it.copy(tone = t) } }
             val count = db.messages().observeCount(id).first()
-            if (!chat.captureEnabled && count == 0) state.update { it.copy(problem = Problem("Memory is off for this chat, so there is nothing to base a reply on. Turn it on from Wingman's chat list.", Fix.NONE)) }
-            else generate()
+            if (!chat.captureEnabled && count == 0) state.update { it.copy(working = false, problem = Problem("Memory is off for this chat, so there is nothing to base a reply on. Turn it on from Wingman's chat list.", Fix.NONE)) }
+            else restore(id) || run { generate(); true }
         }
+    }
+
+    /** Opened again with nothing new in the chat: the same replies come straight back, without a request. */
+    private suspend fun restore(id: Long): Boolean {
+        val b = engine.board(id) ?: return false
+        change = b.options.task as? ReplyTask.Change
+        shown += b.options.avoid
+        answered = db.messages().recent(id, 1).lastOrNull()?.id
+        state.update { it.copy(tone = b.options.tone, instruction = b.options.instruction.orEmpty(), suggestions = b.suggestions, working = false) }
+        return true
     }
 
     fun setTone(t: Tone) {
         val s = state.value
-        if (t == s.tone && s.mode == Mode.REPLY) return
+        if (t == s.tone && s.mode == Mode.REPLY && change == null) return
+        change = null
         state.update { it.copy(tone = t, mode = Mode.REPLY) }
-        generate()
+        generate(settle = true)
     }
-    fun setMode(m: Mode) { state.update { it.copy(mode = m) }; generate() }
+    fun setMode(m: Mode) { change = null; state.update { it.copy(mode = m) }; generate(settle = true) }
     fun setInstruction(s: String) = state.update { it.copy(instruction = s.take(500)) }
     fun setLanguage(s: String) { state.update { it.copy(language = s) }; if (state.value.mode == Mode.TRANSLATE) generate() }
     fun setTyping(on: Boolean) = state.update { it.copy(typing = on, instruction = if (on) it.instruction else "") }
-    fun write() { state.update { it.copy(typing = false, mode = Mode.REPLY) }; generate() }
+    fun hold(text: String?) = state.update { it.copy(held = text, tip = false) }
+    fun change(twist: Twist) {
+        val text = state.value.held ?: return
+        change = ReplyTask.Change(text, twist)
+        generate()
+    }
+
+    /**
+     * Called when the chat on screen changed. Scrolling changes it too, so only a message that is
+     * really the newest one counts.
+     * @return true when the user has sent something themselves and the replies are no longer needed.
+     */
+    suspend fun chatMoved(lastOnScreen: String?): Boolean {
+        val id = ticket?.conversationId ?: return false
+        val seen = answered ?: return false
+        val newest = db.messages().recent(id, 1).lastOrNull() ?: return false
+        if (newest.id == seen || newest.text != lastOnScreen) return false
+        if (newest.direction == Direction.OUTGOING) return true
+        answered = newest.id
+        // Someone in the middle of saying what they want should not have the ground move under them.
+        // Replies still being written would answer the message before this one.
+        val s = state.value
+        if ((s.working || auto && ReplyNeed.worthAsking(newest.text)) && !s.typing && s.held == null) { change = null; generate() } else state.update { it.copy(stale = true) }
+        return false
+    }
+
+    fun refresh() { change = null; generate() }
+    fun write() { change = null; state.update { it.copy(typing = false, mode = Mode.REPLY) }; generate() }
     fun regenerate() = generate(fresh = true)
 
-    fun generate(fresh: Boolean = false) {
+    fun generate(fresh: Boolean = false, settle: Boolean = false) {
         val id = ticket?.conversationId ?: return
         job?.cancel()
         val s = state.value
         val draft = s.draft.orEmpty()
-        val task = when (s.mode) {
+        fun task(last: Direction?) = when (s.mode) {
             // When the user spoke last there is nothing to answer, so carry the conversation on instead.
-            Mode.REPLY -> if (s.instruction.isBlank() && chat.reading.messages.lastOrNull()?.direction == Direction.OUTGOING) ReplyTask.Continue else ReplyTask.Reply
+            Mode.REPLY -> change ?: if (s.instruction.isBlank() && last == Direction.OUTGOING) ReplyTask.Continue else ReplyTask.Reply
             Mode.REWRITE -> ReplyTask.Rewrite(draft)
             Mode.GRAMMAR -> ReplyTask.FixGrammar(draft)
             Mode.TRANSLATE -> ReplyTask.Translate(draft, s.language)
         }
         if (fresh) shown += s.suggestions.map { it.text } else shown.clear()
-        state.update { it.copy(working = true, problem = null, suggestions = emptyList()) }
+        state.update { it.copy(working = true, problem = null, suggestions = emptyList(), held = null, stale = false) }
         job = scope.launch {
             try {
-                val options = ReplyOptions(s.tone, s.instruction.ifBlank { null }, task, shown.toList())
-                val result = engine.generate(id, options) { ready -> state.update { it.copy(suggestions = ready) } }
+                // Scrolled up, the last message on screen is an old one, so ask the memory when there is one.
+                val newest = if (chat.captureEnabled) db.messages().recent(id, 1).lastOrNull() else null
+                answered = newest?.id
+                val options = ReplyOptions(s.tone, s.instruction.ifBlank { null }, task(newest?.direction ?: chat.reading.messages.lastOrNull()?.direction), shown.toList())
+                val result = engine.generate(id, options, if (settle) 350 else 0) { ready -> state.update { it.copy(suggestions = ready) } }
                 state.update { it.copy(working = false, suggestions = result.suggestions) }
+                if (s.mode == Mode.REPLY) engine.remember(id, options, result)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NoProviderException) {
@@ -129,7 +185,7 @@ class ReplySession(
         }
     }
 
-    fun rememberUse(used: String) { ticket?.let { engine.feedback(it.conversationId, used, used) } }
+    fun rememberUse(used: String) { ticket?.let { engine.used(it.conversationId, used) } }
 
     fun close() { job?.cancel() }
 }

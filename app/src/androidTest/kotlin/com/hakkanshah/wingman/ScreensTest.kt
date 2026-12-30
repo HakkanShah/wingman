@@ -76,6 +76,14 @@ import com.hakkanshah.wingman.ui.providers.ProvidersLayout
 import com.hakkanshah.wingman.ui.providers.ProvidersState
 import com.hakkanshah.wingman.ui.settings.SettingsLayout
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import com.hakkanshah.wingman.core.context.Twist
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -123,6 +131,31 @@ class ScreensTest {
         rule.onNodeWithText("in! see you at 8").performClick()
         assertEquals(listOf("in! see you at 8"), used)
     }
+    @Test fun holdingAReplyOffersChanges() {
+        val held = mutableListOf<String?>(); val twists = mutableListOf<Twist>()
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { var s by remember { mutableStateOf(panel.copy(tip = true)) }; Panel(s, PanelActions(hold = { held += it; s = s.copy(held = it, tip = false) }, twist = { twists += it })) } }
+        rule.onNodeWithText("Hold a reply", substring = true).assertIsDisplayed()
+        save("panel-tip")
+        rule.onNodeWithText("in! see you at 8").performTouchInput { longClick() }
+        save("panel-held")
+        rule.onNodeWithText("Shorter").performClick()
+        rule.onNodeWithContentDescription("Leave it as it is").performClick()
+        assertEquals(listOf("in! see you at 8", null), held); assertEquals(listOf(Twist.SHORTER), twists)
+        rule.onNodeWithText("Funny").assertExists()
+    }
+    @Test fun aNewMessageOffersFreshReplies() {
+        var n = 0
+        shoot("panel-stale", true) { Panel(panel.copy(stale = true), PanelActions(refresh = { n++ })) }
+        rule.onNodeWithText("New message", substring = true).performClick(); assertEquals(1, n)
+    }
+    @Test fun aSwipeSendsTheSuggestionAway() {
+        var gone = 0
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { PeekLayout("in! see you at 8", {}, {}, { gone++ }, animate = false) } }
+        rule.onNodeWithText("in! see you at 8").performTouchInput { swipeRight(startX = centerX, endX = centerX + 40f) }
+        rule.waitForIdle(); assertEquals(0, gone)
+        rule.onNodeWithText("in! see you at 8").performTouchInput { swipeRight(startX = 10f, endX = width * 2f) }
+        rule.waitForIdle(); assertEquals(1, gone)
+    }
     @Test fun toolsForOwnTextOnlyWithADraft() {
         shoot("panel-light", false) { Panel(panel.copy(draft = "ok i will")) }
         rule.onNodeWithText("Fix my text").assertExists()
@@ -138,7 +171,7 @@ class ScreensTest {
     @Test fun peek() {
         val long = "could we do 8:30? I finish late today, and the metro has been slow all week"
         var used = false; var more = false
-        shoot("peek", true) { Box(Modifier.fillMaxSize().background(Color(0xFF0B141A)).padding(bottom = 60.dp), Alignment.BottomEnd) { PeekLayout(long, { used = true }, { more = true }, animate = false) } }
+        shoot("peek", true) { Box(Modifier.fillMaxSize().background(Color(0xFF0B141A)).padding(bottom = 60.dp), Alignment.BottomEnd) { PeekLayout(long, { used = true }, { more = true }, {}, animate = false) } }
         rule.onNodeWithText(long).performClick()
         rule.onNodeWithContentDescription("Wingman").assertIsDisplayed().performClick()
         assertTrue(used && more)

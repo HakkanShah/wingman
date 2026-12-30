@@ -13,12 +13,16 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.hakkanshah.wingman.capture.ActiveChat
 import com.hakkanshah.wingman.capture.InsertResult
 import com.hakkanshah.wingman.core.reply.InsertionTicket
 
 /** What the overlay needs from the accessibility service that owns its windows. */
 interface OverlayHost {
     val context: Context
+
+    /** Reads the screen right now instead of trusting the last reading, which can be a moment old. */
+    suspend fun current(): ActiveChat?
     suspend fun insert(ticket: InsertionTicket, text: String): InsertResult
 }
 

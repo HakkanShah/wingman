@@ -19,7 +19,7 @@ Writing a good reply takes the whole conversation into account, not just the las
 | Right chat | A reply is only inserted if the same chat is still open. Text the user had typed is replaced only by tapping a reply, and one tap on Undo puts it back. |
 | Separation | Chats with the same name are never merged. If Wingman cannot tell them apart it says so. |
 | Honesty | The app says where its history came from: seen on screen, notifications only, or imported. |
-| Cost | No request per incoming message. Prompts stay within a chosen budget. Repeats come from a cache. Daily limits per provider. |
+| Cost | No request per incoming message. Prompts stay within a chosen budget. Reopening a chat with nothing new costs nothing. Daily limits per provider. |
 | Failure | Every provider error is explained in plain words with a next step. Configured fallbacks are tried in the user's order. |
 | Look | "Formation": black, off-white and one red, flat, every slanted edge at the same angle. Light and dark. |
 

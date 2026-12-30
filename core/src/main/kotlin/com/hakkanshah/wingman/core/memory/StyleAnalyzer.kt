@@ -16,6 +16,8 @@ data class StyleProfile(
     val mixesLanguages: Boolean = false,
     val formality: Double = 0.5,
     val expressions: List<String> = emptyList(),
+    /** Taken from all of the user's chats, because this one has too little to go on. */
+    val general: Boolean = false,
 ) {
     /** Below this the profile says more about chance than about the person. */
     val reliable: Boolean get() = sampleSize >= 8
@@ -30,16 +32,21 @@ data class StyleProfile(
         else add("uses emoji in about ${(emojiRate * 100).toInt()}% of messages" + if (topEmojis.isEmpty()) "" else ", mostly ${topEmojis.joinToString(" ")}")
         language?.takeUnless { it.startsWith("Latin-script") }?.let { add("writes in $it") }
         if (mixesLanguages) add("switches between languages")
-        add(if (formality > 0.65) "formal and polite" else if (formality < 0.35) "very casual" else "relaxed but clear")
+        // How formal someone is depends on whom they talk to, so other chats say nothing about it here.
+        if (!general) add(if (formality > 0.65) "formal and polite" else if (formality < 0.35) "very casual" else "relaxed but clear")
         if (expressions.isNotEmpty()) add("often says: ${expressions.joinToString(", ") { "“$it”" }}")
     }
 }
 
 /** Builds a per-conversation picture of how the user writes, from their own sent messages only. */
 object StyleAnalyzer {
-    private val emoji = Regex("""[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]\x{FE0F}?[\x{1F3FB}-\x{1F3FF}]?""")
+    internal val emoji = Regex("""[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]\x{FE0F}?[\x{1F3FB}-\x{1F3FF}]?""")
     private val casual = setOf("lol", "haha", "hahaha", "lmao", "bro", "bruh", "yaar", "bhai", "dude", "gonna", "wanna", "ya", "yep", "nah", "u", "ur", "k", "omg", "btw", "idk", "arre", "abe", "re", "dost", "vai")
     private val formal = setOf("please", "kindly", "regards", "thank", "thanks", "sir", "madam", "maam", "sincerely", "appreciate", "apologies", "confirm", "regarding", "attached", "ji", "dhanyavaad", "dhonnobad")
+
+    /** Habits only. What was said in other chats, and in which language, stays out. */
+    fun general(messages: List<ChatMessage>): StyleProfile =
+        analyze(messages).copy(expressions = emptyList(), language = null, mixesLanguages = false, general = true)
 
     fun analyze(messages: List<ChatMessage>): StyleProfile {
         val sent = messages.filter { it.direction == Direction.OUTGOING && it.text.isNotBlank() }.map { it.text.trim() }.takeLast(300)

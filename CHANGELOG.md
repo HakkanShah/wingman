@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.2.0
+
+Fixed
+- Replies could answer an older message for up to a minute. A message sent in the same minute as an earlier notification was stored before it. Reading order now decides.
+- Tapping the W just after switching chats could write replies for the previous chat. The screen is now read again at the moment of the tap, and changes are noticed sooner.
+- The database is unlocked when the service starts, so the first chat is ready sooner.
+- An error no longer has loading cards underneath.
+
+Fewer requests
+- Closing and opening again shows the same replies until something new is said, including after new ideas or a changed tone. Scrolling, a refreshed summary, or time passing no longer cost a request.
+- Closing before the replies are finished lets them finish, and opening again picks them up. Tapping the W while a suggestion is being prepared joins that request.
+- Tapping quickly through tones sends only the last one.
+- Suggest before I ask skips a bare "ok", "haha" or thumbs up.
+- The fixed part of the instructions comes first, so providers that cache repeated beginnings can.
+
+Smarter
+- Learns from what you change in a suggestion before you send it.
+- Knows the day, the time of day and how old the last message is.
+- In a chat with few of your messages, uses your habits from other chats: length, casing, punctuation and emoji, never the words.
+- Your clearest typing habits are applied to every reply, and replies with stock AI phrases are dropped.
+
+Easier
+- Hold a reply to make it shorter, longer, funnier, softer or bolder, or to copy it.
+- A new message while replies are open offers fresh ones.
+- Swipe the slide-up suggestion away.
+- Smoother animations: the app is no longer built as debuggable.
+
 ## 1.1.0
 
 - Replies are now three slanted cards just above the message box. The chat stays visible and usable. One tap puts a reply in the message box.

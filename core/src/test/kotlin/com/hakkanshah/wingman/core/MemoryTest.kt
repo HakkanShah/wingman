@@ -80,4 +80,26 @@ class MemoryTest {
         assertEquals("call me on 9876543210", SensitiveFilter.sanitize("call me on 9876543210"))
         assertEquals("meet at 1930", SensitiveFilter.sanitize("meet at 1930"))
     }
+
+    private val min = 60_000L
+    @Test fun `changed suggestions are found among sent messages`() {
+        val used = listOf(UsedReply("yes, 8 works. meet you outside the station?", 100 * min + 40_000), UsedReply("in! see you", 200 * min), UsedReply("haha no way", 300 * min), UsedReply("ok sure", 900 * min))
+        val chat = listOf(
+            msg("8 works, meet outside", out = true, at = 100 * min), // edited, stamped with the minute only
+            msg("in! see you", out = true, at = 201 * min), // sent as it was
+            msg("call me", out = true, at = 301 * min), // written from scratch
+            msg("ok sure bro", out = true, at = 950 * min), // far too late
+            msg("ok sure bro", at = 900 * min), // not the user's
+        )
+        assertEquals(listOf(Edit(used[0].text, "8 works, meet outside")), EditLearner.edits(used, chat))
+    }
+    @Test fun `one sent message explains only one suggestion`() {
+        val chat = listOf(msg("see you at 8 bro", out = true, at = 10 * min))
+        assertEquals(1, EditLearner.edits(listOf(UsedReply("see you at 8", 10 * min), UsedReply("see you at 8!", 10 * min + 1)), chat).size)
+    }
+    @Test fun `a general style carries habits but no words from other chats`() {
+        val g = StyleAnalyzer.general((1..12).map { msg("secret surprise party bro", out = true) })
+        assertTrue(g.reliable && g.general && g.expressions.isEmpty() && g.language == null)
+        assertFalse(g.describe().joinToString().contains("secret"))
+    }
 }

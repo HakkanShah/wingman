@@ -13,12 +13,15 @@ import com.hakkanshah.wingman.core.context.PromptMessage
 import com.hakkanshah.wingman.core.context.ReplyRequest
 import com.hakkanshah.wingman.core.context.ReplyTask
 import com.hakkanshah.wingman.core.context.Tone
+import com.hakkanshah.wingman.core.memory.EditLearner
 import com.hakkanshah.wingman.core.memory.StyleAnalyzer
 import com.hakkanshah.wingman.core.memory.StyleProfile
 import com.hakkanshah.wingman.core.memory.Summarizer
 import com.hakkanshah.wingman.core.memory.TextTokens
+import com.hakkanshah.wingman.core.memory.UsedReply
 import com.hakkanshah.wingman.core.model.HistoryCoverage
 import com.hakkanshah.wingman.core.reply.ReplyParser
+import com.hakkanshah.wingman.core.reply.ReplyPolish
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.ProviderStore
@@ -28,7 +31,13 @@ import com.hakkanshah.wingman.data.db.FeedbackEntity
 import com.hakkanshah.wingman.data.db.WingmanDatabase
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -42,7 +51,10 @@ data class ReplyOptions(
     val avoid: List<String> = emptyList(),
 )
 
-data class GeneratedReplies(val suggestions: List<Suggestion>, val provider: ProviderId, val model: String, val context: AssembledContext, val cached: Boolean = false)
+data class GeneratedReplies(val suggestions: List<Suggestion>, val provider: ProviderId, val model: String, val context: AssembledContext, val stamp: String, val cached: Boolean = false)
+
+/** The replies as they were last on screen for one chat, so that closing and opening again costs nothing. */
+class Board(val stamp: String, val options: ReplyOptions, val suggestions: List<Suggestion>, val at: Long = System.currentTimeMillis())
 
 /** What would be sent, exactly as it would be sent. Backs the "See what is sent" screen. */
 data class ContextPreview(val context: AssembledContext, val messages: List<PromptMessage>, val firstProvider: ProviderId?)
@@ -57,39 +69,94 @@ class ReplyEngine @Inject constructor(
     private val router: ProviderRouter,
     private val scope: CoroutineScope,
 ) {
-    private data class CacheKey(val conversation: Long, val prompt: String)
+    private data class CacheKey(val conversation: Long, val stamp: String, val options: ReplyOptions)
     private class Cached(val at: Long, val replies: GeneratedReplies)
 
-    private val cache = LruCache<CacheKey, Cached>(12)
+    private class Flight { val partial = MutableStateFlow<List<Suggestion>>(emptyList()); val result = CompletableDeferred<GeneratedReplies>(); var job: Job? = null }
+
+    private val cache = LruCache<CacheKey, Cached>(40)
+    private val boards = LruCache<Long, Board>(40)
+    private val flights = HashMap<CacheKey, Flight>()
     private val styles = LruCache<Long, Pair<Int, StyleProfile>>(24)
     private val summarizing = Mutex()
 
-    suspend fun generate(conversationId: Long, options: ReplyOptions, onPartial: (List<Suggestion>) -> Unit): GeneratedReplies = withContext(Dispatchers.Default) {
-        val s = settings.settings.first()
-        val context = assemble(conversationId, s.tokenBudget)
-        val request = request(context, options, s)
-        // The random fence differs per request, so the key is built with a fixed one.
-        val key = CacheKey(conversationId, PromptBuilder.build(request, "<<KEY>>").joinToString("\n") { it.text })
-        cache.get(key)?.takeIf { System.currentTimeMillis() - it.at < CACHE_MS }?.let { return@withContext it.replies.copy(cached = true) }
-
-        var shown = 0
-        val answer = router.run(
-            key = "reply:${key.prompt.hashCode()}:$conversationId",
-            order = providers.current(),
-            request = LlmRequest(PromptBuilder.build(request, PromptBuilder.newBoundary())),
-            allowFallback = s.allowFallback,
-            onPartial = { text ->
-                val ready = ReplyParser.partial(text)
-                if (ready.size != shown) { shown = ready.size; onPartial(ready) }
-            },
-            accept = { raw -> ReplyParser.parse(raw).takeIf { it.isNotEmpty() } },
-        )
-        GeneratedReplies(answer.value, answer.provider, answer.model, context).also {
-            cache.put(key, Cached(System.currentTimeMillis(), it))
-            // The chat can be deleted while this runs, and a missed summary is not worth a crash.
-            if (s.autoSummary) scope.launch { runCatching { summarize(conversationId, minimum = SUMMARY_THRESHOLD) } }
+    /**
+     * Writes three replies, or returns the ones already written for the same question.
+     *
+     * The request runs on its own once it is sent. Closing the replies early does not throw it away, and
+     * asking for the same thing again while it runs joins it, so no answer is ever paid for twice.
+     *
+     * @param settleMs waits this long before a new request, so that tapping through tones sends only the last one.
+     */
+    suspend fun generate(conversationId: Long, options: ReplyOptions, settleMs: Long = 0, onPartial: (List<Suggestion>) -> Unit): GeneratedReplies = withContext(Dispatchers.Default) {
+        val key = CacheKey(conversationId, stamp(conversationId), options)
+        fresh(key)?.let { return@withContext it }
+        if (settleMs > 0 && synchronized(flights) { key !in flights }) delay(settleMs)
+        val flight = synchronized(flights) {
+            // It may have landed between the first look and now.
+            fresh(key)?.let { return@withContext it }
+            flights.getOrPut(key) { Flight().also { f -> f.job = launchFlight(key, f) } }
+        }
+        coroutineScope {
+            val watch = launch { flight.partial.collect { if (it.isNotEmpty()) onPartial(it) } }
+            try { flight.result.await() } finally { watch.cancel() }
         }
     }
+
+    private fun fresh(key: CacheKey) = cache.get(key)?.takeIf { System.currentTimeMillis() - it.at < CACHE_MS }?.replies?.copy(cached = true)
+
+    private fun launchFlight(key: CacheKey, f: Flight) = scope.launch(Dispatchers.Default) {
+        try {
+            val replies = write(key) { f.partial.value = it }
+            synchronized(flights) { if (flights[key] === f) { cache.put(key, Cached(System.currentTimeMillis(), replies)); flights.remove(key) } }
+            f.result.complete(replies)
+        } catch (e: Throwable) {
+            synchronized(flights) { if (flights[key] === f) flights.remove(key) }
+            f.result.completeExceptionally(e)
+            if (e is CancellationException) throw e
+        }
+    }
+
+    private suspend fun write(key: CacheKey, onPartial: (List<Suggestion>) -> Unit): GeneratedReplies {
+        val id = key.conversation
+        val s = settings.settings.first()
+        val context = assemble(id, s.tokenBudget)
+        val polish = ReplyPolish(context.style, context.contact).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
+        fun clean(items: List<Suggestion>) = polish?.apply(items) ?: items
+        var shown = 0
+        val answer = router.run(
+            key = "reply:$key",
+            order = providers.current(),
+            request = LlmRequest(PromptBuilder.build(request(context, key.options, s), PromptBuilder.newBoundary())),
+            allowFallback = s.allowFallback,
+            onPartial = { text ->
+                val ready = clean(ReplyParser.partial(text))
+                if (ready.size != shown) { shown = ready.size; onPartial(ready) }
+            },
+            accept = { raw -> clean(ReplyParser.parse(raw)).takeIf { it.isNotEmpty() } },
+        )
+        // The chat can be deleted while this runs, and a missed summary is not worth a crash.
+        if (s.autoSummary) scope.launch { runCatching { summarize(id, minimum = SUMMARY_THRESHOLD) } }
+        return GeneratedReplies(answer.value, answer.provider, answer.model, context, key.stamp)
+    }
+
+    /**
+     * Changes when the replies would have to change: a new message, or something the user set. Scrolling
+     * through old messages, a refreshed summary and the passing of time do not count.
+     */
+    private suspend fun stamp(id: Long): String {
+        val s = settings.settings.first()
+        val c = db.conversations().get(id)
+        val last = db.messages().recent(id, 1).lastOrNull()
+        val notes = db.memories().of(id).filter { it.userEdited }.map { it.text }
+        val order = providers.current().filter { it.usable }.map { "${it.id.id}/${it.model}/${it.temperature}" }
+        return listOf(last?.id, last?.text, c?.tone, s.tone, c?.preferences, notes, HistoryCoverage.of(db.messages().sources(id).toSet()), s.spice, s.replyLanguage, s.tokenBudget, order).joinToString("|").let { "${it.length}:${it.hashCode()}:${last?.id}" }
+    }
+
+    fun remember(id: Long, options: ReplyOptions, r: GeneratedReplies) { boards.put(id, Board(r.stamp, options, r.suggestions)) }
+
+    /** What was last on screen for this chat, unless something has happened since. */
+    suspend fun board(id: Long): Board? = boards.get(id)?.takeIf { System.currentTimeMillis() - it.at < CACHE_MS && it.stamp == withContext(Dispatchers.Default) { stamp(id) } }
 
     suspend fun preview(conversationId: Long): ContextPreview = withContext(Dispatchers.Default) {
         val s = settings.settings.first()
@@ -106,14 +173,15 @@ class ReplyEngine @Inject constructor(
         val recent = db.messages().recent(id, 50).map { it.toModel() }
         val query = ContextAssembler.query(recent)
         val hits = TextTokens.ftsQuery(query)?.let { q -> db.messages().search(id, q, 80).map { it.toModel() } }.orEmpty()
-        val style = style(id)
-        // Texts the user corrected by hand say more about their style than anything else.
-        val samples = (db.feedback().corrections(id) + db.messages().outgoing(id, 40).map { it.text }.filter { it.length in 3..160 }.takeLast(8)).distinct().take(8)
+        val style = style(id).takeIf { it.reliable } ?: StyleAnalyzer.general(db.messages().outgoingAnywhere(200).map { it.toModel() }).takeIf { it.reliable } ?: style(id)
+        val outgoing = db.messages().outgoing(id, 60).map { it.toModel() }
+        val edits = EditLearner.edits(db.feedback().recent(id, 20).map { UsedReply(it.used, it.at) }, outgoing)
+        val samples = outgoing.map { it.text }.filter { it.length in 3..160 }.takeLast(10).distinct()
         return ContextAssembler(budget).assemble(
             ContextInput(
                 contact = c.title, isGroup = c.isGroup, recent = recent, searchHits = hits, summary = c.summary,
                 memories = db.memories().of(id).map { it.toModel() }, style = style, styleSamples = samples,
-                preferences = c.preferences, coverage = HistoryCoverage.of(db.messages().sources(id).toSet()), now = System.currentTimeMillis(),
+                preferences = c.preferences, coverage = HistoryCoverage.of(db.messages().sources(id).toSet()), now = System.currentTimeMillis(), edits = edits,
             ),
         )
     }
@@ -124,9 +192,9 @@ class ReplyEngine @Inject constructor(
         return StyleAnalyzer.analyze(db.messages().outgoing(id, 300).map { it.toModel() }).also { styles.put(id, count to it) }
     }
 
-    /** Records what was used, which also teaches the style samples when the user edited it first. */
-    fun feedback(conversationId: Long, suggested: String, used: String) {
-        scope.launch { runCatching { db.feedback().insert(FeedbackEntity(conversationId = conversationId, suggested = suggested, used = used, at = System.currentTimeMillis())) } }
+    /** Remembers which suggestion was used, so that what was sent in the end can be compared with it. */
+    fun used(conversationId: Long, text: String) {
+        scope.launch { runCatching { db.feedback().insert(FeedbackEntity(conversationId = conversationId, suggested = text, used = text, at = System.currentTimeMillis())) } }
     }
 
     /** @return false when there was nothing new to fold in. Throws [NoProviderException] on failure. */
@@ -159,10 +227,13 @@ class ReplyEngine @Inject constructor(
         }
     }
 
-    fun forget() { cache.evictAll(); styles.evictAll() }
+    fun forget() {
+        synchronized(flights) { flights.values.forEach { it.job?.cancel() }; flights.clear() }
+        cache.evictAll(); boards.evictAll(); styles.evictAll()
+    }
 
     private companion object {
-        const val CACHE_MS = 10 * 60_000L
+        const val CACHE_MS = 6 * 3_600_000L
         const val SUMMARY_THRESHOLD = 40
     }
 }

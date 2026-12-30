@@ -37,6 +37,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -56,6 +58,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
     @Inject lateinit var overlay: OverlayController
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val reading = Mutex()
     private val trigger = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var settings = Settings()
     private var wide: Boolean? = null
@@ -71,6 +74,8 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         state.accessibilityRunning.value = true
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         overlay.attach(this)
+        // Unlocking the encrypted database takes a moment. Doing it now keeps the first chat from waiting for it.
+        scope.launch(Dispatchers.IO) { runCatching { repo.get().warmUp() } }
         scope.launch {
             settingsStore.settings.collect {
                 settings = it
@@ -82,8 +87,8 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         scope.launch {
             trigger.receiveAsFlow().collect {
                 // Lets a burst of layout events settle, then reads once.
-                delay(DEBOUNCE_MS)
-                runCatching { refresh() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else leaveChat() }
+                delay(SETTLE_MS)
+                read()
             }
         }
     }
@@ -95,6 +100,10 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         if (relevant) trigger.trySend(Unit)
     }
 
+    private suspend fun read() = reading.withLock { runCatching { refresh() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else leaveChat() } }
+
+    override suspend fun current(): ActiveChat? { read(); return state.chat.value }
+
     private suspend fun refresh() {
         val s = settings
         if (s.paused || s.enabledPackages.isEmpty() || locked()) return leaveChat()
@@ -103,9 +112,16 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         val adapter = adapters.forPackage(pkg) ?: return leaveChat()
         filterEvents(true)
 
-        val (reading, inputTop) = withContext(Dispatchers.Default) {
+        suspend fun look() = withContext(Dispatchers.Default) {
             val snapshot = NodeSnapshot.of(root)
             adapter.read(snapshot, pkg) to snapshot.walk().firstOrNull(adapter::isInput)?.bounds?.top
+        }
+        var (reading, inputTop) = look()
+        // While one chat slides over another, parts of both can be on screen. Look twice before trusting a new one.
+        if (reading != null && lastReading != null && reading.title != lastReading?.title) {
+            delay(SETTLE_MS)
+            root.refresh()
+            look().let { reading = it.first; inputTop = it.second }
         }
         if (reading == null || !reading.hasInput) {
             state.unreadableSince.value = if (inputTop != null) System.currentTimeMillis() else null
@@ -157,7 +173,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
             AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_WINDOWS_CHANGED
         info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
         info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        info.notificationTimeout = 150
+        info.notificationTimeout = 50
         info.packageNames = if (inChat) null else settings.enabledPackages.ifEmpty { setOf(packageName) }.toTypedArray()
         serviceInfo = info
     }
@@ -223,5 +239,5 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         scope.cancel()
     }
 
-    private companion object { const val DEBOUNCE_MS = 220L }
+    private companion object { const val SETTLE_MS = 90L }
 }

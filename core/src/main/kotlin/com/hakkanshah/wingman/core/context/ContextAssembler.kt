@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman.core.context
 
+import com.hakkanshah.wingman.core.memory.Edit
 import com.hakkanshah.wingman.core.memory.LanguageGuesser
 import com.hakkanshah.wingman.core.memory.LocalExtractor
 import com.hakkanshah.wingman.core.memory.MemoryRanker
@@ -8,6 +9,10 @@ import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.model.HistoryCoverage
 import com.hakkanshah.wingman.core.model.MemoryItem
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 data class ContextInput(
     val contact: String,
@@ -23,6 +28,9 @@ data class ContextInput(
     val preferences: String? = null,
     val coverage: HistoryCoverage = HistoryCoverage.OBSERVED,
     val now: Long,
+    /** How the user changed earlier suggestions, newest first. */
+    val edits: List<Edit> = emptyList(),
+    val zone: ZoneId = ZoneId.systemDefault(),
 )
 
 data class AssembledContext(
@@ -40,6 +48,8 @@ data class AssembledContext(
     val coverage: HistoryCoverage,
     val estimatedTokens: Int,
     val droppedMessages: Int,
+    val edits: List<Edit> = emptyList(),
+    val moment: String = "",
 ) {
     val latestIncoming: ChatMessage? get() = recent.lastOrNull { it.direction == Direction.INCOMING }
 }
@@ -71,6 +81,7 @@ class ContextAssembler(private val budget: Int = 1800) {
             recent.addFirst(clipped)
         }
 
+        val edits = input.edits.take(4).map { Edit(clip(it.suggested, 160), clip(it.sent, 160)) }.takeWhile { spend(it.suggested + it.sent) }
         val samples = input.styleSamples.map { clip(it, 160) }.takeWhile { spend(it) }
         val summary = input.summary?.takeIf { it.isNotBlank() && spend(it) }
         val query = query(input.recent)
@@ -97,6 +108,8 @@ class ContextAssembler(private val budget: Int = 1800) {
             coverage = input.coverage,
             estimatedTokens = budget.coerceAtLeast(300) - left,
             droppedMessages = input.recent.size - recent.size,
+            edits = edits,
+            moment = moment(input.now, input.recent.lastOrNull()?.timestamp, input.zone),
         )
     }
 
@@ -105,6 +118,19 @@ class ContextAssembler(private val budget: Int = 1800) {
         fun query(recent: List<ChatMessage>): String =
             recent.takeLast(6).filter { it.direction != Direction.OUTGOING }.takeLast(3).joinToString(" ") { it.text }
                 .ifBlank { recent.lastOrNull()?.text.orEmpty() }
+
+        /** Rough on purpose: an exact time would make every prompt unique and spoil the cache. */
+        internal fun moment(now: Long, last: Long?, zone: ZoneId): String {
+            val t = Instant.ofEpochMilli(now).atZone(zone)
+            val part = when (t.hour) { in 5..11 -> "morning"; in 12..16 -> "afternoon"; in 17..20 -> "evening"; in 21..23 -> "late evening"; else -> "the middle of the night" }
+            val hours = last?.let { (now - it) / 3_600_000 } ?: 0
+            val gap = when {
+                hours < 1 -> ""
+                hours < 24 -> " The last message is about $hours ${if (hours == 1L) "hour" else "hours"} old."
+                else -> " The last message is ${hours / 24} ${if (hours < 48) "day" else "days"} old."
+            }
+            return "${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}, $part.$gap"
+        }
 
         private fun clip(s: String, max: Int) = if (s.length <= max) s else s.take(max).trimEnd() + "…"
     }

@@ -2,7 +2,7 @@
 
 ## Needs a real phone
 
-Work through the checklist in TESTING.md on a Realme 8i, or any Android 13 phone. On a Realme with Android 13, WhatsApp 2.26.49.97 was read correctly and Groq answered (version 1.0.0). Telegram still has to be confirmed there, and so do the 1.1.0 changes.
+Work through the checklist in TESTING.md on a Realme 8i, or any Android 13 phone. On a Realme with Android 13, WhatsApp 2.26.49.97 was read correctly and Groq answered (version 1.0.0). Telegram still has to be confirmed there, and so do the 1.1.0 and 1.2.0 changes.
 
 ## Next
 

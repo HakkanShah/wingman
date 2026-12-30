@@ -77,7 +77,7 @@ data class MemoryEntity(
     fun toModel() = MemoryItem(id, kind, text, createdAt, userEdited)
 }
 
-/** What the user did with a suggestion. Edited texts show what they would really have written. */
+/** A suggestion the user put in the message box. Compared later with what they really sent. */
 @Entity(
     tableName = "feedback",
     foreignKeys = [ForeignKey(ConversationEntity::class, ["id"], ["conversationId"], onDelete = ForeignKey.CASCADE)],

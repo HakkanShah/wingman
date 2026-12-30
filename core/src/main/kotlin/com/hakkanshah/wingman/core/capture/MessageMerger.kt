@@ -26,21 +26,38 @@ object MessageMerger {
         for (i in n - 1 downTo 0) for (j in m - 1 downTo 0) {
             table[i][j] = if (same(a[i], observed[j], zone)) table[i + 1][j + 1] + 1 else maxOf(table[i + 1][j], table[i][j + 1])
         }
-        val inserts = mutableListOf<ChatMessage>()
         val updates = mutableListOf<ChatMessage>()
+        val match = arrayOfNulls<ChatMessage>(m)
         var i = 0
         var j = 0
         while (j < m) {
             when {
                 i < n && same(a[i], observed[j], zone) && table[i][j] == table[i + 1][j + 1] + 1 -> {
                     enrich(a[i], observed[j])?.let { updates += it }
+                    match[j] = updates.lastOrNull { it.id == a[i].id && it.id != 0L } ?: a[i]
                     i++; j++
                 }
                 i < n && table[i + 1][j] >= table[i][j + 1] -> i++
-                else -> inserts += observed[j++]
+                else -> j++
             }
         }
-        return MergeResult(inserts, updates)
+        return MergeResult(place(observed, match), updates)
+    }
+
+    /**
+     * Gives new messages a time that keeps them in reading order next to their stored neighbours. Screens
+     * show whole minutes and notifications seconds, so by clock alone a message sent at 10:05 would land
+     * before one that came in at 10:05:42, and replies would answer the wrong one.
+     */
+    private fun place(observed: List<ChatMessage>, match: Array<ChatMessage?>): List<ChatMessage> {
+        fun near(o: ChatMessage, other: Long) = !o.timestampExact || abs(o.timestamp - other) <= CLOCK_SLACK_MS
+        val times = LongArray(observed.size) { match[it]?.timestamp ?: observed[it].timestamp }
+        for (k in observed.indices.reversed()) if (match[k] == null && k + 1 < times.size) {
+            // Only a stored message, or one already pushed back by it, can push. Otherwise the clocks agree.
+            if (times[k] >= times[k + 1] && near(observed[k], times[k + 1])) times[k] = times[k + 1] - 1
+        }
+        for (k in 1 until times.size) if (match[k] == null && times[k] <= times[k - 1] && near(observed[k], times[k - 1])) times[k] = times[k - 1] + 1
+        return observed.indices.filter { match[it] == null }.map { observed[it].copy(timestamp = times[it]) }
     }
 
     private fun same(a: ChatMessage, b: ChatMessage, zone: ZoneId): Boolean {

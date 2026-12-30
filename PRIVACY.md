@@ -7,6 +7,7 @@ Wingman has no server. Its developer receives nothing: no messages, no analytics
 - Messages from apps you switched on, seen on screen, in notifications, or in files you import. They include what other people wrote to you.
 - Per chat: a summary, short memories, your notes, your tone, and which suggestions you used.
 - Your API keys. These are never exported and never written to logs.
+- Replies already written for a chat, for up to six hours, in memory and not on disk.
 
 ## Never kept
 
@@ -16,7 +17,7 @@ Wingman has no server. Its developer receives nothing: no messages, no analytics
 
 ## Sent out, and when
 
-When you ask for replies or for a summary, and only to providers you set up and agreed to. A request holds recent messages from that one chat, its summary and memories, older messages related to the topic, examples of how you write, and the contact's name as shown. **Options > See what is sent** shows the exact text.
+When you ask for replies or for a summary, and only to providers you set up and agreed to. A request holds recent messages from that one chat, its summary and memories, older messages related to the topic, examples of how you write, up to four suggestions from that chat next to what you sent instead, the day and time of day, and the contact's name as shown. In a chat with few of your messages, it also holds your habits from other chats as numbers and descriptions, such as "usually starts in lowercase" and which emoji you use most, but none of the words. **Options > See what is sent** shows the exact text.
 
 **Suggest before I ask** is off until you switch it on. While it is on, a new message in a chat you have open also sends a request, without a tap. Each message is asked about once.
 

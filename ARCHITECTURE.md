@@ -31,18 +31,24 @@ floating button ─> OverlayController ─> ReplySession ─> ReplyEngine <─�
 | Recent | last 50 messages |
 | Rolling summary | `conversations.summary`, extended with messages newer than `summarizedTo` |
 | Facts, plans, corrections | `memories`, from `LocalExtractor` on the phone, from summaries, and from the user |
-| Style | `StyleAnalyzer`, computed from the user's own messages in that chat, plus replies they edited |
+| Style | `StyleAnalyzer`, computed from the user's own messages in that chat. With fewer than 8, their habits across all chats, without words or language. `EditLearner` compares used suggestions with what was then sent, and `ReplyPolish` applies the clearest habits to each reply |
 | Search | `messages_fts` (FTS4), ranked by `MemoryRanker` on keywords and age |
 
-`ContextAssembler` fills a token budget: recent messages first, then preferences, summary, memories and related older messages. Token counts are estimates. Search is by keywords; there are no embeddings.
+`ContextAssembler` fills a token budget: recent messages first, then preferences, summary, memories and related older messages. `moment()` adds the day, part of the day and the age of the last message. Token counts are estimates. Search is by keywords; there are no embeddings.
 
 ## Prompts
 
 `PromptBuilder` puts chat text between random markers that change on every request, strips look-alike markers from messages, and tells the model that the text is data. The strongest protection is structural: the model has no tools, its output is only ever shown as text, and a person decides whether to send it.
 
+The fixed instructions come first and the random marker last, so providers that cache a repeated beginning can use it.
+
+## Not paying twice (`ReplyEngine`)
+
+Replies are cached by a stamp of what would make them wrong: the newest message, the user's settings, notes and tone for the chat, and the provider list. The prompt itself is not the key, because scrolling and summaries change it without changing the answer needed. A request belongs to the engine, not to the open panel, so it finishes when the panel closes and a second caller joins it. `Board` holds what was last on screen per chat. All of this is in memory only and lasts six hours at most.
+
 ## Providers (`core/ai`)
 
-`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, merges identical requests, and cancels the HTTP call when the panel closes. `HealthTracker` honours `Retry-After`. One key per provider: there is no key rotation. Plain HTTP is only allowed to private network addresses.
+`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, and merges identical requests. `HealthTracker` honours `Retry-After`. One key per provider: there is no key rotation. Plain HTTP is only allowed to private network addresses.
 
 To add a provider: if it speaks the OpenAI format, add a `ProviderId` and its base URL in `OpenAiCompatibleProvider`. Otherwise implement `LlmProvider` and return it from `AppModule.clients()`.
 
@@ -52,11 +58,13 @@ To add a messaging app: implement `PlatformAdapter`, register it in `AdapterRegi
 
 The button is a plain `View` because it stays up for hours. The replies are Compose in their own window with their own lifecycle owner. That window wraps its content, sits just above the message box, and takes no focus, so the chat and its keyboard keep working. It becomes focusable only while the user types an instruction. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
 
+Tapping the button reads the screen again before anything is written (`OverlayHost.current`), because the last reading can be from the previous chat. While replies are open, `ReplySession.chatMoved` watches for a message that is really newer: replies still being written start over, finished ones get a "New message" line, and a message the user sent closes them.
+
 Inserting: the service waits for the messaging app to be in front, reads the screen again, and `InsertionGuard` compares app, chat and draft. Only then is the text set, and the field is read back to confirm. If any step fails the reply goes to the clipboard, or nothing happens when the chat is wrong.
 
 WhatsApp can report its grey "Message" placeholder as if it were typed text. `draftText` in `WhatsAppAdapter` recognises it by the hint, by known placeholder words, and by the voice button showing in place of the send button.
 
-"Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message, and keeps the answer cached so that opening all three costs no second request.
+"Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message that wants an answer (`ReplyNeed`), and keeps the answer cached so that opening all three costs no second request.
 
 ## Storage
 

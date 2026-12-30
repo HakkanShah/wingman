@@ -77,6 +77,7 @@ interface MessageDao {
     @Query("SELECT * FROM (SELECT * FROM messages WHERE conversationId = :id AND direction = 'OUTGOING' ORDER BY timestamp DESC LIMIT :limit) ORDER BY timestamp")
     suspend fun outgoing(id: Long, limit: Int): List<MessageEntity>
 
+    @Query("SELECT * FROM messages WHERE direction = 'OUTGOING' ORDER BY timestamp DESC LIMIT :limit") suspend fun outgoingAnywhere(limit: Int): List<MessageEntity>
     @Query("SELECT COUNT(*) FROM messages WHERE conversationId = :id AND direction = 'OUTGOING'") suspend fun outgoingCount(id: Long): Int
     @Query("SELECT DISTINCT source FROM messages WHERE conversationId = :id") suspend fun sources(id: Long): List<MessageSource>
     @Query("SELECT DISTINCT source FROM messages WHERE conversationId = :id") fun observeSources(id: Long): Flow<List<MessageSource>>
@@ -102,7 +103,8 @@ interface MemoryDao {
 @Dao
 interface FeedbackDao {
     @Insert suspend fun insert(f: FeedbackEntity)
-    @Query("SELECT used FROM feedback WHERE conversationId = :id AND used != suggested ORDER BY at DESC LIMIT 5") suspend fun corrections(id: Long): List<String>
+    @Query("SELECT * FROM feedback WHERE conversationId = :id ORDER BY at DESC LIMIT :limit") suspend fun recent(id: Long, limit: Int): List<FeedbackEntity>
+    @Query("DELETE FROM feedback WHERE at < :before") suspend fun deleteBefore(before: Long)
 }
 
 @Dao

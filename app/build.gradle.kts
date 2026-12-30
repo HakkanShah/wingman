@@ -17,8 +17,8 @@ android {
         applicationId = "com.hakkanshah.wingman"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Real phones only. Leaving out the emulator ABIs keeps the encrypted-database library small.
         // Pass -Pemulator to add x86_64 for a desktop emulator.
@@ -29,6 +29,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Signed with the debug key, but not debuggable: Android runs debuggable Compose apps much slower,
+            // and nobody else can attach a debugger to an app that holds private chats.
+            isDebuggable = project.hasProperty("debugger")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

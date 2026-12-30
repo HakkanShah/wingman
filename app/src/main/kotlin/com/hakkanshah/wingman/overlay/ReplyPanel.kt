@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.core.context.Tone
+import com.hakkanshah.wingman.core.context.Twist
 import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.components.PrimaryButton
@@ -78,6 +82,7 @@ import com.hakkanshah.wingman.ui.theme.Type
 import com.hakkanshah.wingman.ui.theme.leanShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private val LANGUAGES = listOf("English", "Hindi", "Hinglish", "Bengali", "Banglish", "Urdu", "Marathi", "Tamil", "Telugu", "Spanish", "Arabic")
 private val CARD_LEAN = 14.dp
@@ -88,6 +93,8 @@ class PanelActions(
     /** Opens or closes the line for telling Wingman what to say. The window needs the keyboard only then. */
     val typing: (Boolean) -> Unit = {}, val instruction: (String) -> Unit = {}, val write: () -> Unit = {},
     val retry: () -> Unit = {}, val others: () -> Unit = {},
+    /** Picks one reply to change, or lets go of it with null. */
+    val hold: (String?) -> Unit = {}, val twist: (Twist) -> Unit = {}, val refresh: () -> Unit = {},
 )
 
 @Composable
@@ -112,13 +119,15 @@ fun PanelLayout(s: PanelState, a: PanelActions, animate: Boolean = true) {
             Arrangement.spacedBy(6.dp), Alignment.End,
         ) {
             s.suggestions.forEachIndexed { i, r ->
-                key(r.text) { Flight(i, picked, animate) { ReplyCard(r.text, first = i == 0, { a.copy(r.text) }) { if (picked == null) { picked = i; a.use(r.text) } } } }
+                key(r.text) { Flight(i, picked, animate) { ReplyCard(r.text, first = if (s.held == null) i == 0 && !s.stale else s.held == r.text, dim = if (s.held == null) s.stale else s.held != r.text, onHold = { a.hold(r.text) }) { if (picked == null) { picked = i; a.use(r.text) } } } }
             }
             if (s.working) for (i in s.suggestions.size until 3) Pending(i)
             s.problem?.let { ProblemCard(it, a) }
+            if (s.stale) Note("New message. Tap for fresh replies", a.refresh)
+            else if (s.tip && !s.working && s.suggestions.isNotEmpty()) Note("Almost right? Hold a reply to change it")
         }
         Spacer(Modifier.height(6.dp))
-        if (s.typing) SayLine(s.instruction, a) else Strip(s, a)
+        when { s.typing -> SayLine(s.instruction, a); s.held != null -> ChangeStrip(s.held, a); else -> Strip(s, a) }
     }
 }
 
@@ -130,11 +139,19 @@ fun FormationSample(replies: List<String>) = Column(Modifier.fillMaxWidth(), Arr
 
 /** The button on its way past with one reply. Tapping the reply uses it, tapping the button opens all three. */
 @Composable
-fun PeekLayout(text: String, onUse: () -> Unit, onMore: () -> Unit, animate: Boolean = true) {
+fun PeekLayout(text: String, onUse: () -> Unit, onMore: () -> Unit, onDismiss: () -> Unit = {}, animate: Boolean = true) {
+    val aside = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     val rise = remember { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(Unit) { rise.animateTo(1f, tween(Motion.STANDARD + 120, easing = Motion.level)) }
     Row(
-        Modifier.padding(end = 6.dp).graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 56.dp.toPx() }.semantics { liveRegion = LiveRegionMode.Polite },
+        Modifier.padding(end = 6.dp).graphicsLayer { alpha = rise.value * (1f - (abs(aside.value) / size.width).coerceIn(0f, 1f)); translationY = (1f - rise.value) * 56.dp.toPx(); translationX = aside.value }
+            .pointerInput(Unit) {
+                fun settle() = scope.launch {
+                    if (abs(aside.value) > size.width / 4f) { aside.animateTo(if (aside.value > 0) size.width.toFloat() else -size.width.toFloat(), tween(Motion.QUICK)); onDismiss() } else aside.animateTo(0f, tween(Motion.QUICK))
+                }
+                detectHorizontalDragGestures(onDragEnd = { settle() }, onDragCancel = { settle() }) { e, by -> e.consume(); scope.launch { aside.snapTo(aside.value + by) } }
+            }.semantics { liveRegion = LiveRegionMode.Polite },
         Arrangement.spacedBy(2.dp), Alignment.Bottom,
     ) {
         // A long reply gives way to the button, never the other way round.
@@ -164,16 +181,28 @@ private fun Flight(i: Int, picked: Int?, animate: Boolean, content: @Composable 
 }
 
 @Composable
-private fun ReplyCard(text: String, first: Boolean, onCopy: () -> Unit = {}, onUse: (() -> Unit)? = null) {
+private fun ReplyCard(text: String, first: Boolean, dim: Boolean = false, onHold: (() -> Unit)? = null, onUse: (() -> Unit)? = null) {
     val c = LocalWing.current
     val shape = remember { leanShape(CARD_LEAN) }
     Box(
         Modifier.widthIn(min = 110.dp, max = 320.dp).clip(shape).background(if (first) c.accent else c.ground)
             .then(if (first) Modifier else Modifier.border(1.dp, if (c.dark) c.muted.copy(alpha = .45f) else c.line, shape))
-            .then(if (onUse == null) Modifier else Modifier.combinedClickable(role = Role.Button, onClickLabel = "Put it in the message box", onLongClickLabel = "Copy", onLongClick = onCopy, onClick = onUse))
+            .then(if (onUse == null) Modifier else Modifier.combinedClickable(role = Role.Button, onClickLabel = "Put it in the message box", onLongClickLabel = "Change it".takeIf { onHold != null }, onLongClick = onHold, onClick = onUse))
             .heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 12.dp),
         Alignment.CenterStart,
-    ) { Text(text, style = if (first) Type.strong else Type.body, color = if (first) c.onAccent else c.text) }
+    ) { Text(text, style = if (first) Type.strong else Type.body, color = if (first) c.onAccent else if (dim) c.muted else c.text) }
+}
+
+/** One small line under the replies, readable on any chat background. */
+@Composable
+private fun Note(text: String, onClick: (() -> Unit)? = null) {
+    val c = LocalWing.current
+    val shape = remember { leanShape(9.dp) }
+    Box(
+        Modifier.padding(end = 8.dp).clip(shape).background(if (onClick == null) c.ground else c.accent).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp))
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        Alignment.Center,
+    ) { Text(text, style = Type.label, color = if (onClick == null) c.muted else c.onAccent) }
 }
 
 /** An empty card with slanted dashes running through it while its reply is being written. */
@@ -236,6 +265,16 @@ private fun Strip(s: PanelState, a: PanelActions) = Bar {
     }
     IconAction(Icons.Pen, "Tell it what to say") { a.typing(true) }
     IconAction(Icons.Close, "Close", a.close)
+}
+
+/** What can be done with the one reply being held. */
+@Composable
+private fun ChangeStrip(text: String, a: PanelActions) = Bar {
+    Row(Modifier.weight(1f).padding(start = 12.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        Twist.entries.forEach { t -> Word(t.label, false) { a.twist(t) } }
+        Word("Copy", false) { a.copy(text); a.hold(null) }
+    }
+    IconAction(Icons.Close, "Leave it as it is") { a.hold(null) }
 }
 
 @Composable

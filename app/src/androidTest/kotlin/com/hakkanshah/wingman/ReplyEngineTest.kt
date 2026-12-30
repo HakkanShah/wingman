@@ -25,7 +25,13 @@ import com.hakkanshah.wingman.data.security.SecretStore
 import com.hakkanshah.wingman.engine.ReplyEngine
 import com.hakkanshah.wingman.engine.ReplyOptions
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -46,7 +52,8 @@ class ReplyEngineTest {
         val requests = mutableListOf<LlmRequest>()
         var answer = """{"replies":[{"text":"yes, 8 works"},{"text":"sure"},{"text":"can we do 9?"}]}"""
         var error: LlmError? = null
-        override fun stream(config: ProviderConfig, request: LlmRequest): Flow<String> = flow { requests += request; error?.let { throw it }; answer.chunked(20).forEach { emit(it) } }
+        var gate: CompletableDeferred<Unit>? = null
+        override fun stream(config: ProviderConfig, request: LlmRequest): Flow<String> = flow { requests += request; gate?.await(); error?.let { throw it }; answer.chunked(20).forEach { emit(it) } }
         override suspend fun models(config: ProviderConfig) = emptyList<String>()
     }
 
@@ -78,6 +85,44 @@ class ReplyEngineTest {
         assertEquals(1, fake.requests.size)
         engine.generate(id, ReplyOptions(avoid = first.suggestions.map { it.text })) {}
         assertEquals(2, fake.requests.size)
+    }
+
+    private suspend fun waitFor(what: () -> Boolean) = withTimeout(10_000) { while (!what()) delay(20) }
+
+    @Test fun closingEarlyAndOpeningAgainCostsOneRequest() = runBlocking {
+        ready(); val gate = CompletableDeferred<Unit>(); fake.gate = gate
+        val id = chat("dinner at 8 tonight?")
+        val closed = launch { engine.generate(id, ReplyOptions()) {} }
+        waitFor { fake.requests.size == 1 }
+        closed.cancelAndJoin()
+        // Opened again while the first answer is still on its way.
+        val again = async { engine.generate(id, ReplyOptions()) {} }
+        gate.complete(Unit)
+        assertEquals(3, again.await().suggestions.size)
+        assertEquals(1, fake.requests.size)
+    }
+
+    @Test fun scrollingAndANewSummaryKeepTheRepliesButANewMessageDoesNot() = runBlocking {
+        ready()
+        val id = chat("dinner at 8 tonight?")
+        val r = engine.generate(id, ReplyOptions()) {}
+        engine.remember(id, ReplyOptions(), r)
+        chat("are you free this week", "dinner at 8 tonight?") // scrolled up: an older message appears above
+        db.conversations().setSummary(id, "Planning dinner", 1)
+        assertTrue(engine.generate(id, ReplyOptions()) {}.cached)
+        assertEquals(r.suggestions, engine.board(id)!!.suggestions)
+        chat("dinner at 8 tonight?", "hello??")
+        assertTrue(engine.board(id) == null)
+        assertFalse(engine.generate(id, ReplyOptions()) {}.cached)
+        assertEquals(2, fake.requests.size)
+    }
+
+    @Test fun aFailureIsNotRememberedAndDoesNotBlockTheNextTry() = runBlocking {
+        ready(); fake.error = LlmError.Blocked()
+        val id = chat("hello there")
+        try { engine.generate(id, ReplyOptions()) {}; fail() } catch (_: NoProviderException) {}
+        fake.error = null; health.reset(ProviderId.GROQ)
+        assertEquals(3, engine.generate(id, ReplyOptions()) {}.suggestions.size)
     }
 
     @Test fun nothingLeavesThePhoneWithoutConsent() = runBlocking {

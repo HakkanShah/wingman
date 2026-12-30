@@ -29,6 +29,8 @@ data class Settings(
     /** Offer one reply without being asked. Off by default because it sends chat to the provider on its own. */
     val peek: Boolean = false,
     val bubbleSizeDp: Int = 52,
+    /** How often the replies were opened, counted only until the tip about holding a reply has been seen enough. */
+    val opens: Int = 0,
     val bubbleRight: Boolean = true,
     val bubbleY: Float = 0.45f,
     val haptics: Boolean = true,
@@ -56,6 +58,7 @@ class SettingsStore(private val context: Context) {
         val bubbleY = floatPreferencesKey("bubble_y")
         val spice = stringPreferencesKey("spice")
         val peek = booleanPreferencesKey("peek")
+        val opens = intPreferencesKey("opens")
         val haptics = booleanPreferencesKey("haptics")
         val theme = stringPreferencesKey("theme")
         val retention = intPreferencesKey("retention")
@@ -77,6 +80,7 @@ class SettingsStore(private val context: Context) {
             p[K.notifications] = s.readNotifications
             p[K.bubble] = s.bubble
             p[K.peek] = s.peek
+            p[K.opens] = s.opens
             p[K.bubbleSize] = s.bubbleSizeDp
             p[K.bubbleRight] = s.bubbleRight
             p[K.bubbleY] = s.bubbleY
@@ -103,6 +107,7 @@ class SettingsStore(private val context: Context) {
             readNotifications = p[K.notifications] ?: d.readNotifications,
             bubble = p[K.bubble] ?: d.bubble,
             peek = p[K.peek] ?: d.peek,
+            opens = p[K.opens] ?: d.opens,
             bubbleSizeDp = p[K.bubbleSize] ?: d.bubbleSizeDp,
             bubbleRight = p[K.bubbleRight] ?: d.bubbleRight,
             bubbleY = p[K.bubbleY] ?: d.bubbleY,
