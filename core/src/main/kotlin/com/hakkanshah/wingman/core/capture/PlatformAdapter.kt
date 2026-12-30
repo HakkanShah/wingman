@@ -37,15 +37,20 @@ interface PlatformAdapter {
     /** True for the node that takes the reply text. Used on the live tree at insertion time. */
     fun isInput(node: UiNode): Boolean
 
-    /** True for the button that sends what is in [input]. Only buttons in the same row count, never one inside a message. */
+    /** True for the button that sends what is in [input]. Only beside the message box, on either side, never inside a message. */
     fun isSend(node: UiNode, input: Bounds): Boolean {
         val named = node.shortId == "send" || listOf(node.description, node.text).any { it?.trim()?.lowercase() in SEND }
-        return named && !node.editable && node.bounds.width > 0 && node.bounds.left >= input.left + input.width / 2 && node.bounds.bottom > input.top && node.bounds.top < input.bottom
+        val b = node.bounds
+        val beside = b.left >= input.right - input.width / 4 || b.right <= input.left + input.width / 4
+        return named && !node.editable && b.width > 0 && beside && b.bottom > input.top && b.top < input.bottom
     }
 
     private companion object {
-        /** Telegram has no ids, only what a screen reader says. */
-        val SEND = setOf("send", "send message", "भेजें", "পাঠান")
+        /** Telegram has no ids, only what a screen reader says, in the language of the app. */
+        val SEND = setOf(
+            "send", "send message", "भेजें", "পাঠান", "पाठवा", "મોકલો", "ਭੇਜੋ", "அனுப்பு", "పంపు", "بھیجیں", "إرسال", "ارسال",
+            "enviar", "senden", "envoyer", "invia", "отправить", "надіслати", "gönder", "kirim", "wyślij", "versturen", "verzenden",
+        )
     }
 }
 

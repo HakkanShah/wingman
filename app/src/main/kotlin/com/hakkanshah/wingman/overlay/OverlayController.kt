@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.ComposeView
 import com.hakkanshah.wingman.capture.ActiveChat
 import com.hakkanshah.wingman.capture.CaptureState
 import com.hakkanshah.wingman.capture.InsertResult
+import com.hakkanshah.wingman.capture.SendResult
 import com.hakkanshah.wingman.core.ai.NoProviderException
 import com.hakkanshah.wingman.core.capture.MessageMerger
 import com.hakkanshah.wingman.core.context.Tone
@@ -114,6 +115,8 @@ class OverlayController @Inject constructor(
         var seen = chat.reading.messages
         /** Since when the reply on show has been there. */
         var shownAt = 0L
+        /** One of the replies was taken. */
+        var used = false
     }
 
     /** True while replies are on screen. */
@@ -123,6 +126,8 @@ class OverlayController @Inject constructor(
     private var sounds: Sounds? = null
 
     private var peekJob: Job? = null
+    /** A reply on its way into the message box, or out of it. Only ever one. */
+    private var inserting: Job? = null
     private var peekKey = ""
     /** The newest message already offered a reply, per chat, so that nothing is asked for twice. */
     private val peeked = HashMap<Long, Long>()
@@ -573,26 +578,38 @@ class OverlayController @Inject constructor(
 
     private fun use(host: OverlayHost, session: ReplySession, text: String) {
         val ticket = session.ticket ?: return
-        val open = panel
-        if (session.state.value.typing) setTyping(false)
-        open?.let { tick(it.root) }
+        val open = panel ?: return
+        // The glass stays for a moment, and a second tap must not type or send again.
+        if (open.used || inserting?.isActive == true) return
+        open.used = true
+        val state = session.state.value
+        // The user's own draft, made better or translated, is theirs to send.
+        val send = settings.sendOnTap && state.mode == Mode.REPLY && state.draft == null
+        val settled = SendRule.settled(SystemClock.uptimeMillis() - open.shownAt)
+        if (state.typing) setTyping(false)
+        tick(open.root)
         sound(Sound.USED)
         session.rememberUse(text)
-        insert(host, ticket, text, send = settings.sendOnTap, shownMs = open?.let { SystemClock.uptimeMillis() - it.shownAt } ?: 0)
+        inserting = scope?.launch { insert(host, ticket, text, send, settled) }
         // Leaves the card time to drop into the message box.
         scope?.launch { delay(Motion.QUICK + 30L); if (panel === open) closePanel() }
     }
 
-    private fun insert(host: OverlayHost, ticket: InsertionTicket, text: String, send: Boolean = false, shownMs: Long = 0) {
-        scope?.launch {
-            val result = host.insert(ticket, text)
-            when (result) {
-                is InsertResult.Inserted -> if (send && SendRule.allows(text, result.replaced, shownMs)) {
-                    if (!host.send(ticket, text)) say("Wingman couldn't press send. Your reply is in the message box.")
-                } else result.replaced?.let { before -> say("Replaced what you had typed", "Undo") { scope?.launch { host.insert(ticket, before) } } }
-                InsertResult.Copied -> say("Couldn't type into this app. The reply is copied, long-press to paste.")
-                InsertResult.WrongChat -> say("That reply was for ${ticket.title}, and a different chat is open. Nothing was inserted.")
+    private suspend fun insert(host: OverlayHost, ticket: InsertionTicket, text: String, send: Boolean = false, settled: Boolean = true) {
+        when (val result = host.insert(ticket, text)) {
+            is InsertResult.Inserted -> when {
+                send && SendRule.allows(text, result.hadDraft) ->
+                    if (!settled) say("That reply had only just appeared, so it wasn't sent. It's in the message box.")
+                    else when (host.send(ticket, text)) {
+                        SendResult.SENT -> Unit
+                        SendResult.WAITING -> say("Wingman couldn't press send. Your reply is in the message box.")
+                        SendResult.WRONG_CHAT -> say("The chat changed, so nothing was sent. The reply is in the message box of ${ticket.title}.")
+                        SendResult.UNSURE -> say("Check ${ticket.title}: Wingman couldn't see whether your reply was sent.")
+                    }
+                else -> result.replaced?.let { before -> say("Replaced what you had typed", "Undo") { inserting = scope?.launch { host.insert(ticket, before) } } }
             }
+            InsertResult.Copied -> say("Couldn't type into this app. The reply is copied, long-press to paste.")
+            InsertResult.WrongChat -> say("That reply was for ${ticket.title}, and a different chat is open. Nothing was inserted.")
         }
     }
 

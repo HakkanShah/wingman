@@ -132,7 +132,7 @@ class ReplyEngine @Inject constructor(
         val polish = ReplyPolish(context.style, context.contact, context.recent.filter { it.direction == Direction.OUTGOING }.takeLast(8).map { it.text }, context.latestIncoming?.text).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
         val o = key.options
         // What the user asked for in words, and their own draft, are left as they are.
-        val fillers = if (!o.instruction.isNullOrBlank() || o.task !is ReplyTask.Reply && o.task !is ReplyTask.Continue && o.task !is ReplyTask.Change) null
+        val fillers = if (!o.instruction.isNullOrBlank() && !o.tone.formal || o.task !is ReplyTask.Reply && o.task !is ReplyTask.Continue && o.task !is ReplyTask.Change) null
             else db.messages().outgoing(id, 3).map { it.text }.let { Fillers(context.style, o.tone, it, context.latestIncoming?.text) }
         fun clean(items: List<Suggestion>, done: Boolean = true) = (polish?.apply(items, done) ?: items).let { fillers?.apply(it) ?: it }
         var shown = emptyList<Suggestion>()

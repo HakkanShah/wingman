@@ -15,6 +15,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.hakkanshah.wingman.capture.ActiveChat
 import com.hakkanshah.wingman.capture.InsertResult
+import com.hakkanshah.wingman.capture.SendResult
 import com.hakkanshah.wingman.core.reply.InsertionTicket
 
 /** What the overlay needs from the accessibility service that owns its windows. */
@@ -25,8 +26,8 @@ interface OverlayHost {
     suspend fun current(): ActiveChat?
     suspend fun insert(ticket: InsertionTicket, text: String): InsertResult
 
-    /** Presses the app's own send button, if [text] is what stands in the box of the right chat. @return whether it went out. */
-    suspend fun send(ticket: InsertionTicket, text: String): Boolean
+    /** Presses the app's own send button once, if [text] is what stands in the box of the right chat. */
+    suspend fun send(ticket: InsertionTicket, text: String): SendResult
 }
 
 /** Compose expects an activity's owners on the view tree. A window added by a service has to bring its own. */

@@ -177,10 +177,12 @@ class TwinTest {
     }
 
     @Test fun `a tap sends only what is finished and meant`() {
-        assertTrue(SendRule.allows("coffee, always", null, 2000))
-        assertFalse(SendRule.allows("see you at [time]", null, 2000))
-        assertFalse(SendRule.allows("coffee", "I was typing", 2000))
-        assertFalse(SendRule.allows("coffee", null, 100))
+        assertTrue(SendRule.allows("coffee, always", false))
+        assertFalse(SendRule.allows("see you at [time]", false))
+        assertFalse(SendRule.allows("coffee", true))
+        assertFalse(SendRule.allows("word ".repeat(60), false))
+        assertTrue(SendRule.settled(2000)); assertFalse(SendRule.settled(100))
+        assertTrue(SendRule.same("10:30\u202FAM ", "10:30 AM")); assertFalse(SendRule.same(null, "hi"))
     }
 
     @Test fun `only the send button beside the message box is pressed`() {
@@ -192,7 +194,9 @@ class TwinTest {
         assertFalse(TelegramAdapter().isSend(n(beside, d = "Record voice message"), box))
         // Someone can write the word, and it can stand on other buttons.
         assertFalse(wa.isSend(n(Bounds(40, 1500, 560, 1590), t = "Send"), box))
-        assertFalse(wa.isSend(n(Bounds(10, 2180, 110, 2280), d = "Send"), box))
+        // Written from right to left, it stands on the other side.
+        assertTrue(wa.isSend(n(Bounds(10, 2180, 110, 2280), d = "إرسال"), box))
+        assertFalse(wa.isSend(n(Bounds(300, 2180, 600, 2280), d = "Send"), box))
     }
 
     private fun set(vararg t: String) = t.map { Suggestion("natural", it) }
@@ -213,6 +217,13 @@ class TwinTest {
     @Test fun `bro is said once and a brother stays a brother`() {
         assertEquals(listOf("sure bro", "on my way", "that's my bro", "mera bhai"), filled(Tone.NATURAL, emptyList(), "come?", StyleProfile(), "sure bro", "on my way bro", "that's my bro", "mera bhai"))
         assertEquals(listOf("Sure"), filled(Tone.POLITE, emptyList(), "come?", StyleProfile(), "Sure bro"))
+        for (t in listOf("been here for 1 yr", "maybe next yr", "he's a nice dude", "wo mera chhota bhai", "ask your older bro", "stop saying lol"))
+            assertEquals(listOf(t), filled(Tone.PROFESSIONAL, emptyList(), "?", StyleProfile(), t))
+        assertEquals(listOf("Thanks, see you", "Yes I'll come"), filled(Tone.PROFESSIONAL, emptyList(), "?", StyleProfile(), "Thanks bro, see you", "Yes bro I'll come"))
+        for ((a, b) in listOf("What? lol. ok" to "What? ok", "that's crazy! lol." to "that's crazy!", "Nice. haha. See you" to "Nice. See you", "sure (lol)" to "sure", "Haha, sure." to "Sure.", "looool ok" to "ok", "ok hahahaa" to "ok", "I miss you \uD83D\uDE2D" to "I miss you \uD83D\uDE2D"))
+            assertEquals(b, Fillers.calm(a))
+        assertEquals(listOf("\uD83D\uDC4D"), filled(Tone.NATURAL, emptyList(), "?", StyleProfile(), "\uD83D\uDC4D"))
+        assertTrue(filled(Tone.PROFESSIONAL, emptyList(), "?", StyleProfile(), "lol").isEmpty())
         assertEquals("lollipop he hears", Fillers.calm("lollipop he hears"))
         assertEquals("print(\"Hello\")", Fillers.calm("print(\"Hello\") lol"))
     }

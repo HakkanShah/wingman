@@ -20,6 +20,9 @@ import com.hakkanshah.wingman.core.capture.ScreenReading
 import com.hakkanshah.wingman.core.reply.InsertionCheck
 import com.hakkanshah.wingman.core.reply.InsertionGuard
 import com.hakkanshah.wingman.core.reply.InsertionTicket
+import com.hakkanshah.wingman.core.capture.ConversationResolver
+import android.os.Build
+import com.hakkanshah.wingman.core.reply.SendRule
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.Located
 import com.hakkanshah.wingman.data.Settings
@@ -190,10 +193,11 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         val live = root ?: return InsertResult.WrongChat
         val reading = withContext(Dispatchers.Default) { adapter.read(NodeSnapshot.of(live), ticket.packageName) }
         val id = reading?.let { withContext(Dispatchers.IO) { repo.get().identify(it) } }
+        var hadDraft = false
         val replaced = when (val check = InsertionGuard.check(ticket, id, reading)) {
             InsertionCheck.WrongConversation -> return InsertResult.WrongChat
             InsertionCheck.NoInput -> return copy(text)
-            is InsertionCheck.Ok -> check.draft?.takeIf { it.trim() != text.trim() }
+            is InsertionCheck.Ok -> check.draft?.also { hadDraft = true }?.takeIf { !SendRule.same(it, text) }
         }
         val input = NodeSnapshot.find(live, adapter::isInput) ?: return copy(text)
         input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
@@ -203,36 +207,43 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         )
         delay(120)
         // Some apps report success and change nothing, so trust only what the field now says.
-        val confirmed = typed && (!input.refresh() || input.text?.toString()?.trim() == text.trim())
-        return if (confirmed) InsertResult.Inserted(replaced) else copy(text)
+        val confirmed = typed && (!input.refresh() || SendRule.same(input.text?.toString(), text))
+        return if (confirmed) InsertResult.Inserted(replaced, hadDraft) else copy(text)
     }
 
-    override suspend fun send(ticket: InsertionTicket, text: String): Boolean {
-        val adapter = adapters.forPackage(ticket.packageName) ?: return false
+    override suspend fun send(ticket: InsertionTicket, text: String): SendResult {
+        val adapter = adapters.forPackage(ticket.packageName) ?: return SendResult.WAITING
+        fun root() = messagingRoot(settings)?.takeIf { it.packageName?.toString() == ticket.packageName }
         // The button takes the place of the microphone a moment after the text is in.
         for (attempt in 0 until 12) {
             delay(80)
-            val live = messagingRoot(settings)?.takeIf { it.packageName?.toString() == ticket.packageName } ?: continue
-            val snapshot = withContext(Dispatchers.Default) { NodeSnapshot.of(live) }
-            val reading = adapter.read(snapshot, ticket.packageName) ?: continue
-            val id = withContext(Dispatchers.IO) { repo.get().identify(reading) }
-            // Looked at again right before pressing: the chat or the text may have changed since.
-            val check = InsertionGuard.check(ticket, id, reading)
-            if (check == InsertionCheck.WrongConversation) return false
-            if ((check as? InsertionCheck.Ok)?.draft?.trim() != text.trim()) continue
-            val box = snapshot.walk().firstOrNull(adapter::isInput)?.bounds ?: continue
-            var button = NodeSnapshot.find(live) { adapter.isSend(it, box) } ?: continue
-            for (up in 0 until 3) { if (button.isClickable) break; button = button.parent ?: break }
-            if (!button.isClickable || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return false
+            val live = root() ?: continue
+            val first = withContext(Dispatchers.Default) { adapter.read(NodeSnapshot.of(live), ticket.packageName) } ?: continue
+            val id = withContext(Dispatchers.IO) { repo.get().identify(first) }
+            if (InsertionGuard.check(ticket, id, first) == InsertionCheck.WrongConversation) return SendResult.WRONG_CHAT
+
+            // From here to the press nothing waits, so that no other chat or text can come in between.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) clearCache()
+            val now = root()?.let(NodeSnapshot::of) ?: continue
+            val reading = adapter.read(now, ticket.packageName) ?: continue
+            if (InsertionGuard.check(ticket, id, reading) == InsertionCheck.WrongConversation) return SendResult.WRONG_CHAT
+            if (!SendRule.same(reading.draft, text)) continue
+            val box = now.walk().firstOrNull(adapter::isInput)?.bounds ?: continue
+            val button = root()?.let { r -> NodeSnapshot.find(r) { adapter.isSend(it, box) } } ?: continue
+            if (!button.isClickable || !button.isEnabled || !button.isVisibleToUser) continue
+            val pressed = button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+
             // Pressed once and never again: a second press could send twice. An empty box tells that it worked.
+            var seen: ScreenReading? = null
             for (look in 0 until 15) {
                 delay(100)
-                val now = messagingRoot(settings)?.let { adapter.read(withContext(Dispatchers.Default) { NodeSnapshot.of(it) }, ticket.packageName) } ?: continue
-                if (now.draft?.trim() != text.trim()) return true
+                seen = root()?.let { withContext(Dispatchers.Default) { adapter.read(NodeSnapshot.of(it), ticket.packageName) } } ?: continue
+                if (ConversationResolver.normalize(seen.title) != ConversationResolver.normalize(ticket.title)) return SendResult.UNSURE
+                if (!SendRule.same(seen.draft, text)) return SendResult.SENT
             }
-            return false
+            return if (seen == null || pressed) SendResult.UNSURE else SendResult.WAITING
         }
-        return false
+        return SendResult.WAITING
     }
 
     private fun copy(text: String): InsertResult {

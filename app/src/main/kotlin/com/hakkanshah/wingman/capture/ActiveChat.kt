@@ -17,7 +17,7 @@ data class ActiveChat(
 
 sealed interface InsertResult {
     /** [replaced] is what the user had typed before, if anything, so that it can be put back. */
-    data class Inserted(val replaced: String?) : InsertResult
+    data class Inserted(val replaced: String?, /** Also true when the same text was there already. */ val hadDraft: Boolean = false) : InsertResult
     data object WrongChat : InsertResult
 
     /** Typing was not possible. The text is on the clipboard and the user can paste it. */
@@ -33,4 +33,14 @@ class CaptureState @Inject constructor() {
 
     /** Set when a supported app is open but its layout was not recognised. Shown in Diagnostics. */
     val unreadableSince = MutableStateFlow<Long?>(null)
+}
+
+/** What became of pressing the messaging app's send button. */
+enum class SendResult {
+    SENT,
+    /** Not pressed, or without effect. The reply is still in the message box. */
+    WAITING,
+    WRONG_CHAT,
+    /** Pressed, but the chat was gone before the result could be seen. */
+    UNSURE,
 }

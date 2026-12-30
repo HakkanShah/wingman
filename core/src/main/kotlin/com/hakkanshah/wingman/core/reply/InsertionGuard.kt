@@ -17,13 +17,19 @@ sealed interface InsertionCheck {
 object SendRule {
     /** Longer than it takes to notice that what is under the finger has changed. */
     const val SETTLED_MS = 450L
+    /** Anything longer may be cut off on the glass, and nobody should send what they could not read. */
+    const val READABLE = 180
     private val gap = Regex("""\[[^\]]{1,40}]""")
+    private val spaces = Regex("[\\s\\u00A0\\u202F\\u200E\\u200F]+")
 
-    /**
-     * @param typed what was in the message box before. It may have been meant to stay.
-     * @param shownMs how long the reply had been on screen. A tap that was already on its way was meant for something else.
-     */
-    fun allows(text: String, typed: String?, shownMs: Long) = text.isNotBlank() && typed.isNullOrBlank() && !gap.containsMatchIn(text) && shownMs >= SETTLED_MS
+    /** @param hadDraft something was in the message box before. It may have been meant to stay. */
+    fun allows(text: String, hadDraft: Boolean) = text.isNotBlank() && !hadDraft && text.length <= READABLE && !gap.containsMatchIn(text)
+
+    /** @param shownMs how long the reply had been on screen. A tap that was already on its way was meant for something else. */
+    fun settled(shownMs: Long) = shownMs >= SETTLED_MS
+
+    /** Message boxes change unusual spaces, which does not make it another text. */
+    fun same(a: String?, b: String?) = a.orEmpty().replace(spaces, " ").trim() == b.orEmpty().replace(spaces, " ").trim()
 }
 
 /** Last check before typing. Compares the ticket with what is on screen now, not with cached state. */
