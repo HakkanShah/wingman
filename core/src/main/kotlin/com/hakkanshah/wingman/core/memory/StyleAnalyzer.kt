@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman.core.memory
 
+import com.hakkanshah.wingman.core.capture.Media
 import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
 import kotlinx.serialization.Serializable
@@ -18,13 +19,16 @@ data class StyleProfile(
     val expressions: List<String> = emptyList(),
     /** Taken from all of the user's chats, because this one has too little to go on. */
     val general: Boolean = false,
+    val habits: Habits = Habits(),
 ) {
     /** Below this the profile says more about chance than about the person. */
     val reliable: Boolean get() = sampleSize >= 8
 
     fun describe(): List<String> = buildList {
         if (sampleSize == 0) return@buildList
-        add("usual length: about $medianWords words")
+        val h = habits
+        add("usual length: about $medianWords words" + if (h.long > h.short) ", from ${h.short} to ${h.long}" else "")
+        if (h.burst >= 1.6) add("often sends a thought as several short messages")
         if (lowercaseStarts > 0.6) add("usually starts in lowercase")
         else if (lowercaseStarts < 0.2) add("capitalises normally")
         if (endsWithPeriod < 0.15) add("rarely ends with a full stop") else if (endsWithPeriod > 0.6) add("ends sentences with full stops")
@@ -34,6 +38,17 @@ data class StyleProfile(
         if (mixesLanguages) add("switches between languages")
         // How formal someone is depends on whom they talk to, so other chats say nothing about it here.
         if (!general) add(if (formality > 0.65) "formal and polite" else if (formality < 0.35) "very casual" else "relaxed but clear")
+        h.laugh?.let { add("laughs with “$it”") }
+        if (h.spellings.isNotEmpty()) add("spells " + h.spellings.entries.take(8).joinToString(", ") { "${it.key} as “${it.value}”" })
+        if (h.dropsApostrophes) add("leaves out apostrophes, as in “dont”")
+        if (h.stretches) add("stretches words for feeling, as in “sooo”")
+        if (h.exclaims < 0.04 && reliable) add("hardly ever uses exclamation marks")
+        if (h.asks > 0.35) add("asks a lot of questions back") else if (h.asks < 0.08 && reliable) add("rarely asks something back")
+        if (h.address.isNotEmpty()) add("calls them ${h.address.joinToString(", ") { "“$it”" }}")
+        if (h.yes.isNotEmpty()) add("agrees with ${h.yes.joinToString(", ") { "“$it”" }}")
+        if (h.no.isNotEmpty()) add("refuses with ${h.no.joinToString(", ") { "“$it”" }}")
+        if (h.hello.isNotEmpty()) add("opens with ${h.hello.joinToString(", ") { "“$it”" }}")
+        if (h.swears) add("swears in this chat")
         if (expressions.isNotEmpty()) add("often says: ${expressions.joinToString(", ") { "“$it”" }}")
     }
 }
@@ -46,10 +61,13 @@ object StyleAnalyzer {
 
     /** Habits only. What was said in other chats, and in which language, stays out. */
     fun general(messages: List<ChatMessage>): StyleProfile =
-        analyze(messages).copy(expressions = emptyList(), language = null, mixesLanguages = false, general = true)
+        analyze(messages).let { s ->
+            // What they call people, how they agree and how loosely they spell depends on who it is.
+            s.copy(expressions = emptyList(), language = null, mixesLanguages = false, general = true, habits = Habits(s.habits.short, s.habits.long, s.habits.burst, asks = s.habits.asks, exclaims = s.habits.exclaims, dropsApostrophes = s.habits.dropsApostrophes))
+        }
 
     fun analyze(messages: List<ChatMessage>): StyleProfile {
-        val sent = messages.filter { it.direction == Direction.OUTGOING && it.text.isNotBlank() }.map { it.text.trim() }.takeLast(300)
+        val sent = messages.filter { it.direction == Direction.OUTGOING && it.text.isNotBlank() && !Media.only(it.text) }.map { it.text.trim() }.takeLast(300)
         if (sent.isEmpty()) return StyleProfile()
         val lengths = sent.map { it.split(Regex("\\s+")).size }.sorted()
         val cased = sent.mapNotNull { s -> s.firstOrNull(Char::isLetter)?.takeIf { it.isUpperCase() || it.isLowerCase() } }
@@ -71,7 +89,16 @@ object StyleAnalyzer {
             mixesLanguages = languages.size > 1 && languages.values.sorted().let { it[it.size - 2] } * 5 >= sent.size,
             formality = (0.45 + 0.6 * formalHits / sent.size - 0.8 * casualHits / sent.size + 0.15 * punctuation - 0.2 * lower).coerceIn(0.0, 1.0),
             expressions = expressions(words),
+            habits = HabitReader.read(sent, words, turns(messages)),
         )
+    }
+
+    private fun turns(messages: List<ChatMessage>): List<Int> {
+        // Without the other side there is no telling where a turn ends.
+        if (messages.none { it.direction == Direction.INCOMING }) return emptyList()
+        val out = mutableListOf<Int>(); var run = 0
+        for (m in messages) if (m.direction == Direction.OUTGOING) run++ else { if (run > 0) out += run; run = 0 }
+        return if (run > 0) out + run else out
     }
 
     private fun expressions(messages: List<List<String>>): List<String> {

@@ -18,11 +18,11 @@ Replies already written for a chat are kept for up to six hours, in memory only.
 
 ## Sent out, and when
 
-When you ask for replies or for a summary, and only to providers you set up and agreed to. A request holds recent messages from that one chat, its summary and memories, older messages related to the topic, examples of how you write, up to four suggestions from that chat next to what you sent instead, the day and time of day, and the contact's name as shown. In a chat with few of your messages, it also holds your habits from other chats as numbers and descriptions, such as "usually starts in lowercase" and which emoji you use most, but none of the words. **Options > See what is sent** shows the exact text.
+When you ask for replies or for a summary, and only to providers you set up and agreed to. A request holds recent messages from that one chat, its summary and memories, older messages related to the topic, examples of how you write, up to six earlier moments from that chat (what they said and what you answered), a short portrait of how you talk to that person, up to four suggestions from that chat next to what you sent instead, the day and time of day, and the contact's name as shown. In a chat with few of your messages, it also holds your habits from other chats as numbers and descriptions, such as "usually starts in lowercase" and which emoji you use most, but none of the words. **Options > See what is sent** shows the exact text.
 
 **Suggest before I ask** is off until you switch it on. While it is on, a new message in a chat you have open also sends a request, without a tap. Each message is asked about once.
 
-If **Keep summaries up to date** is on, a reply in a long chat is followed by one more request to extend the summary. If **Try the next one if one fails** is on, a request may go to the next provider on your list.
+If **Keep summaries up to date** is on, a reply is now and then followed by one more request that extends the summary and the portrait of how you talk in that chat: the first time after 16 new messages, later after 40. If **Try the next one if one fails** is on, a request may go to the next provider on your list.
 
 What a provider does with the text is up to that provider. In particular, Google may use free-tier Gemini content to improve its products and have people review it, and many free models on OpenRouter log or train on what they get. Each provider's screen shows this before you agree. Terms change, so check them yourself.
 

@@ -78,7 +78,7 @@ class CaptureTest {
     @Test fun `telegram parses spoken descriptions`() {
         val r = tg.read(telegram(cells = listOf("December 28", "are you coming?\nReceived at 10:32 AM", "yes, at 6\nSent at 10:33 AM, Seen", "Photo, Received at 10:35 AM")), "org.telegram.messenger")!!
         assertEquals("Asha", r.title)
-        assertEquals(listOf("are you coming?" to Direction.INCOMING, "yes, at 6" to Direction.OUTGOING), r.messages.map { it.text to it.direction })
+        assertEquals(listOf("are you coming?" to Direction.INCOMING, "yes, at 6" to Direction.OUTGOING, "[photo]" to Direction.INCOMING), r.messages.map { it.text to it.direction })
         assertEquals("December 28", r.messages[0].dayLabel)
         assertEquals(633, r.messages[1].minuteOfDay)
     }

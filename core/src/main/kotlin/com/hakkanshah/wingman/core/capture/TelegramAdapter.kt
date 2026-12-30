@@ -75,7 +75,9 @@ class TelegramAdapter : PlatformAdapter {
                 body = body.substring(it.range.last + 1).trim()
             }
         }
-        if (body.isEmpty() || MEDIA.matches(body)) return null
+        if (body.isEmpty()) return null
+        // A photo or voice message still counts as something said. A caption is kept behind the label.
+        MEDIA.matchEntire(body)?.let { body = ((Media.label(it.groupValues[1]) ?: Media.UNREADABLE) + " " + it.groupValues[2].trim(',', ' ')).trim() }
         return ObservedMessage(body, direction, sender, minute)
     }
 

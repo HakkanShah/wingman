@@ -97,6 +97,8 @@ interface MemoryDao {
     @Query("SELECT * FROM memories WHERE conversationId = :id ORDER BY createdAt DESC") fun observe(id: Long): Flow<List<MemoryEntity>>
     @Query("UPDATE OR REPLACE memories SET text = :text, userEdited = 1 WHERE id = :id") suspend fun edit(id: Long, text: String)
     @Query("DELETE FROM memories WHERE id = :id") suspend fun delete(id: Long)
+    @Query("SELECT * FROM memories WHERE conversationId = :id AND kind = 'VOICE' ORDER BY createdAt DESC LIMIT 1") suspend fun voice(id: Long): MemoryEntity?
+    @Query("DELETE FROM memories WHERE conversationId = :id AND kind = 'VOICE' AND userEdited = 0") suspend fun dropVoice(id: Long)
     @Query("DELETE FROM memories WHERE createdAt < :before AND userEdited = 0") suspend fun deleteBefore(before: Long)
 }
 
@@ -104,6 +106,8 @@ interface MemoryDao {
 interface FeedbackDao {
     @Insert suspend fun insert(f: FeedbackEntity)
     @Query("SELECT * FROM feedback WHERE conversationId = :id ORDER BY at DESC LIMIT :limit") suspend fun recent(id: Long, limit: Int): List<FeedbackEntity>
+    /** Texts Wingman wrote, over all chats. */
+    @Query("SELECT used FROM feedback ORDER BY at DESC LIMIT 1000") suspend fun written(): List<String>
     @Query("DELETE FROM feedback WHERE at < :before") suspend fun deleteBefore(before: Long)
 }
 

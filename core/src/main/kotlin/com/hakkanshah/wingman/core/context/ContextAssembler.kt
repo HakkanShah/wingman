@@ -1,6 +1,8 @@
 package com.hakkanshah.wingman.core.context
 
 import com.hakkanshah.wingman.core.memory.Edit
+import com.hakkanshah.wingman.core.memory.Exchange
+import com.hakkanshah.wingman.core.memory.Exchanges
 import com.hakkanshah.wingman.core.memory.LanguageGuesser
 import com.hakkanshah.wingman.core.memory.LocalExtractor
 import com.hakkanshah.wingman.core.memory.MemoryRanker
@@ -9,6 +11,7 @@ import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.model.HistoryCoverage
 import com.hakkanshah.wingman.core.model.MemoryItem
+import com.hakkanshah.wingman.core.model.MemoryKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -30,6 +33,8 @@ data class ContextInput(
     val now: Long,
     /** How the user changed earlier suggestions, newest first. */
     val edits: List<Edit> = emptyList(),
+    /** Every answer the user is known to have given in this chat. The most fitting ones are picked here. */
+    val exchanges: List<Exchange> = emptyList(),
     val zone: ZoneId = ZoneId.systemDefault(),
 )
 
@@ -50,6 +55,9 @@ data class AssembledContext(
     val droppedMessages: Int,
     val edits: List<Edit> = emptyList(),
     val moment: String = "",
+    val exchanges: List<Exchange> = emptyList(),
+    /** How the user talks to this person, in words. */
+    val voice: String? = null,
 ) {
     val latestIncoming: ChatMessage? get() = recent.lastOrNull { it.direction == Direction.INCOMING }
 }
@@ -70,6 +78,8 @@ class ContextAssembler(private val budget: Int = 1800) {
 
         val preferences = input.preferences?.trim()?.take(400)?.takeIf { it.isNotEmpty() && spend(it) }
 
+        val voice = input.memories.filter { it.kind == MemoryKind.VOICE }.maxByOrNull { it.createdAt }?.text?.takeIf(::spend)
+
         // Up to 60% goes to the live conversation, newest first.
         val floor = (left * 0.4).toInt()
         val recent = ArrayDeque<ChatMessage>()
@@ -82,10 +92,14 @@ class ContextAssembler(private val budget: Int = 1800) {
         }
 
         val edits = input.edits.take(4).map { Edit(clip(it.suggested, 160), clip(it.sent, 160)) }.takeWhile { spend(it.suggested + it.sent) }
-        val samples = input.styleSamples.map { clip(it, 160) }.takeWhile { spend(it) }
+        // What is on show above already teaches by itself, so only older moments are added.
+        val asked = recent.takeLastWhile { it.direction != Direction.OUTGOING }.takeLast(3).joinToString(" / ") { it.text }.ifEmpty { recent.lastOrNull()?.text.orEmpty() }
+        val visible = recent.firstOrNull()?.timestamp ?: Long.MAX_VALUE
+        val exchanges = Exchanges.pick(input.exchanges.filter { it.at < visible }, asked, input.now).takeWhile { spend(it.them + it.you) }
+        val samples = (if (exchanges.size >= 4) emptyList() else input.styleSamples).map { clip(it, 160) }.takeWhile { spend(it) }
         val summary = input.summary?.takeIf { it.isNotBlank() && spend(it) }
         val query = query(input.recent)
-        val memories = MemoryRanker.rankMemories(query, input.memories, input.now, 8).filter { spend(it.text) }
+        val memories = MemoryRanker.rankMemories(query, input.memories.filter { it.kind != MemoryKind.VOICE }, input.now, 8).filter { spend(it.text) }
 
         val shown = recent.map { it.id to it.text }.toSet()
         val related = MemoryRanker.rankMessages(query, input.searchHits.filter { (it.id to it.text) !in shown && it.timestamp < (recent.firstOrNull()?.timestamp ?: Long.MAX_VALUE) }, input.now, 6)
@@ -109,6 +123,8 @@ class ContextAssembler(private val budget: Int = 1800) {
             estimatedTokens = budget.coerceAtLeast(300) - left,
             droppedMessages = input.recent.size - recent.size,
             edits = edits,
+            exchanges = exchanges,
+            voice = voice,
             moment = moment(input.now, input.recent.lastOrNull()?.timestamp, input.zone),
         )
     }

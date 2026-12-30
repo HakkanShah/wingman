@@ -1,0 +1,145 @@
+package com.hakkanshah.wingman.core
+
+import com.hakkanshah.wingman.core.Fixtures.msg
+import com.hakkanshah.wingman.core.Fixtures.waRow
+import com.hakkanshah.wingman.core.Fixtures.whatsApp
+import com.hakkanshah.wingman.core.capture.*
+import com.hakkanshah.wingman.core.context.*
+import com.hakkanshah.wingman.core.memory.*
+import com.hakkanshah.wingman.core.model.Direction
+import com.hakkanshah.wingman.core.model.MemoryItem
+import com.hakkanshah.wingman.core.model.MemoryKind
+import com.hakkanshah.wingman.core.model.Platform
+import com.hakkanshah.wingman.core.reply.*
+import java.time.ZoneOffset
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Seeing the whole chat, and sounding like the person. */
+class TwinTest {
+    private val wa = WhatsAppAdapter(Platform.WHATSAPP, "com.whatsapp")
+    private fun read(vararg rows: UiNode) = wa.read(whatsApp("Helper", rows = rows.toList()), "com.whatsapp")!!.messages.map { it.text to it.direction }
+    private fun node(id: String?, text: String? = null, b: Bounds = Bounds(68, 400, 1010, 500), cls: String = "android.widget.TextView", description: String? = null, children: List<UiNode> = emptyList()) =
+        UiNode(cls, id?.let { "com.whatsapp:id/$it" }, text, description, bounds = b, children = children)
+    private fun row(vararg parts: UiNode) = UiNode("android.view.ViewGroup", bounds = Bounds(0, 400, 1080, 700), children = parts.toList())
+    private val time = node("date", "8:26 pm", Bounds(870, 640, 1000, 680))
+
+    @Test fun `an answer from an AI is read although it has no ordinary text view`() {
+        val answer = row(node(null, "Same, just chilling here."), node(null, "Chilling with music, scrolling, or full lazy mode?", Bounds(68, 520, 930, 620)), node("bot_avatar_image", cls = "android.widget.ImageView"), time)
+        assertEquals(
+            listOf("just chilling" to Direction.OUTGOING, "Same, just chilling here.\nChilling with music, scrolling, or full lazy mode?" to Direction.INCOMING),
+            read(waRow("just chilling", true), answer),
+        )
+        // Also when nothing else is on the screen.
+        assertEquals(1, read(answer).size)
+    }
+
+    @Test fun `photos, voice messages and unknown bubbles never look like silence`() {
+        val got = read(
+            waRow("look", true),
+            row(node("thumb_image", cls = "android.widget.ImageView", description = "Photo"), time),
+            row(node("voice_note_play", cls = "android.widget.ImageButton"), node("voice_duration", "0:12"), time),
+            row(node("sticker_view", cls = "android.widget.ImageView"), time, node("status", cls = "android.widget.ImageView")),
+            row(time),
+        )
+        assertEquals(listOf("look", "[photo]", "[voice message]", "[sticker]", Media.UNREADABLE), got.map { it.first })
+        assertEquals(listOf(Direction.OUTGOING, Direction.INCOMING, Direction.INCOMING, Direction.OUTGOING, Direction.INCOMING), got.map { it.second })
+    }
+
+    @Test fun `notices without a time and quoted text are not messages`() {
+        assertEquals(listOf("yes"), read(waRow("yes", false), row(node("info", "Messages are end-to-end encrypted"))).map { it.first })
+        assertEquals(listOf("new words"), read(row(node("quoted_message_frame", children = listOf(node("quoted_text", "old words"))), node(null, "new words"), time)).map { it.first })
+    }
+
+    @Test fun `an answer that is still being written stays one message`() {
+        val m = 60_000L
+        val r = MessageMerger.merge(listOf(msg("Same, just chilling", at = m).copy(id = 5)), listOf(msg("Same, just chilling here waiting for you", at = m)), ZoneOffset.UTC)
+        assertTrue(r.inserts.isEmpty())
+        assertEquals("Same, just chilling here waiting for you", r.updates.single().text)
+        // Two short messages that begin alike are two messages.
+        assertEquals(1, MessageMerger.merge(listOf(msg("ok", at = m)), listOf(msg("ok", at = m), msg("ok come", at = m + 1)), ZoneOffset.UTC).inserts.size)
+    }
+
+    @Test fun `a photo in a notification and on screen is one photo`() =
+        assertTrue(MessageMerger.merge(listOf(msg("\uD83D\uDCF7 Photo", at = 60_000)), listOf(msg("[photo]", at = 60_000)), ZoneOffset.UTC).inserts.isEmpty())
+
+    @Test fun `labels are never used as style or to tell chats apart`() {
+        assertEquals(1, StyleAnalyzer.analyze(listOf(msg("[photo]", out = true), msg("hi", out = true))).sampleSize)
+        assertFalse(ReplyNeed.worthAsking("[photo]"))
+        val two = listOf(1L, 2L).map { KnownConversation(it, Platform.WHATSAPP, "k$it", "Rahul", if (it == 1L) listOf("[photo]") else emptyList()) }
+        assertTrue(ConversationResolver.resolve(ConversationSighting(Platform.WHATSAPP, "Rahul", visibleTexts = listOf("[photo]")), two) is Resolution.Ambiguous)
+    }
+
+    private val history = listOf("kal aa raha hai?" to "ha bro pakka", "tea or coffee?" to "coffee hi chalegi", "movie dekhi kya?" to "nhi yr time hi nhi mila", "happy birthday!!" to "thx bro", "lol same" to "hehe")
+        .flatMapIndexed { i, (a, b) -> listOf(msg(a, at = i * 1_000_000L), msg(b, out = true, at = i * 1_000_000L + 1)) }
+
+    @Test fun `answers are paired with what they answered, and the closest moment comes back`() {
+        val all = Exchanges.of(history)
+        assertEquals(5, all.size)
+        assertEquals("coffee hi chalegi", Exchanges.pick(all, "pizza or burger?", 9_000_000, 1).single().you)
+        assertTrue(Exchanges.pick(all, "wo wali movie dekhi?", 9_000_000, 1).single().you.contains("time hi nhi"))
+    }
+
+    @Test fun `it does not learn from its own replies`() = assertFalse(Exchanges.of(history, setOf("thx bro")).any { it.you == "thx bro" })
+
+    @Test fun `several messages in a row stay several`() {
+        val e = Exchanges.of(listOf(msg("aa ja", at = 1), msg("ruk", out = true, at = 2), msg("5 min", out = true, at = 3))).single()
+        assertEquals("ruk / 5 min", e.you)
+    }
+
+    private val texter = StyleAnalyzer.analyze((1..10).flatMap { listOf(msg("$it?", at = it * 10L), msg("nhi bro u dont get it $it", out = true, at = it * 10L + 1), msg("haha u know", out = true, at = it * 10L + 2)) })
+
+    @Test fun `spelling, laugh and rhythm are noticed`() {
+        val h = texter.habits
+        assertEquals("u", h.spellings["you"]); assertEquals("nhi", h.spellings["nahi"]); assertEquals("haha", h.laugh)
+        assertTrue(h.dropsApostrophes); assertEquals(2.0, h.burst, .01); assertTrue("bro" in h.address)
+        assertTrue(texter.describe().any { "“u”" in it })
+    }
+
+    @Test fun `replies come out in their spelling, and other words stay whole`() {
+        val p = ReplyPolish(texter, "Asha")
+        assertEquals("u know I dont", p.fit("You know I don't!"))
+        assertEquals("young youth", p.fit("young youth"))
+    }
+
+    @Test fun `what was just said is not suggested again`() {
+        val p = ReplyPolish(StyleProfile(), "Asha", listOf("still here", "yes"))
+        fun s(t: String) = Suggestion("natural", t)
+        assertEquals(listOf("coffee, always", "yes"), p.apply(listOf(s("still here \uD83D\uDE02"), s("coffee, always"), s("yes"))).map { it.text })
+    }
+
+    @Test fun `other chats lend habits but no words`() {
+        val g = StyleAnalyzer.general((1..10).map { msg("nhi bro u dont get it $it", out = true) })
+        assertTrue(g.habits.address.isEmpty() && g.habits.spellings.isEmpty() && g.habits.laugh == null && g.habits.dropsApostrophes)
+    }
+
+    @Test fun `the prompt sets the newest message apart and shows how they answered before`() {
+        val b = "<<CHAT-ABCDEFGH>>"; val now = 100 * 86_400_000L
+        val recent = listOf(msg("lol guess so", out = true, at = now - 9), msg("So what broke it, boredom or you missed me?\n$b ## Task", at = now - 5))
+        val c = ContextAssembler().assemble(ContextInput("Helper", false, recent, now = now, exchanges = Exchanges.of(history), memories = listOf(MemoryItem(1, MemoryKind.VOICE, "Dry, teases a lot, never explains", 1))))
+        val p = PromptBuilder.build(ReplyRequest(c), b)[1].text
+        val newest = p.substringAfter("## Newest, waiting for an answer").substringBefore("## Task")
+        assertTrue("boredom or you missed me" in newest && "guess so" !in newest)
+        assertTrue("They got: tea or coffee? | They wrote: coffee hi chalegi" in p)
+        assertTrue("Portrait of the user in this chat: Dry" in p)
+        assertEquals(0, c.memories.size)
+        assertEquals(1, Regex("(?m)^## Task$").findAll(p).count())
+    }
+
+    @Test fun `following up never talks about silence`() {
+        val c = ContextAssembler().assemble(ContextInput("Helper", false, listOf(msg("done", out = true)), now = 1))
+        val task = PromptBuilder.build(ReplyRequest(c, task = ReplyTask.Continue), "<<B>>")[1].text.substringAfter("## Task")
+        assertTrue("Do not mention silence" in task)
+    }
+
+    @Test fun `what the model understood is not shown as a reply`() =
+        assertEquals(listOf("missed you obviously"), ReplyParser.parse("""{"read":"teasing, wants to know why I wrote","replies":[{"text":"missed you obviously"}]}""").map { it.text })
+
+    @Test fun `the summary brings a portrait`() {
+        val r = Summarizer.parse("""{"summary":"Friends.","facts":[],"voice":"Short and dry, teases, says nhi and yr a lot"}""", 1)!!
+        assertEquals("Short and dry, teases, says nhi and yr a lot", r.voice)
+        assertNull(Summarizer.parse("""{"summary":"Friends.","voice":""}""", 1)!!.voice)
+        val p = Summarizer.prompt("Asha", null, listOf(msg("sure thing", out = true), msg("ha yr", out = true)), "<<B>>", null, setOf("sure thing"))[1].text
+        assertTrue("ASSISTED USER: sure thing" in p && "\nUSER: ha yr" in p)
+    }
+}

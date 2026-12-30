@@ -128,6 +128,12 @@ class ConversationRepository(
         if (items.isNotEmpty()) db.memories().insert(items.map { MemoryEntity(conversationId = id, kind = it.kind, text = it.text, createdAt = it.createdAt, userEdited = it.userEdited) })
     }
 
+    /** There is one portrait per chat, and one the user has corrected is theirs to keep. */
+    suspend fun setVoice(id: Long, text: String) = db.withTransaction {
+        db.memories().dropVoice(id)
+        if (db.memories().voice(id) == null) addMemories(id, listOf(MemoryItem(kind = MemoryKind.VOICE, text = text, createdAt = clock())))
+    }
+
     suspend fun addCorrection(id: Long, text: String) = addMemories(id, listOf(MemoryItem(kind = MemoryKind.CORRECTION, text = text, createdAt = clock(), userEdited = true)))
 
     suspend fun applyRetention(days: Int) {

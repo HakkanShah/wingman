@@ -226,6 +226,7 @@ private fun kind(m: MemoryEntity): String = when (m.kind) {
     MemoryKind.PREFERENCE -> "Preference"
     MemoryKind.COMMITMENT -> "Plan or promise"
     MemoryKind.TOPIC -> "Topic"
+    MemoryKind.VOICE -> "How you talk here"
     MemoryKind.CORRECTION -> "Told by you"
 } + if (m.userEdited && m.kind != MemoryKind.CORRECTION) ", edited by you" else ""
 

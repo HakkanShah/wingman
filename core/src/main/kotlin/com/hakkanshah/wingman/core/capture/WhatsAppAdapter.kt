@@ -24,16 +24,17 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
 
         for (row in rows(root)) {
             row.findId(*DAY_IDS)?.text?.clean()?.takeIf { it.isNotEmpty() }?.let { day = it }
-            val body = row.findId("message_text", "caption") ?: continue
-            val text = body.text?.clean().orEmpty()
-            if (text.isEmpty()) continue
+            val bodies = row.walk().filter { it.shortId == "message_text" || it.shortId == "caption" }.toList()
+            // Long answers, such as those of an AI, can be split over several pieces.
+            val text = bodies.mapNotNull { it.text?.clean()?.takeIf(String::isNotEmpty) }.joinToString("\n")
             val sender = row.findId(*SENDER_IDS)?.text?.clean()?.trimStart('~', ' ')
             if (!sender.isNullOrEmpty()) sawGroupSender = true
+            val (words, place) = if (text.isNotEmpty()) text to bodies.first() else loose(row) ?: continue
             messages += ObservedMessage(
-                text = text,
-                direction = direction(row, body, listBounds, sender),
+                text = words,
+                direction = direction(row, place, listBounds, sender),
                 sender = sender?.takeIf { it.isNotEmpty() },
-                minuteOfDay = ClockText.minuteOfDay(row.findId("date")?.text),
+                minuteOfDay = ClockText.minuteOfDay(clock(row)?.text),
                 dayLabel = day,
             )
         }
@@ -60,7 +61,7 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
             it.shortId == "list" || it.className.endsWith("ListView") || it.className.endsWith("RecyclerView")
         }
         val known = list?.children.orEmpty()
-        return if (known.any { bodies(it) > 0 }) known else split(root)
+        return if (known.any { bodies(it) > 0 || clock(it) != null }) known else split(root)
     }
 
     /** Finds rows without knowing the container, in case an update swaps the list for something else. */
@@ -68,26 +69,59 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
 
     private fun bodies(node: UiNode) = node.walk().count { it.shortId == "message_text" || it.shortId == "caption" }
 
+    /**
+     * A bubble without the usual text view: an answer from an AI, a photo, a voice message, or a layout that is new.
+     * A printed time is what makes it a message rather than a notice. The text is whatever is not part of the frame,
+     * and when there is none a label says what it was, because a skipped message would look like silence.
+     */
+    private fun loose(row: UiNode): Pair<String, UiNode>? {
+        if (clock(row) == null || row.walk().any { it.editable }) return null
+        val found = mutableListOf<UiNode>()
+        fun collect(n: UiNode) {
+            if (n.shortId?.let(FRAME::containsMatchIn) == true || n.className.contains("Button") || n.className.contains("Image")) return
+            val said = n.words()
+            if (said != null) { if (found.none { it.words() == said }) found += n } else n.children.forEach(::collect)
+        }
+        collect(row)
+        val hints = row.walk().joinToString(" ") { "${it.shortId.orEmpty()} ${it.description.orEmpty()}" }
+        val kind = Media.label(hints)
+        val text = found.joinToString("\n") { it.words()!! }
+        val place = found.maxByOrNull { it.bounds.width } ?: UiNode()
+        return when {
+            text.isEmpty() -> kind ?: Media.UNREADABLE
+            kind == "[document]" -> "$kind $text"
+            else -> text
+        } to place
+    }
+
+    private fun UiNode.words(): String? = (text?.clean()?.takeIf { it.isNotEmpty() } ?: description?.clean()?.takeIf { it.isNotEmpty() && children.isEmpty() })
+        ?.takeIf { t -> !ClockText.isClock(t) && !LABEL.matches(t) }
+
+    private fun clock(row: UiNode): UiNode? = row.walk().firstOrNull { it.shortId == "date" && !it.text.isNullOrBlank() } ?: row.walk().lastOrNull { n -> n.text?.let(ClockText::isClock) == true }
+
     private fun direction(row: UiNode, body: UiNode, list: Bounds, sender: String?): Direction {
         // Delivery ticks exist only on messages the user sent.
         if (row.findId("status") != null) return Direction.OUTGOING
         if (!sender.isNullOrEmpty()) return Direction.INCOMING
-        if (list.width <= 0 || body.bounds.width <= 0) return Direction.UNKNOWN
+        if (list.width <= 0 || body.bounds.width <= 0) return if (clock(row) != null) Direction.INCOMING else Direction.UNKNOWN
         val leftGap = body.bounds.left - list.left
-        val rightEdge = row.findId("date")?.bounds?.right?.let { maxOf(it, body.bounds.right) } ?: body.bounds.right
+        val rightEdge = clock(row)?.bounds?.right?.let { maxOf(it, body.bounds.right) } ?: body.bounds.right
         val rightGap = list.right - rightEdge
         val margin = list.width / 12
         return when {
             leftGap + margin < rightGap -> Direction.INCOMING
             rightGap + margin < leftGap -> Direction.OUTGOING
             // Wide bubble with no ticks. Sent messages always carry a status view, so this is received.
-            leftGap < rightGap -> Direction.INCOMING
+            leftGap < rightGap || clock(row) != null -> Direction.INCOMING
             else -> Direction.UNKNOWN
         }
     }
 
     private companion object {
         val DAY_IDS = arrayOf("conversation_row_date_divider", "conversation_text_date_divider", "date_divider")
+        /** Parts of a row that are not what was said. */
+        val FRAME = Regex("(?i)quoted|reaction|^date$|status|name_in_group|divider|avatar|profile|button|btn|forward|starred|edited|duration|size")
+        val LABEL = Regex("""(?i)HD|GIF|\+?\d+|[\d.,]+\s?[km]?b|[\d.]+\s?[x×]|\W+""")
         val SENDER_IDS = arrayOf("name_in_group_tv", "name_in_group")
     }
 }

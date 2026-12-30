@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.ComposeView
 import com.hakkanshah.wingman.capture.ActiveChat
 import com.hakkanshah.wingman.capture.CaptureState
 import com.hakkanshah.wingman.capture.InsertResult
+import com.hakkanshah.wingman.core.ai.NoProviderException
+import com.hakkanshah.wingman.core.capture.MessageMerger
 import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.reply.InsertionTicket
@@ -46,6 +48,7 @@ import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.data.db.WingmanDatabase
+import com.hakkanshah.wingman.engine.GeneratedReplies
 import com.hakkanshah.wingman.engine.ReplyEngine
 import com.hakkanshah.wingman.engine.ReplyOptions
 import com.hakkanshah.wingman.ui.MainActivity
@@ -316,28 +319,48 @@ class OverlayController @Inject constructor(
         // The chat redraws all the time. Only a new last message starts over, or a paid-for request would be thrown away.
         val key = "$id ${last.text}"
         if (peekJob?.isActive == true && key == peekKey) return
+        // Just opened, the messages are all there. In a chat that is going on, more may follow in a moment.
+        val opened = !peekKey.startsWith("$id ")
         peekJob?.cancel()
         peekKey = key
         peekJob = scope?.launch {
-            // People often send a few messages in a row. Wait for the last one.
-            delay(2500)
+            delay(if (opened) 500 else 1800)
             // Scrolled up, the last message on screen is an old one.
             val newest = db.get().messages().recent(id, 1).lastOrNull() ?: return@launch
-            if (newest.text != last.text || newest.direction != Direction.INCOMING || peeked[id] == newest.id) return@launch
-            if (System.currentTimeMillis() - newest.timestamp > PEEK_FRESH_MS) return@launch
-            peeked[id] = newest.id
+            if (!MessageMerger.sameText(newest.text, last.text) || newest.direction != Direction.INCOMING || peeked[id] == newest.id) return@launch
             // A bare "ok" or thumbs up is not worth a request. The button still answers it.
-            if (!ReplyNeed.worthAsking(newest.text)) return@launch
+            if (System.currentTimeMillis() - newest.timestamp > PEEK_FRESH_MS || !ReplyNeed.worthAsking(newest.text)) return@launch
             val tone = db.get().conversations().get(id)?.tone?.let { t -> Tone.entries.firstOrNull { it.name == t } } ?: settings.tone
-            // All three are remembered, so the line that opens has them without another request. A failure is silent: nobody asked.
+            // All three are remembered, so the line that opens has them without another request.
             val options = ReplyOptions(tone)
-            val written = try { engine.get().generate(id, options) {} } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val written = unasked(id, options)
             val now = chat
             val h = host
-            if (written == null || written.suggestions.isEmpty() || h == null || panel != null || now?.conversationId != id || now.reading.draft != null) return@launch
+            if (panel != null || h == null || now?.conversationId != id || now.reading.draft != null) return@launch
+            // Only now is this message done with. Marked any earlier, a redraw of the chat would lose its reply for good.
+            peeked[id] = newest.id
+            if (written == null || written.suggestions.isEmpty()) return@launch
             engine.get().remember(id, options, written)
             openPanel(h, now, unasked = true)
         }
+    }
+
+    /** Failures stay silent, because nobody asked. A free plan is often only busy for a few seconds, so that is waited out. */
+    private suspend fun unasked(id: Long, options: ReplyOptions): GeneratedReplies? {
+        repeat(3) {
+            try {
+                return engine.get().generate(id, options) {}
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NoProviderException) {
+                val wait = (e.retryAt ?: return null) - System.currentTimeMillis()
+                if (wait > PEEK_WAIT_MS) return null
+                delay(wait.coerceAtLeast(1_000))
+            } catch (_: Exception) {
+                return null
+            }
+        }
+        return null
     }
 
     private fun openPanel(modes: Boolean = false) {
@@ -584,8 +607,9 @@ class OverlayController @Inject constructor(
 
     private companion object {
         const val DISMISS_DP = 84
-        const val PEEK_STAYS_MS = 10_000L
-        const val PEEK_FRESH_MS = 6 * 3_600_000L
+        const val PEEK_STAYS_MS = 15_000L
+        const val PEEK_FRESH_MS = 24 * 3_600_000L
+        const val PEEK_WAIT_MS = 60_000L
         const val PANEL_FLAGS = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED
     }
 }

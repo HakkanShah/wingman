@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.0
+
+Your twin
+- "Like me" now learns how you really talk in each chat: what you answered when someone said something similar, how you agree, refuse, laugh and greet, how you spell, and whether you send one message or three.
+- Wingman no longer learns from replies it wrote itself, so it stops sounding like itself.
+- A short portrait of how you talk to each person, written together with the summary. You find it under What it knows, where you can correct or delete it.
+- Your own spelling is applied to every reply, such as "u" or "nhi", but only where you nearly always write it that way.
+
+A better brain
+- Answers of Meta AI and other long or unusual messages are read. Before, they were skipped, and Wingman thought nobody had answered you.
+- Photos, voice messages and stickers count as something that was said, so replies no longer talk about a silence that isn't there.
+- Every reply has to respond to the newest message. Small talk and playful questions get a real answer instead of a dodge.
+- What you or they just said is not suggested again.
+
+Suggest before I ask
+- It now really does. A redraw of the chat or a busy provider used to lose the suggestion for good. Wingman now waits a busy provider out and tries again.
+- It comes sooner after you open a chat, also for messages up to a day old, and stays for 15 seconds instead of 10.
+
 ## 1.5.1
 
 - The Updates page is centred under the logo, and a tick shows when you're up to date.

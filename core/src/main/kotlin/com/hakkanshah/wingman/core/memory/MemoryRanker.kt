@@ -41,6 +41,8 @@ object MemoryRanker {
                 MemoryKind.PREFERENCE -> 0.3
                 MemoryKind.FACT -> 0.25
                 MemoryKind.TOPIC -> 0.1
+                // Never ranked: it has a place of its own in the prompt.
+                MemoryKind.VOICE -> 0.0
             }
             Ranked(item, relevance + base + if (item.userEdited) 0.2 else 0.0)
         }.sortedByDescending { it.score }.take(limit).map { it.item }

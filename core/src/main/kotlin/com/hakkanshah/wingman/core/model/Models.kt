@@ -27,7 +27,9 @@ data class ChatMessage(
     val source: MessageSource = MessageSource.SCREEN,
 )
 
-enum class MemoryKind { FACT, PREFERENCE, COMMITMENT, TOPIC, CORRECTION }
+enum class MemoryKind { FACT, PREFERENCE, COMMITMENT, TOPIC, CORRECTION,
+    /** How the user talks to this person, in words. One per chat. */
+    VOICE }
 
 data class MemoryItem(
     val id: Long = 0,

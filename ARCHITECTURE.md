@@ -31,12 +31,20 @@ floating button ─> OverlayController ─> ReplySession ─> ReplyEngine <─�
 | Recent | last 50 messages |
 | Rolling summary | `conversations.summary`, extended with messages newer than `summarizedTo` |
 | Facts, plans, corrections | `memories`, from `LocalExtractor` on the phone, from summaries, and from the user |
-| Style | `StyleAnalyzer`, computed from the user's own messages in that chat. With fewer than 8, their habits across all chats, without words or language. `EditLearner` compares used suggestions with what was then sent, and `ReplyPolish` applies the clearest habits to each reply |
+| Style | `StyleAnalyzer`, computed from the user's own messages in that chat. With fewer than 8, their habits across all chats, without words or language. `Habits` adds spelling, laughs, greetings and rhythm from fixed word lists. `EditLearner` compares used suggestions with what was then sent, and `ReplyPolish` applies the clearest habits to each reply |
+| How they answered | `Exchanges` pairs what was said with what the user wrote back, and picks the moments most like the present one by kind of message (`Move`), shared words and age. Computed, not stored |
+| Portrait | one `VOICE` memory per chat, written with the summary, kept as it is once the user edits it |
 | Search | `messages_fts` (FTS4), ranked by `MemoryRanker` on keywords and age |
 
 `ContextAssembler` fills a token budget: recent messages first, then preferences, summary, memories and related older messages. `moment()` adds the day, part of the day and the age of the last message. Token counts are estimates. Search is by keywords; there are no embeddings.
 
+Replies that were sent exactly as Wingman wrote them are left out of style, samples, exchanges and the portrait. Otherwise it would learn from itself.
+
+A bubble without a readable text view becomes a label such as `[photo]` (`Media`). Skipping it would make the user look like the last one to speak, and the reply would follow up instead of answering.
+
 ## Prompts
+
+The model first writes what the other person meant (`read`, never shown) and then the replies. The messages waiting for an answer stand in a section of their own. `ReplyPolish` drops replies that repeat what was just said.
 
 `PromptBuilder` puts chat text between random markers that change on every request, strips look-alike markers from messages, and tells the model that the text is data. The strongest protection is structural: the model has no tools, its output is only ever shown as text, and a person decides whether to send it.
 

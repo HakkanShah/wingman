@@ -180,4 +180,26 @@ class ReplyEngineTest {
         assertTrue(db.memories().of(id).any { it.text == "Rohan lives in Pune" })
         assertFalse(engine.summarizeNow(id))
     }
+
+    @Test fun theTwinLearnsFromRealAnswersAndNotFromItsOwn() = runBlocking {
+        ready()
+        val t = System.currentTimeMillis() - 20 * 86_400_000L
+        val id = chat("anything new?")
+        fun m(text: String, d: Direction, at: Long) = com.hakkanshah.wingman.data.db.MessageEntity(conversationId = id, text = text, direction = d, sender = null, timestamp = at, timestampExact = true, source = com.hakkanshah.wingman.core.model.MessageSource.SCREEN)
+        db.messages().insert((0 until 60).flatMap { i -> listOf(m(if (i == 0) "tea or coffee?" else "so what about $i", Direction.INCOMING, t + i * 3_600_000L), m(if (i == 0) "coffee yr obviously" else if (i == 1) "that sounds delightful" else "nhi yr $i", Direction.OUTGOING, t + i * 3_600_000L + 1000)) })
+        db.feedback().insert(com.hakkanshah.wingman.data.db.FeedbackEntity(conversationId = id, suggested = "that sounds delightful", used = "that sounds delightful", at = t))
+        fake.answer = """{"summary":"Friends.","facts":[],"voice":"Dry and short, says yr a lot, never explains"}"""
+        assertTrue(engine.summarizeNow(id))
+        assertTrue(engine.summarizeNow(id).let { true })
+        assertEquals("Dry and short, says yr a lot, never explains", db.memories().voice(id)!!.text)
+        chat("anything new?", "pizza or burger?")
+        val sent = engine.preview(id).messages.joinToString("\n") { it.text }
+        assertTrue("They wrote: coffee yr obviously" in sent)
+        assertTrue("Dry and short" in sent)
+        assertFalse("They wrote: that sounds delightful" in sent)
+        // A portrait the user corrected is kept.
+        db.memories().edit(db.memories().voice(id)!!.id, "Warm")
+        repo.setVoice(id, "Something else")
+        assertEquals("Warm", db.memories().voice(id)!!.text)
+    }
 }

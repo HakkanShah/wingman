@@ -78,6 +78,9 @@ Replying
 - [ ] Send a message and tap the W within the same minute an answer came in: the replies are about the newest message.
 - [ ] Close and open the replies again: the same ones appear at once, and the count of requests under Providers stays the same.
 - [ ] After your own last message, the replies follow it up and do not answer it.
+- [ ] In a chat with Meta AI, Wingman's Messages tab shows its answers, and the replies respond to them.
+- [ ] After a photo, voice message or sticker, the replies do not talk about silence.
+- [ ] In a chat with a lot of history, "Like me" uses your spelling and way of answering.
 - [ ] Hold a reply, tap Shorter: three shorter versions appear.
 - [ ] The button drags, snaps to an edge, stays above the keyboard and keeps its place after a restart.
 - [ ] Tap the W: it flows out from its own place on either edge, words are easy to read on a light and a dark chat, and the chat behind is blurred (Settings > Battery saver switches blur off).
@@ -90,7 +93,7 @@ Replying
 - [ ] With text already typed, the reply replaces it and Undo brings it back.
 - [ ] While replies are showing, the chat still scrolls. Switching chats closes them.
 - [ ] The pen beside the wheel opens a typing line just above the keyboard. Back returns to the replies.
-- [ ] With "Suggest before I ask" on, the W opens with a reply when a message arrives, once per message.
+- [ ] With "Suggest before I ask" on, the W opens with a reply when a message arrives, and when you open a chat with an unanswered message, once per message.
 - [ ] Slang and swearing: "Keep it clean" and "Unfiltered" make a clear difference in a chat with a friend.
 - [ ] Airplane mode gives a clear message, and trying again works once online.
 

@@ -58,7 +58,7 @@ object ConversationResolver {
     }
 
     private fun overlap(k: KnownConversation, s: ConversationSighting): Int {
-        val recent = k.recentTexts.map(::normalize).filter { it.length >= 4 }.toSet()
+        val recent = k.recentTexts.filterNot(Media::only).map(::normalize).filter { it.length >= 4 }.toSet()
         return s.visibleTexts.map(::normalize).toSet().count { it in recent }
     }
 

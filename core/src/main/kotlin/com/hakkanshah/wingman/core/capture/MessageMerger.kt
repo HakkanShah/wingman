@@ -16,6 +16,7 @@ data class MergeResult(val inserts: List<ChatMessage>, val updates: List<ChatMes
  */
 object MessageMerger {
     private const val CLOCK_SLACK_MS = 90_000L
+    private const val GROWS_MS = 3 * 60_000L
 
     fun merge(stored: List<ChatMessage>, observed: List<ChatMessage>, zone: ZoneId): MergeResult {
         if (observed.isEmpty()) return MergeResult(emptyList(), emptyList())
@@ -62,8 +63,8 @@ object MessageMerger {
 
     private fun same(a: ChatMessage, b: ChatMessage, zone: ZoneId): Boolean {
         if (a.direction != Direction.UNKNOWN && b.direction != Direction.UNKNOWN && a.direction != b.direction) return false
-        if (!sameText(a.text, b.text)) return false
         val gap = abs(a.timestamp - b.timestamp)
+        if (!sameText(a.text, b.text)) return a.source == MessageSource.SCREEN && b.direction == Direction.INCOMING && gap <= GROWS_MS && grew(a.text, b.text)
         if (a.timestampExact && b.timestampExact) {
             if (a.source == MessageSource.NOTIFICATION && b.source == MessageSource.NOTIFICATION) return gap < 1_000
             return gap <= CLOCK_SLACK_MS
@@ -73,7 +74,7 @@ object MessageMerger {
     }
 
     /** Notifications can cut long messages short, so a clear truncated prefix also counts. */
-    private fun sameText(x: String, y: String): Boolean {
+    fun sameText(x: String, y: String): Boolean {
         val a = key(x)
         val b = key(y)
         if (a == b) return true
@@ -81,7 +82,10 @@ object MessageMerger {
         return short.endsWith("…") && short.length > 40 && long.startsWith(short.dropLast(1).trim())
     }
 
-    private fun key(s: String) = s.replace(Regex("\\s+"), " ").trim().replace("...", "…")
+    /** An AI writes its answer on screen word by word. Each look sees a longer piece of the same message. */
+    private fun grew(old: String, new: String) = key(old).let { it.length >= 12 && key(new).startsWith(it) }
+
+    private fun key(s: String) = Media.normalize(s).replace(Regex("\\s+"), " ").trim().replace("...", "…")
 
     private fun minute(m: ChatMessage, zone: ZoneId): Int =
         Instant.ofEpochMilli(m.timestamp).atZone(zone).let { it.hour * 60 + it.minute }
@@ -90,7 +94,7 @@ object MessageMerger {
         val out = old.copy(
             direction = if (old.direction == Direction.UNKNOWN) new.direction else old.direction,
             sender = old.sender ?: new.sender,
-            text = if (new.text.length > old.text.length && old.text.trimEnd().endsWith("…")) new.text else old.text,
+            text = if (new.text.length > old.text.length && (old.text.trimEnd().endsWith("…") || grew(old.text, new.text))) new.text else old.text,
             timestamp = if (!old.timestampExact && new.timestampExact) new.timestamp else old.timestamp,
             timestampExact = old.timestampExact || new.timestampExact,
         )

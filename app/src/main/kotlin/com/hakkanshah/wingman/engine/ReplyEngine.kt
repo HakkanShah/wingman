@@ -13,12 +13,17 @@ import com.hakkanshah.wingman.core.context.PromptMessage
 import com.hakkanshah.wingman.core.context.ReplyRequest
 import com.hakkanshah.wingman.core.context.ReplyTask
 import com.hakkanshah.wingman.core.context.Tone
+import com.hakkanshah.wingman.core.capture.Media
 import com.hakkanshah.wingman.core.memory.EditLearner
+import com.hakkanshah.wingman.core.memory.Exchange
+import com.hakkanshah.wingman.core.memory.Exchanges
 import com.hakkanshah.wingman.core.memory.StyleAnalyzer
 import com.hakkanshah.wingman.core.memory.StyleProfile
 import com.hakkanshah.wingman.core.memory.Summarizer
 import com.hakkanshah.wingman.core.memory.TextTokens
 import com.hakkanshah.wingman.core.memory.UsedReply
+import com.hakkanshah.wingman.core.model.ChatMessage
+import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.model.HistoryCoverage
 import com.hakkanshah.wingman.core.reply.ReplyParser
 import com.hakkanshah.wingman.core.reply.ReplyPolish
@@ -77,7 +82,9 @@ class ReplyEngine @Inject constructor(
     private val cache = LruCache<CacheKey, Cached>(40)
     private val boards = LruCache<Long, Board>(40)
     private val flights = HashMap<CacheKey, Flight>()
-    private val styles = LruCache<Long, Pair<Int, StyleProfile>>(24)
+    /** What is known about how the user talks in one chat. Worked out again only when they have written more. */
+    private class Twin(val count: Int, val own: StyleProfile, val style: StyleProfile, val samples: List<String>, val exchanges: List<Exchange>)
+    private val twins = LruCache<Long, Twin>(24)
     private val summarizing = Mutex()
 
     /**
@@ -121,7 +128,7 @@ class ReplyEngine @Inject constructor(
         val id = key.conversation
         val s = settings.settings.first()
         val context = assemble(id, s.tokenBudget)
-        val polish = ReplyPolish(context.style, context.contact).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
+        val polish = ReplyPolish(context.style, context.contact, context.recent.filter { it.direction == Direction.OUTGOING }.takeLast(8).map { it.text } + listOfNotNull(context.latestIncoming?.text)).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
         fun clean(items: List<Suggestion>) = polish?.apply(items) ?: items
         var shown = 0
         val answer = router.run(
@@ -174,23 +181,33 @@ class ReplyEngine @Inject constructor(
         val recent = db.messages().recent(id, 50).map { it.toModel() }
         val query = ContextAssembler.query(recent)
         val hits = TextTokens.ftsQuery(query)?.let { q -> db.messages().search(id, q, 80).map { it.toModel() } }.orEmpty()
-        val style = style(id).takeIf { it.reliable } ?: StyleAnalyzer.general(db.messages().outgoingAnywhere(200).map { it.toModel() }).takeIf { it.reliable } ?: style(id)
+        val twin = twin(id)
         val outgoing = db.messages().outgoing(id, 60).map { it.toModel() }
         val edits = EditLearner.edits(db.feedback().recent(id, 20).map { UsedReply(it.used, it.at) }, outgoing)
-        val samples = outgoing.map { it.text }.filter { it.length in 3..160 }.takeLast(10).distinct()
         return ContextAssembler(budget).assemble(
             ContextInput(
                 contact = c.title, isGroup = c.isGroup, recent = recent, searchHits = hits, summary = c.summary,
-                memories = db.memories().of(id).map { it.toModel() }, style = style, styleSamples = samples,
+                memories = db.memories().of(id).map { it.toModel() }, style = twin.style, styleSamples = twin.samples, exchanges = twin.exchanges,
                 preferences = c.preferences, coverage = HistoryCoverage.of(db.messages().sources(id).toSet()), now = System.currentTimeMillis(), edits = edits,
             ),
         )
     }
 
-    suspend fun style(id: Long): StyleProfile {
+    suspend fun style(id: Long): StyleProfile = twin(id).own
+
+    private suspend fun written() = db.feedback().written().map(Exchanges::key).toSet()
+
+    private suspend fun twin(id: Long): Twin {
         val count = db.messages().outgoingCount(id)
-        styles.get(id)?.takeIf { it.first == count }?.let { return it.second }
-        return StyleAnalyzer.analyze(db.messages().outgoing(id, 300).map { it.toModel() }).also { styles.put(id, count to it) }
+        twins.get(id)?.takeIf { it.count == count }?.let { return it }
+        // Replies Wingman wrote are left out, or it would slowly learn to sound like itself.
+        val written = written()
+        fun theirs(m: ChatMessage) = m.direction != Direction.OUTGOING || Exchanges.key(m.text) !in written
+        val all = db.messages().recent(id, 800).map { it.toModel() }
+        val own = StyleAnalyzer.analyze(all.filter(::theirs))
+        val style = own.takeIf { it.reliable } ?: StyleAnalyzer.general(db.messages().outgoingAnywhere(200).map { it.toModel() }.filter(::theirs)).takeIf { it.reliable } ?: own
+        val samples = all.filter { it.direction == Direction.OUTGOING && theirs(it) && it.text.length in 3..160 && !Media.only(it.text) }.map { it.text }.takeLast(10).distinct()
+        return Twin(count, own, style, samples, Exchanges.of(all, written)).also { twins.put(id, it) }
     }
 
     /** Remembers which suggestion was used, so that what was sent in the end can be compared with it. */
@@ -205,7 +222,8 @@ class ReplyEngine @Inject constructor(
         if (!summarizing.tryLock()) return false
         try {
             val c = db.conversations().get(id) ?: return false
-            if (db.messages().countAfter(id, c.summarizedTo) < minimum) return false
+            // The first portrait of how someone talks is worth having early.
+            if (db.messages().countAfter(id, c.summarizedTo) < (if (c.summary == null) minOf(minimum, FIRST_SUMMARY) else minimum)) return false
             // After a large import only the newest stretch is worth paying for.
             val upTo = db.messages().maxId(id) ?: return false
             val fresh = db.messages().newestAfter(id, c.summarizedTo, Summarizer.BATCH)
@@ -213,12 +231,13 @@ class ReplyEngine @Inject constructor(
             val answer = router.run(
                 key = "summary:$id:$upTo",
                 order = providers.current(),
-                request = LlmRequest(Summarizer.prompt(c.title, c.summary, fresh.map { it.toModel() }, boundary), maxTokens = 700, temperature = 0.2),
+                request = LlmRequest(Summarizer.prompt(c.title, c.summary, fresh.map { it.toModel() }, boundary, db.memories().voice(id)?.text, written()), maxTokens = 700, temperature = 0.2),
                 allowFallback = settings.settings.first().allowFallback,
                 accept = { Summarizer.parse(it, System.currentTimeMillis()) },
             )
             db.conversations().setSummary(id, answer.value.summary, upTo)
             repo.addMemories(id, answer.value.memories)
+            answer.value.voice?.let { repo.setVoice(id, it) }
             return true
         } catch (e: NoProviderException) {
             // Background summaries are a bonus. The next reply tries again.
@@ -230,11 +249,12 @@ class ReplyEngine @Inject constructor(
 
     fun forget() {
         synchronized(flights) { flights.values.forEach { it.job?.cancel() }; flights.clear() }
-        cache.evictAll(); boards.evictAll(); styles.evictAll()
+        cache.evictAll(); boards.evictAll(); twins.evictAll()
     }
 
     private companion object {
         const val CACHE_MS = 6 * 3_600_000L
         const val SUMMARY_THRESHOLD = 40
+        const val FIRST_SUMMARY = 16
     }
 }
