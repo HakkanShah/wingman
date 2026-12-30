@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.platform.LocalDensity
@@ -125,7 +126,11 @@ class ScreensTest {
 
     private fun save(name: String) {
         val folder = ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir("screens")
-        File(folder, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // The very first frame can take longer than the two seconds the test library waits, on an emulator without acceleration.
+        val image = generateSequence(1) { it + 1 }.firstNotNullOf { attempt ->
+            try { rule.onRoot().captureToImage() } catch (e: ComposeTimeoutException) { if (attempt == 5) throw e else null }
+        }
+        File(folder, "$name.png").outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Composable private fun SmallPhoneLargeText(content: @Composable () -> Unit) =
