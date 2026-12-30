@@ -11,6 +11,8 @@ data class Habits(
     /** Messages sent in a row before the other person answers. */
     val burst: Double = 1.0,
     val laugh: String? = null,
+    /** How many of their messages laugh, out of 1. */
+    val laughRate: Double = 0.0,
     /** Full spelling to the one they really use, such as "you" to "u". Only where they nearly always do it. */
     val spellings: Map<String, String> = emptyMap(),
     val address: List<String> = emptyList(),
@@ -55,6 +57,7 @@ internal object HabitReader {
             short = lengths[n / 5], long = lengths[(n * 17 / 20).coerceAtMost(n - 1)],
             burst = if (turns.isEmpty()) 1.0 else turns.average(),
             laugh = laughs.maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key,
+            laughRate = sent.count { laugh.containsMatchIn(it) }.toDouble() / n,
             spellings = spellings.mapNotNull { (full, forms) ->
                 val best = forms.maxByOrNull { counts[it] ?: 0 }!!
                 val hits = counts[best] ?: 0

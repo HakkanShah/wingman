@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.0
+## 1.6.1
 
 Your twin
 - "Like me" now learns how you really talk in each chat: what you answered when someone said something similar, how you agree, refuse, laugh and greet, how you spell, and whether you send one message or three.
@@ -18,10 +18,18 @@ Suggest before I ask
 - It now really does. A redraw of the chat or a busy provider used to lose the suggestion for good. Wingman now waits a busy provider out and tries again.
 - It comes sooner after you open a chat, also for messages up to a day old, and stays for 15 seconds instead of 10.
 
+No more "lol" on everything
+- Wingman took its own "lol" in the chat for your habit and added it again and again. A laugh or a "bro" now appears in one of the three replies at most, never twice in a row, and only if that is how you write.
+- Professional and Polite no longer get your slang and spelling. They write properly, even in a chat full of jokes.
+
+Send with one tap
+- "Send when I tap a reply" is new in Settings, and off until you switch it on. A tap then fills the message box and presses send in WhatsApp and Telegram.
+- It holds back when you had already typed something, when the reply has a gap like [time], and when the reply had only just appeared under your finger.
+
 Sound and touch
-- Quiet sounds for the W: a tick for every mode you pass on the wheel, a soft rush when you pick one, two notes when a suggestion appears, and a pop when you use a reply. They are the ones from the film.
+- Sounds for the W: when you turn the wheel, pick a mode, get a suggestion and use a reply. Choose Soft, Drop, Wood or Off under More settings. Tapping one plays it.
 - Picking a mode can be felt more clearly than turning past one.
-- They stay silent when your phone is on silent, on vibrate or in Do Not Disturb, and never pause your music. The switch is Sounds, under More settings.
+- They stay silent when your phone is on silent, on vibrate or in Do Not Disturb, and never pause your music.
 
 ## 1.5.1
 

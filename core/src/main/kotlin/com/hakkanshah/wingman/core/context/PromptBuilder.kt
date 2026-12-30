@@ -14,6 +14,10 @@ enum class Tone(val label: String, val guidance: String) {
     POLITE("Polite", "warm and courteous"),
     DIRECT("Direct", "straight to the point, no softening"),
     PROFESSIONAL("Professional", "professional and clear, without stiffness"),
+    ;
+
+    /** Written properly, whatever the user's own habits are. */
+    val formal: Boolean get() = this == POLITE || this == PROFESSIONAL
 }
 
 /** How far slang and swearing may go. */
@@ -77,9 +81,10 @@ object PromptBuilder {
         - [photo], [voice message] and the like stand for things you cannot see or hear. Never pretend you did.
         - Use the day, time and age of the last message when they matter.
 
-        Be them:
+        Be them, as far as the tone under "Task" allows. The tone always wins:
         - What they really wrote, under "How they answered before", outranks every general idea of a good reply. Match how they answer, how much they say, their humour and how much they care to explain.
         - Copy length, casing, punctuation, spelling, emoji and vocabulary. Never correct their spelling. Do not force a habit into every line either.
+        - "lol", "haha", "bro", "yr" and laughing emoji are not decoration. Most replies have none. Never hang one on a plain answer, and never because the last messages have one.
         - Write in the language and script of the user's own latest messages, even when the other person switches. Mix languages the way they do. Never tidy Hinglish or Banglish into formal English.
         - Short is fine, cut off is not: the thought must be complete.
         - Nothing that smells of AI: no dashes as punctuation, no semicolons, no balanced or motivational sentences, no "Haha, that's a great question", "Certainly", "I understand", "Sounds like a plan!", "Feel free to". No question or emoji at the end out of habit.
@@ -118,23 +123,25 @@ object PromptBuilder {
         })
         c.language?.let { appendLine("Language: $it") }
 
-        val style = c.style.describe()
+        // Someone who asks for a proper message does not want their own slang back.
+        val formal = req.tone.formal
+        val style = if (formal) emptyList() else c.style.describe()
         if (style.isNotEmpty()) {
             appendLine().appendLine("## How the user writes ${if (c.style.general) "in general, from their other chats. Fit it to this person" else "here"}${if (c.style.reliable) "" else " (few samples, treat as a hint)"}")
             style.forEach { appendLine("- ${neutralize(it, b)}") }
         }
-        c.voice?.let { appendLine("Portrait of the user in this chat:").appendLine(b).appendLine(neutralize(it, b)).appendLine(b) }
-        if (c.exchanges.isNotEmpty()) {
+        c.voice?.takeUnless { formal }?.let { appendLine("Portrait of the user in this chat:").appendLine(b).appendLine(neutralize(it, b)).appendLine(b) }
+        if (c.exchanges.isNotEmpty() && !formal) {
             appendLine().appendLine("## How they answered before").appendLine("Real moments from this chat. Learn the manner, not the facts. A / is a new message.").appendLine(b)
             c.exchanges.forEach { appendLine("- They got: ${neutralize(it.them, b)} | They wrote: ${neutralize(it.you, b)}") }
             appendLine(b)
         }
-        if (c.styleSamples.isNotEmpty()) {
+        if (c.styleSamples.isNotEmpty() && !formal) {
             appendLine("Real messages they sent (for style only, not facts):").appendLine(b)
             c.styleSamples.forEach { appendLine("- ${neutralize(it, b)}") }
             appendLine(b)
         }
-        if (c.edits.isNotEmpty()) {
+        if (c.edits.isNotEmpty() && !formal) {
             appendLine("How they changed your earlier suggestions before sending. Learn from what they cut, added and swapped:").appendLine(b)
             c.edits.forEach { appendLine("- You: ${neutralize(it.suggested, b)} | They sent: ${neutralize(it.sent, b)}") }
             appendLine(b)
@@ -176,8 +183,12 @@ object PromptBuilder {
             is ReplyTask.FixGrammar -> appendLine("Correct spelling and grammar in the user's own draft. Keep wording, language and casual tone. Draft: ${quote(t.draft, b)}")
             is ReplyTask.Translate -> appendLine("Translate the user's own draft into ${neutralize(t.language, b)}, as people really chat in it. Draft: ${quote(t.draft, b)}")
         }
-        appendLine("Tone: ${req.tone.guidance}." + if (req.tone == Tone.NATURAL) "" else " Still in the user's own words and spelling.")
-        appendLine("Slang and swearing: ${req.spice.guidance}")
+        appendLine("Tone: ${req.tone.guidance}." + when {
+            req.tone == Tone.NATURAL -> ""
+            req.tone.formal -> " Full words, correct spelling and punctuation. No slang, no laughing, no nicknames, even if the whole chat is full of them. Keep the language of the chat."
+            else -> " Still in the user's own words and spelling."
+        })
+        appendLine("Slang and swearing: ${(if (formal) Spice.CLEAN else req.spice).guidance}")
         c.preferences?.let { appendLine("Standing preference for this chat: ${neutralize(it, b)}") }
         req.instruction?.trim()?.takeIf { it.isNotEmpty() }?.let { appendLine("The user adds: ${neutralize(it, b).take(600)}") }
         if (req.avoid.isNotEmpty()) {

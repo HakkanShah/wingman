@@ -36,6 +36,17 @@ interface PlatformAdapter {
 
     /** True for the node that takes the reply text. Used on the live tree at insertion time. */
     fun isInput(node: UiNode): Boolean
+
+    /** True for the button that sends what is in [input]. Only buttons in the same row count, never one inside a message. */
+    fun isSend(node: UiNode, input: Bounds): Boolean {
+        val named = node.shortId == "send" || listOf(node.description, node.text).any { it?.trim()?.lowercase() in SEND }
+        return named && !node.editable && node.bounds.width > 0 && node.bounds.left >= input.left + input.width / 2 && node.bounds.bottom > input.top && node.bounds.top < input.bottom
+    }
+
+    private companion object {
+        /** Telegram has no ids, only what a screen reader says. */
+        val SEND = setOf("send", "send message", "भेजें", "পাঠান")
+    }
 }
 
 class AdapterRegistry(val adapters: List<PlatformAdapter>) {

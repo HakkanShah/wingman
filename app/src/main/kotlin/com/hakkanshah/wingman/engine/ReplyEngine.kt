@@ -26,6 +26,7 @@ import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.model.HistoryCoverage
 import com.hakkanshah.wingman.core.reply.ReplyParser
+import com.hakkanshah.wingman.core.reply.Fillers
 import com.hakkanshah.wingman.core.reply.ReplyPolish
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.ConversationRepository
@@ -129,7 +130,11 @@ class ReplyEngine @Inject constructor(
         val s = settings.settings.first()
         val context = assemble(id, s.tokenBudget)
         val polish = ReplyPolish(context.style, context.contact, context.recent.filter { it.direction == Direction.OUTGOING }.takeLast(8).map { it.text }, context.latestIncoming?.text).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
-        fun clean(items: List<Suggestion>, done: Boolean = true) = polish?.apply(items, done) ?: items
+        val o = key.options
+        // What the user asked for in words, and their own draft, are left as they are.
+        val fillers = if (!o.instruction.isNullOrBlank() || o.task !is ReplyTask.Reply && o.task !is ReplyTask.Continue && o.task !is ReplyTask.Change) null
+            else db.messages().outgoing(id, 3).map { it.text }.let { Fillers(context.style, o.tone, it, context.latestIncoming?.text) }
+        fun clean(items: List<Suggestion>, done: Boolean = true) = (polish?.apply(items, done) ?: items).let { fillers?.apply(it) ?: it }
         var shown = emptyList<Suggestion>()
         val answer = router.run(
             key = "reply:$key",
@@ -178,7 +183,11 @@ class ReplyEngine @Inject constructor(
 
     private suspend fun assemble(id: Long, budget: Int): AssembledContext {
         val c = checkNotNull(db.conversations().get(id)) { "Conversation was deleted" }
-        val recent = db.messages().recent(id, 50).map { it.toModel() }
+        val written = written()
+        // A laugh Wingman added is not shown to it as something the user says.
+        val recent = db.messages().recent(id, 50).map { it.toModel() }.map { m ->
+            if (m.direction == Direction.OUTGOING && written.has(id, m.text, m.timestamp)) m.copy(text = Fillers.calm(m.text).ifEmpty { m.text }) else m
+        }
         val query = ContextAssembler.query(recent)
         val hits = TextTokens.ftsQuery(query)?.let { q -> db.messages().search(id, q, 80).map { it.toModel() } }.orEmpty()
         val twin = twin(id)

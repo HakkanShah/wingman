@@ -38,7 +38,7 @@ floating button ─> OverlayController ─> ReplySession ─> ReplyEngine <─�
 
 `ContextAssembler` fills a token budget: recent messages first, then preferences, summary, memories and related older messages. `moment()` adds the day, part of the day and the age of the last message. Token counts are estimates. Search is by keywords; there are no embeddings.
 
-Replies that were sent exactly as Wingman wrote them are left out of style, samples, exchanges and the portrait. Otherwise it would learn from itself.
+Replies that were sent exactly as Wingman wrote them are left out of style, samples, exchanges and the portrait. Otherwise it would learn from itself. For the same reason a laugh is taken out of them before the prompt is built, and `Fillers` limits laughs and "bro" in every set of replies in code, because models ignore such a request. Formal tones (`Tone.formal`) get none of the user's style.
 
 A bubble without a readable text view becomes a label such as `[photo]` (`Media`). Skipping it would make the user look like the last one to speak, and the reply would follow up instead of answering.
 
@@ -46,7 +46,7 @@ A bubble without a readable text view becomes a label such as `[photo]` (`Media`
 
 The model first writes what the other person meant (`read`, never shown) and then the replies. The messages waiting for an answer stand in a section of their own. `ReplyPolish` drops replies that repeat what was just said.
 
-`PromptBuilder` puts chat text between random markers that change on every request, strips look-alike markers from messages, and tells the model that the text is data. The strongest protection is structural: the model has no tools, its output is only ever shown as text, and a person decides whether to send it.
+`PromptBuilder` puts chat text between random markers that change on every request, strips look-alike markers from messages, and tells the model that the text is data. The strongest protection is structural: the model has no tools, its output is only ever shown as text, and nothing is sent without a person tapping that very reply.
 
 The fixed instructions come first and the random marker last, so providers that cache a repeated beginning can use it.
 
@@ -76,9 +76,11 @@ Inserting: the service waits for the messaging app to be in front, reads the scr
 
 WhatsApp can report its grey "Message" placeholder as if it were typed text. `draftText` in `WhatsAppAdapter` recognises it by the hint, by known placeholder words, and by the voice button showing in place of the send button.
 
-"Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message that wants an answer (`ReplyNeed`), and then opens the same glass with all three replies. It leaves after ten seconds unless it is touched.
+"Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message that wants an answer (`ReplyNeed`), and then opens the same glass with all three replies. It leaves after 15 seconds unless it is touched.
 
-The sounds (`Sounds`, a `SoundPool`) are loaded the first time replies open and released with the service. They take no audio focus, and the ringer and Do Not Disturb are checked each time one is about to play. `Pace` and `Arrival` in `core/sound` decide how often the wheel ticks and when replies are announced: once per set (`PanelState.set`), as soon as one can be read, and not for replies that were written before, unless they opened by themselves. `video/sounds.py` makes the files from the same instruments as the film (`video/instruments.py`).
+The sounds (`Sounds`, a `SoundPool`) are loaded the first time replies open and released with the service. They take no audio focus, and the ringer and Do Not Disturb are checked each time one is about to play. `Pace` and `Arrival` in `core/sound` decide how often the wheel ticks and when replies are announced: once per set (`PanelState.set`), as soon as one can be read, and not for replies that were written before, unless they opened by themselves. `video/sounds.py` makes the files, in the styles of `SoundStyle`.
+
+"Send when I tap a reply" (`sendOnTap`, off by default) presses the app's own send button after the reply is in the box. `SendRule` decides when a tap is enough. `WingmanAccessibilityService.send` checks chat and text again right before, finds the button with `PlatformAdapter.isSend`, presses once and looks whether the box is empty. It never tries twice.
 
 ## Moving between pages
 

@@ -90,6 +90,7 @@ Replying
 - [ ] Hold the W, slide and let go: that mode is used, and it is still set the next time in that chat. Tapping the W beside a reply opens the same wheel.
 - [ ] Three different replies appear and sound right. The round arrow beside the wheel gives other ones.
 - [ ] Tapping the reply fills the message box and does not send.
+- [ ] With "Send when I tap a reply" on, in WhatsApp and in Telegram: a tap sends the reply once. With text already typed, it only replaces it and offers Undo.
 - [ ] With nothing typed, the reply goes in without the word "Message" in front of it.
 - [ ] With text already typed, the reply replaces it and Undo brings it back.
 - [ ] While replies are showing, the chat still scrolls. Switching chats closes them.
@@ -97,7 +98,7 @@ Replying
 - [ ] With "Suggest before I ask" on, the W opens with a reply when a message arrives, and when you open a chat with an unanswered message, once per message.
 - [ ] Turning the wheel ticks once per mode and does not rattle when spun fast. Picking a mode sounds and feels different from passing one. Opening the wheel makes no tick by itself.
 - [ ] Replies make one sound when the first can be read. Closing and opening the same ones again makes none. One that opens by itself does.
-- [ ] No sound on silent, on vibrate, in Do Not Disturb or with Sounds off. Music keeps playing at the same volume.
+- [ ] No sound on silent, on vibrate, in Do Not Disturb or with Sounds off. Each style plays when it is picked in More settings. Music keeps playing at the same volume.
 - [ ] Slang and swearing: "Keep it clean" and "Unfiltered" make a clear difference in a chat with a friend.
 - [ ] Airplane mode gives a clear message, and trying again works once online.
 

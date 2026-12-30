@@ -24,6 +24,9 @@ interface OverlayHost {
     /** Reads the screen right now instead of trusting the last reading, which can be a moment old. */
     suspend fun current(): ActiveChat?
     suspend fun insert(ticket: InsertionTicket, text: String): InsertResult
+
+    /** Presses the app's own send button, if [text] is what stands in the box of the right chat. @return whether it went out. */
+    suspend fun send(ticket: InsertionTicket, text: String): Boolean
 }
 
 /** Compose expects an activity's owners on the view tree. A window added by a service has to bring its own. */

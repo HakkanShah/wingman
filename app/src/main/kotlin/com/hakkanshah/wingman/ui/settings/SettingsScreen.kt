@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +38,10 @@ import com.hakkanshah.wingman.data.Exporter
 import com.hakkanshah.wingman.data.ProviderStore
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
+import com.hakkanshah.wingman.data.SoundStyle
 import com.hakkanshah.wingman.data.ThemeMode
+import com.hakkanshah.wingman.overlay.Sound
+import com.hakkanshah.wingman.overlay.Sounds
 import com.hakkanshah.wingman.data.db.WingmanDatabase
 import com.hakkanshah.wingman.core.ai.ProviderId
 import com.hakkanshah.wingman.engine.ReplyEngine
@@ -135,6 +139,7 @@ fun SettingsLayout(
         Group {
             LinkRow("AI provider", value = provider ?: "Add one", onClick = onProviders); Rule()
             SwitchRow("Suggest before I ask", s.peek, detail = "The W opens with a reply when a new message arrives in an open chat. Each one sends that chat to your AI provider and uses a request.") { on -> update { it.copy(peek = on) } }; Rule()
+            SwitchRow("Send when I tap a reply", s.sendOnTap, detail = "A tap also presses send, so check the reply first. If you had already typed something, or it has a gap like [time], it waits for you.") { on -> update { it.copy(sendOnTap = on) } }; Rule()
             ChoiceRow("How replies sound", Tone.entries.map { it to it.label }, s.tone) { t -> update { it.copy(tone = t) } }; Rule()
             ChoiceRow("Slang and swearing", Spice.entries.map { it to it.label }, s.spice, "Unfiltered is for adults. Your AI provider may still refuse some things.") { x -> update { it.copy(spice = x) } }; Rule()
             ChoiceRow("Language", LANGUAGES, s.replyLanguage) { l -> update { it.copy(replyLanguage = l) } }
@@ -184,7 +189,13 @@ fun MoreSettingsLayout(s: Settings, access: Access, onBack: () -> Unit, update: 
             SwitchRow("Show the button in chats", s.bubble) { on -> update { it.copy(bubble = on) } }; Rule()
             ChoiceRow("Button size", listOf(44 to "Small", 52 to "Medium", 62 to "Large"), s.bubbleSizeDp) { d -> update { it.copy(bubbleSizeDp = d) } }; Rule()
             SwitchRow("Vibrate on touch", s.haptics) { on -> update { it.copy(haptics = on) } }; Rule()
-            SwitchRow("Sounds", s.sounds, detail = "Quiet when your phone is on silent or Do Not Disturb") { on -> update { it.copy(sounds = on) } }
+            // A name says little about a sound, so choosing one plays it.
+            var heard by remember { mutableStateOf<Sounds?>(null) }
+            DisposableEffect(heard) { onDispose { heard?.release() } }
+            ChoiceRow("Sounds", SoundStyle.entries.map { it to it.label }, s.sounds, "Tap one to hear it. Quiet when your phone is on silent or Do Not Disturb.") { style ->
+                heard = if (style == SoundStyle.OFF) null else Sounds(context.applicationContext, style).also { it.play(Sound.READY) }
+                update { it.copy(sounds = style) }
+            }
         }
 
         SectionTitle("Memory")

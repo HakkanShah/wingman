@@ -10,6 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import android.os.SystemClock
 import com.hakkanshah.wingman.ui.theme.Motion
 import android.widget.LinearLayout
 import android.view.inputmethod.InputMethodManager
@@ -44,7 +47,9 @@ import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.reply.InsertionTicket
 import com.hakkanshah.wingman.core.reply.ReplyNeed
+import com.hakkanshah.wingman.core.reply.SendRule
 import com.hakkanshah.wingman.core.sound.Arrival
+import com.hakkanshah.wingman.data.SoundStyle
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
@@ -107,6 +112,8 @@ class OverlayController @Inject constructor(
         var unregisterBack: () -> Unit = {}
         /** The messages on screen when they were last looked at. */
         var seen = chat.reading.messages
+        /** Since when the reply on show has been there. */
+        var shownAt = 0L
     }
 
     /** True while replies are on screen. */
@@ -388,7 +395,7 @@ class OverlayController @Inject constructor(
     /** @param unasked shown because of "Suggest before I ask", so it leaves by itself unless it is touched. */
     private fun openPanel(h: OverlayHost, c: ActiveChat, modes: Boolean = false, unasked: Boolean = false) {
         measure()
-        if (settings.sounds && sounds == null) sounds = Sounds(context.applicationContext)
+        if (sounds?.style != settings.sounds) { sounds?.release(); sounds = if (settings.sounds == SoundStyle.OFF) null else Sounds(context.applicationContext, settings.sounds) }
         // A finger that holds the button and is about to turn the wheel must keep the view it landed on.
         if (holding) bubble?.let { veiled = true; it.animate().cancel(); it.alpha = 0f } else hideBubble()
 
@@ -449,6 +456,7 @@ class OverlayController @Inject constructor(
         }
         panel = Panel(c, root, p, owner, session, panelScope, glass).also { it.unregisterBack = registerBack(root) }
         val arrival = Arrival(unasked)
+        panelScope.launch { session.state.map { it.now.takeIf { _ -> it.readable } }.distinctUntilChanged().collect { panel?.shownAt = SystemClock.uptimeMillis() } }
         panelScope.launch { session.state.collect { if (arrival.due(it.set, it.readable, it.ready)) sound(Sound.READY) } }
     }
 
@@ -514,7 +522,7 @@ class OverlayController @Inject constructor(
 
     private fun tick(view: View, kind: Int = HapticFeedbackConstants.VIRTUAL_KEY) { if (settings.haptics) view.performHapticFeedback(kind) }
 
-    private fun sound(sound: Sound) { if (settings.sounds) sounds?.play(sound) }
+    private fun sound(sound: Sound) { if (settings.sounds != SoundStyle.OFF) sounds?.play(sound) }
 
     /** Something on the wheel was chosen. Felt more clearly than the lines that only passed by. */
     private fun picked(view: View) { tick(view); sound(Sound.CHOSEN) }
@@ -570,16 +578,18 @@ class OverlayController @Inject constructor(
         open?.let { tick(it.root) }
         sound(Sound.USED)
         session.rememberUse(text)
-        insert(host, ticket, text)
+        insert(host, ticket, text, send = settings.sendOnTap, shownMs = open?.let { SystemClock.uptimeMillis() - it.shownAt } ?: 0)
         // Leaves the card time to drop into the message box.
         scope?.launch { delay(Motion.QUICK + 30L); if (panel === open) closePanel() }
     }
 
-    private fun insert(host: OverlayHost, ticket: InsertionTicket, text: String) {
+    private fun insert(host: OverlayHost, ticket: InsertionTicket, text: String, send: Boolean = false, shownMs: Long = 0) {
         scope?.launch {
             val result = host.insert(ticket, text)
             when (result) {
-                is InsertResult.Inserted -> result.replaced?.let { before -> say("Replaced what you had typed", "Undo") { scope?.launch { host.insert(ticket, before) } } }
+                is InsertResult.Inserted -> if (send && SendRule.allows(text, result.replaced, shownMs)) {
+                    if (!host.send(ticket, text)) say("Wingman couldn't press send. Your reply is in the message box.")
+                } else result.replaced?.let { before -> say("Replaced what you had typed", "Undo") { scope?.launch { host.insert(ticket, before) } } }
                 InsertResult.Copied -> say("Couldn't type into this app. The reply is copied, long-press to paste.")
                 InsertResult.WrongChat -> say("That reply was for ${ticket.title}, and a different chat is open. Nothing was inserted.")
             }

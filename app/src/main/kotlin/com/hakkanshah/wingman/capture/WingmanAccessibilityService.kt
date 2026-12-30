@@ -207,6 +207,34 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         return if (confirmed) InsertResult.Inserted(replaced) else copy(text)
     }
 
+    override suspend fun send(ticket: InsertionTicket, text: String): Boolean {
+        val adapter = adapters.forPackage(ticket.packageName) ?: return false
+        // The button takes the place of the microphone a moment after the text is in.
+        for (attempt in 0 until 12) {
+            delay(80)
+            val live = messagingRoot(settings)?.takeIf { it.packageName?.toString() == ticket.packageName } ?: continue
+            val snapshot = withContext(Dispatchers.Default) { NodeSnapshot.of(live) }
+            val reading = adapter.read(snapshot, ticket.packageName) ?: continue
+            val id = withContext(Dispatchers.IO) { repo.get().identify(reading) }
+            // Looked at again right before pressing: the chat or the text may have changed since.
+            val check = InsertionGuard.check(ticket, id, reading)
+            if (check == InsertionCheck.WrongConversation) return false
+            if ((check as? InsertionCheck.Ok)?.draft?.trim() != text.trim()) continue
+            val box = snapshot.walk().firstOrNull(adapter::isInput)?.bounds ?: continue
+            var button = NodeSnapshot.find(live) { adapter.isSend(it, box) } ?: continue
+            for (up in 0 until 3) { if (button.isClickable) break; button = button.parent ?: break }
+            if (!button.isClickable || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return false
+            // Pressed once and never again: a second press could send twice. An empty box tells that it worked.
+            for (look in 0 until 15) {
+                delay(100)
+                val now = messagingRoot(settings)?.let { adapter.read(withContext(Dispatchers.Default) { NodeSnapshot.of(it) }, ticket.packageName) } ?: continue
+                if (now.draft?.trim() != text.trim()) return true
+            }
+            return false
+        }
+        return false
+    }
+
     private fun copy(text: String): InsertResult {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Wingman reply", text))
         return InsertResult.Copied

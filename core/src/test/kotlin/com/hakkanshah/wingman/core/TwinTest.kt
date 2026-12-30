@@ -175,4 +175,52 @@ class TwinTest {
         val p = Summarizer.prompt("Asha", null, listOf(msg("sure thing", out = true), msg("ha yr", out = true)), "<<B>>", null) { it.text == "sure thing" }[1].text
         assertTrue("ASSISTED USER: sure thing" in p && "\nUSER: ha yr" in p)
     }
+
+    @Test fun `a tap sends only what is finished and meant`() {
+        assertTrue(SendRule.allows("coffee, always", null, 2000))
+        assertFalse(SendRule.allows("see you at [time]", null, 2000))
+        assertFalse(SendRule.allows("coffee", "I was typing", 2000))
+        assertFalse(SendRule.allows("coffee", null, 100))
+    }
+
+    @Test fun `only the send button beside the message box is pressed`() {
+        val box = Bounds(120, 2180, 900, 2280)
+        fun n(b: Bounds, id: String? = null, d: String? = null, t: String? = null) = UiNode("android.widget.ImageButton", id, t, d, bounds = b)
+        val beside = Bounds(930, 2180, 1060, 2280)
+        assertTrue(wa.isSend(n(beside, "com.whatsapp:id/send"), box))
+        assertTrue(TelegramAdapter().isSend(n(beside, d = "Send"), box))
+        assertFalse(TelegramAdapter().isSend(n(beside, d = "Record voice message"), box))
+        // Someone can write the word, and it can stand on other buttons.
+        assertFalse(wa.isSend(n(Bounds(40, 1500, 560, 1590), t = "Send"), box))
+        assertFalse(wa.isSend(n(Bounds(10, 2180, 110, 2280), d = "Send"), box))
+    }
+
+    private fun set(vararg t: String) = t.map { Suggestion("natural", it) }
+    private fun filled(tone: Tone, own: List<String>, theirs: String?, style: StyleProfile, vararg t: String) = Fillers(style, tone, own, theirs).apply(set(*t)).map { it.text }
+
+    @Test fun `a laugh is not hung on every reply`() {
+        // Right after one of the user's messages had it, in a mode that is proper, or without the habit: none.
+        val plain = listOf("nah error", "nope, str and int don't mix", "it crashes")
+        val lol = arrayOf("nah error lol", "lol nope, str and int don't mix", "it crashes \uD83D\uDE02")
+        assertEquals(plain, filled(Tone.NATURAL, listOf("int lol"), "will it work?", texter, *lol))
+        assertEquals(plain, filled(Tone.PROFESSIONAL, emptyList(), "haha will it work?", texter, *lol))
+        assertEquals(plain, filled(Tone.NATURAL, emptyList(), "will it work?", StyleProfile(), *lol))
+        // Someone who laughs a lot, or a funny chat, keeps it once.
+        assertEquals(listOf("nah error lol") + plain.drop(1), filled(Tone.NATURAL, emptyList(), "will it work?", texter, *lol))
+        assertEquals(listOf("nah error lol") + plain.drop(1), filled(Tone.FUNNY, emptyList(), "will it work?", StyleProfile(), *lol))
+    }
+
+    @Test fun `bro is said once and a brother stays a brother`() {
+        assertEquals(listOf("sure bro", "on my way", "that's my bro", "mera bhai"), filled(Tone.NATURAL, emptyList(), "come?", StyleProfile(), "sure bro", "on my way bro", "that's my bro", "mera bhai"))
+        assertEquals(listOf("Sure"), filled(Tone.POLITE, emptyList(), "come?", StyleProfile(), "Sure bro"))
+        assertEquals("lollipop he hears", Fillers.calm("lollipop he hears"))
+        assertEquals("print(\"Hello\")", Fillers.calm("print(\"Hello\") lol"))
+    }
+
+    @Test fun `a proper tone is not given the user's slang`() {
+        val c = ContextAssembler().assemble(ContextInput("Helper", false, listOf(msg("will it work?", at = 5)), now = 6, style = texter, styleSamples = listOf("haha u know"), exchanges = Exchanges.of(history), memories = listOf(MemoryItem(1, MemoryKind.VOICE, "Says lol a lot", 1))))
+        fun prompt(t: Tone) = PromptBuilder.build(ReplyRequest(c, t), "<<B>>")[1].text
+        for (t in listOf(Tone.PROFESSIONAL, Tone.POLITE)) { val p = prompt(t); assertTrue("haha" !in p && "Says lol" !in p && "They wrote" !in p && "No swearing" in p) }
+        assertTrue("haha u know" in prompt(Tone.NATURAL))
+    }
 }

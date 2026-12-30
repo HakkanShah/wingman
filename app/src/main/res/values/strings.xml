@@ -3,6 +3,6 @@
     <string name="app_name">Wingman</string>
     <string name="accessibility_label">Wingman reply assistant</string>
     <string name="accessibility_summary">Reads the open chat and types the replies you pick</string>
-    <string name="accessibility_description">Wingman reads the messages visible in chats, only in the messaging apps you turn on in Wingman. It saves them on this phone so it can remember the conversation, and it types a suggested reply into the message box when you tap that reply. It never sends a message for you, and it does not read any other app.\n\nMessage text is sent to an AI provider only when you ask for replies or a summary, or if you switch on “Suggest before I ask”, and only to providers you set up.</string>
+    <string name="accessibility_description">Wingman reads the messages visible in chats, only in the messaging apps you turn on in Wingman. It saves them on this phone so it can remember the conversation, and it types a suggested reply into the message box when you tap that reply. It sends a message only if you switch on “Send when I tap a reply”, and then only the reply you tap. It does not read any other app.\n\nMessage text is sent to an AI provider only when you ask for replies or a summary, or if you switch on “Suggest before I ask”, and only to providers you set up.</string>
     <string name="notification_label">Wingman message memory</string>
 </resources>

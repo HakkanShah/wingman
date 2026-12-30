@@ -8,27 +8,29 @@ import android.media.SoundPool
 import android.os.SystemClock
 import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.core.sound.Pace
+import com.hakkanshah.wingman.data.SoundStyle
 
-/** Made by video/sounds.py from the sounds of the film. */
-enum class Sound(val file: Int) {
-    /** The wheel passes a mode. */
-    TICK(R.raw.wheel_tick),
-    CHOSEN(R.raw.mode_chosen),
-    READY(R.raw.reply_ready),
-    USED(R.raw.reply_used),
-}
+/** What a sound is for. */
+enum class Sound { TICK, CHOSEN, READY, USED }
+
+/** The files are made by video/sounds.py, in the order of [Sound]. */
+private val files = mapOf(
+    SoundStyle.SOFT to listOf(R.raw.soft_tick, R.raw.soft_chosen, R.raw.soft_ready, R.raw.soft_used),
+    SoundStyle.DROP to listOf(R.raw.drop_tick, R.raw.drop_chosen, R.raw.drop_ready, R.raw.drop_used),
+    SoundStyle.WOOD to listOf(R.raw.wood_tick, R.raw.wood_chosen, R.raw.wood_ready, R.raw.wood_used),
+)
 
 /**
  * The small sounds of the glass. They are system sounds: they follow that volume, and because they never ask for
  * audio focus, music goes on underneath. Use from the main thread.
  */
-class Sounds(context: Context) {
+class Sounds(context: Context, val style: SoundStyle) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
     ).build()
-    private val ids = Sound.entries.associateWith { pool.load(context, it.file, 1) }
+    private val ids = files[style].orEmpty().mapIndexed { i, file -> Sound.entries[i] to pool.load(context, file, 1) }.toMap()
     private val loaded = HashSet<Int>()
     /** What was to be played before it was loaded, and when. A suggestion that opens by itself is that early. */
     private var early: Pair<Int, Long>? = null
@@ -47,7 +49,7 @@ class Sounds(context: Context) {
     fun play(sound: Sound) {
         val now = SystemClock.uptimeMillis()
         if (sound == Sound.TICK && !pace.allows(now)) return
-        val id = ids.getValue(sound)
+        val id = ids[sound] ?: return
         if (id in loaded) start(id) else early = id to now
     }
 

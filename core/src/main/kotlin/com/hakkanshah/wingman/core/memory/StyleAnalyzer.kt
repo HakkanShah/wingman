@@ -38,7 +38,7 @@ data class StyleProfile(
         if (mixesLanguages) add("switches between languages")
         // How formal someone is depends on whom they talk to, so other chats say nothing about it here.
         if (!general) add(if (formality > 0.65) "formal and polite" else if (formality < 0.35) "very casual" else "relaxed but clear")
-        h.laugh?.let { add("laughs with “$it”") }
+        if (h.laughRate >= 0.08) h.laugh?.let { add("laughs with “$it”, in about ${(h.laughRate * 100).toInt()}% of messages and not in the others") }
         if (h.spellings.isNotEmpty()) add("spells " + h.spellings.entries.take(8).joinToString(", ") { "${it.key} as “${it.value}”" })
         if (h.dropsApostrophes) add("leaves out apostrophes, as in “dont”")
         if (h.stretches) add("stretches words for feeling, as in “sooo”")

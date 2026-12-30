@@ -20,6 +20,8 @@ private val Context.settingsData by preferencesDataStore("settings")
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class SoundStyle(val label: String) { SOFT("Soft"), DROP("Drop"), WOOD("Wood"), OFF("Off") }
+
 data class Settings(
     val onboarded: Boolean = false,
     val paused: Boolean = false,
@@ -29,13 +31,15 @@ data class Settings(
     val bubble: Boolean = true,
     /** Offer one reply without being asked. Off by default because it sends chat to the provider on its own. */
     val peek: Boolean = false,
+    /** A tap on a reply also presses send. Off by default: a sent message cannot be looked over first. */
+    val sendOnTap: Boolean = false,
     val bubbleSizeDp: Int = 52,
     /** The gestures have been explained. That happens once and never again. */
     val guided: Boolean = false,
     val bubbleRight: Boolean = true,
     val bubbleY: Float = 0.45f,
     val haptics: Boolean = true,
-    val sounds: Boolean = true,
+    val sounds: SoundStyle = SoundStyle.SOFT,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** 0 keeps messages until the user deletes them. */
     val retentionDays: Int = 180,
@@ -62,7 +66,8 @@ class SettingsStore(private val context: Context) {
         val peek = booleanPreferencesKey("peek")
         val guided = booleanPreferencesKey("guided")
         val haptics = booleanPreferencesKey("haptics")
-        val sounds = booleanPreferencesKey("sounds")
+        val sounds = stringPreferencesKey("sound_style")
+        val sendOnTap = booleanPreferencesKey("send_on_tap")
         val theme = stringPreferencesKey("theme")
         val retention = intPreferencesKey("retention")
         val budget = intPreferencesKey("budget")
@@ -92,7 +97,8 @@ class SettingsStore(private val context: Context) {
             p[K.bubbleRight] = s.bubbleRight
             p[K.bubbleY] = s.bubbleY
             p[K.haptics] = s.haptics
-            p[K.sounds] = s.sounds
+            p[K.sounds] = s.sounds.name
+            p[K.sendOnTap] = s.sendOnTap
             p[K.theme] = s.theme.name
             p[K.retention] = s.retentionDays
             p[K.budget] = s.tokenBudget
@@ -120,7 +126,8 @@ class SettingsStore(private val context: Context) {
             bubbleRight = p[K.bubbleRight] ?: d.bubbleRight,
             bubbleY = p[K.bubbleY] ?: d.bubbleY,
             haptics = p[K.haptics] ?: d.haptics,
-            sounds = p[K.sounds] ?: d.sounds,
+            sounds = SoundStyle.entries.firstOrNull { it.name == p[K.sounds] } ?: d.sounds,
+            sendOnTap = p[K.sendOnTap] ?: d.sendOnTap,
             theme = ThemeMode.entries.firstOrNull { it.name == p[K.theme] } ?: d.theme,
             retentionDays = p[K.retention] ?: d.retentionDays,
             tokenBudget = p[K.budget] ?: d.tokenBudget,
