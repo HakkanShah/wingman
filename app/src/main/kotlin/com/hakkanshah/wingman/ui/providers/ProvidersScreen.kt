@@ -1,6 +1,8 @@
 package com.hakkanshah.wingman.ui.providers
 
-import com.hakkanshah.wingman.ui.theme.FlightShape
+import com.hakkanshah.wingman.ui.theme.Soft
+import com.hakkanshah.wingman.ui.components.LinkRow
+import com.hakkanshah.wingman.ui.components.Group
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -148,11 +150,11 @@ fun ProvidersLayout(s: ProvidersState, onBack: () -> Unit, onOpen: (ProviderId) 
         Text("Replies are written by an AI service using your own key. Wingman tries them from the top down.", Modifier.padding(bottom = Space.edge), style = Type.body, color = c.muted)
         // The ones that can answer come first, numbered in the order they are asked.
         val ready = s.rows.count { it.config.usable }
-        s.rows.sortedByDescending { it.config.usable }.forEachIndexed { i, r ->
-            Rule()
+        Group { s.rows.sortedByDescending { it.config.usable }.forEachIndexed { i, r ->
+            if (i > 0) Rule()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val first = i == 0 && ready > 0
-                Box(Modifier.padding(end = 14.dp).size(36.dp).clip(FlightShape).background(if (first) c.accent else c.raised), Alignment.Center) {
+                Box(Modifier.padding(end = 14.dp).size(36.dp).clip(Soft.pill).background(if (first) c.accent else c.raised), Alignment.Center) {
                     if (r.config.usable) Text("${i + 1}", style = Type.badge, color = if (first) c.onAccent else c.text)
                     else if (!r.config.complete) Icon(Icons.Add, null, Modifier.size(16.dp), tint = c.muted)
                 }
@@ -166,9 +168,8 @@ fun ProvidersLayout(s: ProvidersState, onBack: () -> Unit, onOpen: (ProviderId) 
                     if (i < ready - 1) IconAction(Icons.Down, "Move ${r.config.id.label} down") { onMove(r.config.id, false) }
                 }
             }
-        }
-        Rule()
-        SwitchRow("Try the next one if one fails", s.fallback, detail = "Only moves on to providers you have set up and agreed to", onChange = onFallback)
+        } }
+        Group(Modifier.padding(top = Space.base)) { SwitchRow("Try the next one if one fails", s.fallback, detail = "Only moves on to providers you have set up and agreed to", onChange = onFallback) }
     }
 }
 
@@ -224,19 +225,22 @@ fun ProviderLayout(
         val reachable = if (d.id == ProviderId.CUSTOM) d.baseUrl.isNotBlank() else d.apiKey.isNotBlank() && (d.id != ProviderId.CLOUDFLARE || d.accountId.isNotBlank())
         Field(d.model, { edit(d.copy(model = it.trim())) }, "Model", trailing = { TextAction("Browse", enabled = reachable && !busy, onClick = onModels) })
         Field(if (d.dailyLimit == 0) "" else d.dailyLimit.toString(), { t -> edit(d.copy(dailyLimit = t.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, "Stop after this many requests a day", placeholder = "No limit", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
-        Rule()
-        Text(d.id.dataNote, style = Type.body)
-        SwitchRow("Send my chat context here when I ask for replies", d.consented) { edit(d.copy(consented = it)) }
-        Rule()
+        Group {
+            Text(d.id.dataNote, Modifier.padding(vertical = Space.snug), style = Type.body)
+            Rule()
+            SwitchRow("Send my chat context here when I ask for replies", d.consented) { edit(d.copy(consented = it)) }
+        }
         check?.let { Text(it.text, style = Type.strong, color = if (it.ok) c.text else c.accentText) }
         ButtonRow {
             PrimaryButton("Save", enabled = d.complete && d.consented && !busy, onClick = onSave)
             TextAction(if (busy) "Checking…" else "Test", enabled = d.complete && !busy, onClick = onTest)
         }
         if (saved?.complete == true) {
-            Rule()
-            SwitchRow("Use ${d.id.label}", saved.enabled, enabled = saved.consented, onChange = onEnabled)
-            TextAction("Remove key and settings") { remove = true }
+            Group {
+                SwitchRow("Use ${d.id.label}", saved.enabled, enabled = saved.consented, onChange = onEnabled)
+                Rule()
+                LinkRow("Remove key and settings", danger = true) { remove = true }
+            }
         }
     }
     if (remove) Confirm("Remove ${d.id.label}?", "The key is deleted from this phone. It stays valid at ${d.id.label} until you revoke it there.", "Remove", { remove = false }, onRemove)
@@ -247,7 +251,7 @@ private fun ModelPicker(all: List<String>, onDismiss: () -> Unit, onPick: (Strin
     var q by remember { mutableStateOf("") }
     val list = remember(q, all) { all.filter { it.contains(q.trim(), ignoreCase = true) } }
     AlertDialog(
-        onDismiss, containerColor = LocalWing.current.ground, title = { Text("Models", style = Type.title) },
+        onDismiss, containerColor = LocalWing.current.card, title = { Text("Models", style = Type.title) },
         text = {
             Column {
                 Field(q, { q = it }, "", placeholder = "Search ${all.size} models")

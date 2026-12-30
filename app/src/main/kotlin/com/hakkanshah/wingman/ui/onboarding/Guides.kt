@@ -52,8 +52,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.hakkanshah.wingman.R
-import com.hakkanshah.wingman.ui.components.FlightSwitch
-import com.hakkanshah.wingman.ui.theme.FlightShape
+import com.hakkanshah.wingman.ui.components.SoftSwitch
+import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.theme.Ink
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
@@ -134,7 +134,7 @@ private fun Film(shots: List<Shot>, modifier: Modifier) {
         modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "How to do it. " + shots.mapIndexed { i, s -> "${i + 1}. ${s.caption}." }.joinToString(" ") },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(PHONE_W, PHONE_H).clip(RoundedCornerShape(18.dp)).background(c.raised).border(2.dp, c.text, RoundedCornerShape(18.dp))) {
+        Box(Modifier.size(PHONE_W, PHONE_H).clip(RoundedCornerShape(26.dp)).background(c.raised).border(2.dp, c.text, RoundedCornerShape(26.dp))) {
             AnimatedContent(
                 shot, Modifier.fillMaxSize().padding(2.dp),
                 // Chat shots build on each other, so only settings pages slide.
@@ -146,14 +146,14 @@ private fun Film(shots: List<Shot>, modifier: Modifier) {
                     is ListShot -> SettingsPage(s.title, s.rows, s.target.takeIf { live && tapped }, s.target.takeIf { s.switch }, live && tapped)
                     is MenuShot -> Box {
                         SettingsPage(s.title, s.rows, null, null, false, dots = true)
-                        if (s.open) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).background(if (live && tapped) c.accent else c.ground).border(1.dp, c.line).padding(horizontal = 12.dp, vertical = 11.dp)) { Mini(s.item, if (live && tapped) c.onAccent else c.text) }
+                        if (s.open) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(Soft.field).background(if (live && tapped) c.accent else c.card).border(1.dp, c.line, Soft.field).padding(horizontal = 12.dp, vertical = 11.dp)) { Mini(s.item, if (live && tapped) c.onAccent else c.text) }
                     }
                     is DialogShot -> Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp).background(c.ground).border(1.dp, c.line).padding(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp).clip(Soft.reply).background(c.card).border(1.dp, c.line, Soft.reply).padding(14.dp)) {
                             Mini(s.question, c.text, Type.strong)
                             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.End, Alignment.CenterVertically) {
                                 Mini("Deny", c.muted, modifier = Modifier.padding(end = 14.dp))
-                                Box(Modifier.background(if (live && tapped) c.accent else c.raised).padding(horizontal = 16.dp, vertical = 9.dp)) { Mini(s.button, if (live && tapped) c.onAccent else c.text, Type.strong) }
+                                Box(Modifier.clip(Soft.pill).background(if (live && tapped) c.accent else c.raised).padding(horizontal = 16.dp, vertical = 9.dp)) { Mini(s.button, if (live && tapped) c.onAccent else c.text, Type.strong) }
                             }
                         }
                     }
@@ -201,7 +201,7 @@ private fun SettingsPage(title: String, rows: List<String>, lit: Int?, switchAt:
         rows.forEachIndexed { i, r ->
             Row(Modifier.fillMaxWidth().height(ROW).background(if (lit == i && switchAt == null) c.accent.copy(alpha = .22f) else c.ground).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Mini(r, if ("Wingman" in r || switchAt == i || lit == i) c.text else c.muted, modifier = Modifier.weight(1f))
-                if (switchAt == i) FlightSwitch(on)
+                if (switchAt == i) SoftSwitch(on)
             }
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         }
@@ -213,16 +213,16 @@ private fun ChatPage(stage: Int) {
     val c = LocalWing.current
     val replies = listOf("5 more minutes, promise", "Start without me", "Define late")
     Box(Modifier.fillMaxSize().background(c.ground).padding(10.dp)) {
-        Box(Modifier.background(c.raised).padding(horizontal = 12.dp, vertical = 8.dp)) { Mini("Running late?", c.text) }
+        Box(Modifier.clip(Soft.pill).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp)) { Mini("Running late?", c.text) }
         AnimatedVisibility(stage < 2, Modifier.align(Alignment.TopEnd).offset(y = 62.dp), fadeIn(), fadeOut()) {
-            Box(Modifier.size(42.dp).clip(FlightShape).background(Ink).border(1.dp, c.muted, FlightShape), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(23.dp)) }
+            Box(Modifier.size(42.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(23.dp)) }
         }
         if (stage == 2) Column(Modifier.align(Alignment.TopEnd).offset(y = 42.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
             replies.forEachIndexed { i, t ->
-                Box(Modifier.padding(end = (i * 7).dp).clip(FlightShape).background(if (i == 0) c.accent else c.raised).padding(horizontal = 16.dp, vertical = 7.dp)) { Mini(t, if (i == 0) c.onAccent else c.text) }
+                Box(Modifier.clip(Soft.pill).background(if (i == 0) c.accent else c.raised).padding(horizontal = 16.dp, vertical = 7.dp)) { Mini(t, if (i == 0) c.onAccent else c.text) }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).background(c.raised).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).clip(Soft.pill).background(c.raised).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (stage == 3) Mini(replies[0], c.text) else Mini("Message", c.muted)
         }
     }
@@ -236,13 +236,13 @@ private fun Mini(text: String, color: Color, style: TextStyle = Type.body, modif
     Text(text, modifier, style = style.copy(fontSize = size, lineHeight = line), color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
-/** The supported apps flying in formation. Each lights up as it is switched on. */
+/** The supported apps side by side. Each lights up as it is switched on. */
 @Composable
-fun AppFormation(on: List<Pair<String, Boolean>>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+fun AppFormation(on: List<Pair<String, Boolean>>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
     val c = LocalWing.current
     on.forEachIndexed { i, (name, lit) ->
         val rise by animateDpAsState(if (lit) 0.dp else 18.dp, tween(Motion.STANDARD, easing = Motion.level), label = name)
-        Box(Modifier.offset { IntOffset(0, (rise - (i * 12).dp + 12.dp).roundToPx()) }.size(84.dp, 72.dp).clip(FlightShape).background(if (lit) c.accent else c.raised), Alignment.Center) {
+        Box(Modifier.offset { IntOffset(0, (rise - (i * 12).dp + 12.dp).roundToPx()) }.size(76.dp).clip(Soft.card).background(if (lit) c.accent else c.raised), Alignment.Center) {
             Text(name.split(' ').joinToString("") { it.first().uppercase() }.let { if (it == "WB") "WB" else name.take(1) }, style = Type.title, color = if (lit) c.onAccent else c.muted)
         }
     }

@@ -16,7 +16,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +40,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -74,12 +71,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.hakkanshah.wingman.ui.theme.FlightShape
+import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
 import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
-import com.hakkanshah.wingman.ui.theme.WingShape
 
 /** Gives way a little under the finger, so a tap is felt before anything else happens. */
 @Composable
@@ -102,9 +98,9 @@ fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean
     val c = LocalWing.current
     val source = remember { MutableInteractionSource() }
     Box(
-        modifier.gives(source).defaultMinSize(minHeight = 52.dp).clip(WingShape).background(if (enabled) c.accent else c.raised)
-            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).padding(start = 20.dp, end = 34.dp, top = 14.dp, bottom = 14.dp),
-        contentAlignment = Alignment.CenterStart,
+        modifier.gives(source).defaultMinSize(minHeight = 52.dp).clip(Soft.pill).background(if (enabled) c.accent else c.raised)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 26.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
     ) { Text(label, style = Type.strong, color = if (enabled) c.onAccent else c.muted) }
 }
 
@@ -128,17 +124,22 @@ fun ButtonRow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.(
 @Composable
 fun Rule(modifier: Modifier = Modifier) = Spacer(modifier.fillMaxWidth().height(1.dp).background(LocalWing.current.line))
 
+/** Rows that belong together, on one soft card. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(top = Space.wide, bottom = Space.tight).semantics { heading() }, style = Type.label, color = LocalWing.current.muted)
+fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().clip(Soft.card).background(LocalWing.current.card).padding(horizontal = 18.dp, vertical = 5.dp), content = content)
 
 @Composable
-fun FlightSwitch(on: Boolean, modifier: Modifier = Modifier) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.padding(start = 18.dp, top = Space.edge + 4.dp, bottom = Space.tight).semantics { heading() }, style = Type.label, color = LocalWing.current.muted)
+
+@Composable
+fun SoftSwitch(on: Boolean, modifier: Modifier = Modifier) {
     val c = LocalWing.current
     val track by animateColorAsState(if (on) c.accent else c.line, tween(Motion.QUICK), label = "track")
-    val x by animateDpAsState(if (on) 24.dp else 4.dp, tween(Motion.QUICK, easing = Motion.level), label = "thumb")
-    Box(modifier.size(48.dp, 24.dp).clip(FlightShape).background(track)) {
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 4.dp.roundToPx()) }.size(20.dp, 16.dp).clip(FlightShape).background(if (on) Color.White else c.muted))
+    val x by animateDpAsState(if (on) 23.dp else 3.dp, tween(Motion.QUICK, easing = Motion.level), label = "thumb")
+    Box(modifier.size(48.dp, 28.dp).clip(Soft.pill).background(track)) {
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 3.dp.roundToPx()) }.size(22.dp).clip(Soft.pill).background(if (on) Color.White else c.muted))
     }
 }
 
@@ -152,7 +153,7 @@ fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail:
             Text(title, style = Type.body)
             if (detail != null) Text(detail, Modifier.padding(top = 2.dp), style = Type.small, color = LocalWing.current.muted)
         }
-        FlightSwitch(on)
+        SoftSwitch(on)
     }
 }
 
@@ -183,11 +184,11 @@ fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, deta
         }
         if (open) {
             if (detail != null) Text(detail, Modifier.padding(bottom = Space.tight), style = Type.small, color = c.muted)
-            FlowRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(2.dp), Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(8.dp)) {
                 items.forEach { (key, label) ->
                     val on = key == selected
                     val source = remember { MutableInteractionSource() }
-                    Box(Modifier.gives(source).clip(FlightShape).background(if (on) c.accent else c.raised).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = 20.dp), Alignment.Center) {
+                    Box(Modifier.gives(source).clip(Soft.pill).background(if (on) c.accent else c.raised).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = 20.dp), Alignment.Center) {
                         Text(label, style = Type.label, color = if (on) c.onAccent else c.text)
                     }
                 }
@@ -196,18 +197,17 @@ fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, deta
     }
 }
 
-/** Text tabs with a red underline. Used for tones, filters and the panels of a chat. */
+/** Tabs where the open one sits in a pill. Used for filters and the pages of a chat. */
 @Composable
 fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(0.dp), onSelect: (T) -> Unit) {
     val c = LocalWing.current
     val scroll = rememberScrollState()
-    Row(modifier.fillMaxWidth().fadingEnds(scroll).horizontalScroll(scroll).padding(padding), Arrangement.spacedBy(20.dp)) {
+    Row(modifier.fillMaxWidth().fadingEnds(scroll).horizontalScroll(scroll).padding(padding), Arrangement.spacedBy(4.dp)) {
         items.forEach { (key, label) ->
             val on = key == selected
-            val mark by animateColorAsState(if (on) c.accent else c.accent.copy(alpha = 0f), tween(Motion.QUICK), label = "mark")
-            Column(Modifier.width(IntrinsicSize.Max).selectable(on, role = Role.Tab) { onSelect(key) }.heightIn(min = 44.dp), Arrangement.Center) {
-                Text(label, style = if (on) Type.label else Type.label.copy(fontWeight = FontWeight.Medium), color = if (on) c.text else c.muted, maxLines = 1)
-                Spacer(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(FlightShape).background(mark))
+            val back by animateColorAsState(if (on) c.text else c.text.copy(alpha = 0f), tween(Motion.QUICK), label = "tab")
+            Box(Modifier.clip(Soft.pill).background(back).selectable(on, role = Role.Tab) { onSelect(key) }.heightIn(min = 44.dp).padding(horizontal = 16.dp), Alignment.Center) {
+                Text(label, style = if (on) Type.label else Type.label.copy(fontWeight = FontWeight.Medium), color = if (on) c.ground else c.muted, maxLines = 1)
             }
         }
     }
@@ -217,8 +217,8 @@ fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Mod
 fun Monogram(name: String, modifier: Modifier = Modifier) {
     val c = LocalWing.current
     val letter = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "#"
-    Box(modifier.size(44.dp).clip(FlightShape).background(if (c.dark) c.raised else c.text).semantics { contentDescription = "" }, contentAlignment = Alignment.Center) {
-        Text(letter, style = Type.badge, color = if (c.dark) c.text else c.ground)
+    Box(modifier.size(44.dp).clip(Soft.pill).background(c.raised).semantics { contentDescription = "" }, contentAlignment = Alignment.Center) {
+        Text(letter, style = Type.badge, color = c.text)
     }
 }
 
@@ -233,7 +233,7 @@ fun Field(
     Column(modifier.fillMaxWidth()) {
         if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), style = Type.label)
         Row(
-            Modifier.fillMaxWidth().background(c.raised).border(BorderStroke(if (focused) 2.dp else 1.dp, if (focused) c.accent else c.line)).heightIn(min = 50.dp).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().clip(Soft.field).background(c.raised).border(2.dp, if (focused) c.accent else Color.Transparent, Soft.field).heightIn(min = 52.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
@@ -262,7 +262,7 @@ fun Screen(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, 
 
 @Composable
 fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss, containerColor = LocalWing.current.ground,
+    onDismissRequest = onDismiss, containerColor = LocalWing.current.card,
     title = { Text(title, style = Type.title) }, text = { Text(text, style = Type.body) },
     confirmButton = { TextAction(action, strong = true) { onDismiss(); onConfirm() } },
     dismissButton = { TextAction("Cancel", onClick = onDismiss, modifier = Modifier.padding(end = Space.base)) },

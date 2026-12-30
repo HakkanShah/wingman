@@ -1,6 +1,7 @@
 package com.hakkanshah.wingman.ui.chats
 
-import com.hakkanshah.wingman.ui.theme.leanShape
+import com.hakkanshah.wingman.ui.theme.Soft
+import com.hakkanshah.wingman.ui.components.Group
 import androidx.compose.ui.draw.clip
 import com.hakkanshah.wingman.ui.components.ChoiceRow
 import androidx.compose.foundation.layout.height
@@ -63,9 +64,6 @@ import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
 
-/** Messages lean like the replies do, but less, because there are many of them. */
-private val BUBBLE = leanShape(8.dp)
-
 enum class DetailTab(val label: String) { MESSAGES("Messages"), MEMORY("What it knows"), OPTIONS("Options") }
 
 class DetailActions(
@@ -101,8 +99,7 @@ fun ChatDetailScreen(onBack: () -> Unit, vm: ChatDetailViewModel = hiltViewModel
 fun ChatDetailLayout(s: ChatDetailState, tab: DetailTab, onTab: (DetailTab) -> Unit, busy: Boolean, onBack: () -> Unit, a: DetailActions) = Screen(s.chat?.title.orEmpty(), onBack) {
     val chat = s.chat ?: return@Screen
     Text(coverageText(s), Modifier.padding(horizontal = Space.edge).padding(bottom = Space.tight), style = Type.small, color = LocalWing.current.muted)
-    Tabs(DetailTab.entries.map { it to it.label }, tab, padding = PaddingValues(horizontal = Space.edge), onSelect = onTab)
-    Rule()
+    Tabs(DetailTab.entries.map { it to it.label }, tab, padding = PaddingValues(horizontal = Space.base), onSelect = onTab)
     when (tab) {
         DetailTab.MESSAGES -> Messages(s, a)
         DetailTab.MEMORY -> Memory(s, busy, a)
@@ -111,17 +108,17 @@ fun ChatDetailLayout(s: ChatDetailState, tab: DetailTab, onTab: (DetailTab) -> U
             var preferences by remember(chat.id) { mutableStateOf(chat.preferences.orEmpty()) }
             Field(preferences, { preferences = it }, "Always keep in mind for this chat", Modifier.padding(top = Space.edge), placeholder = "e.g. she's my manager, keep it formal", singleLine = false)
             if (preferences.trim() != chat.preferences.orEmpty()) TextAction("Save", strong = true) { a.preferences(preferences) }
-            Spacer(Modifier.height(Space.base))
-            ChoiceRow("How replies sound here", listOf<Pair<Tone?, String>>(null to "Same as settings") + Tone.entries.map { it to it.label }, Tone.entries.firstOrNull { it.name == chat.tone }, onSelect = a.tone)
-            Rule()
-            SwitchRow("Remember this chat", chat.captureEnabled, detail = "Off means nothing new is saved. What is already here stays until you delete it.", onChange = a.capture)
-            Rule()
-            LinkRow("See what is sent", detail = "The exact text a provider gets when you ask for a reply", onClick = a.context)
-            Rule()
-            if (chat.platform != Platform.TELEGRAM) { LinkRow("Import older messages", detail = "In WhatsApp: open the chat, menu, More, Export chat, Without media. Save the .txt file and pick it here.", onClick = a.import); Rule() }
-            LinkRow("Export this chat", detail = "Saves messages and memories as a JSON file", onClick = a.export)
-            Rule()
-            LinkRow("Delete everything about this chat", danger = true) { confirm = true }
+            Group(Modifier.padding(top = Space.base)) {
+                ChoiceRow("How replies sound here", listOf<Pair<Tone?, String>>(null to "Same as settings") + Tone.entries.map { it to it.label }, Tone.entries.firstOrNull { it.name == chat.tone }, onSelect = a.tone)
+                Rule()
+                SwitchRow("Remember this chat", chat.captureEnabled, detail = "Off means nothing new is saved. What is already here stays until you delete it.", onChange = a.capture)
+                Rule()
+                LinkRow("See what is sent", detail = "The exact text a provider gets when you ask for a reply", onClick = a.context)
+                Rule()
+                if (chat.platform != Platform.TELEGRAM) { LinkRow("Import older messages", detail = "In WhatsApp: open the chat, menu, More, Export chat, Without media. Save the .txt file and pick it here.", onClick = a.import); Rule() }
+                LinkRow("Export this chat", detail = "Saves messages and memories as a JSON file", onClick = a.export)
+            }
+            Group(Modifier.padding(top = Space.snug)) { LinkRow("Delete everything about this chat", danger = true) { confirm = true } }
             if (confirm) Confirm("Delete this chat?", "Wingman forgets the messages, summary and memories for ${chat.title}. The chat in ${chat.platform.label} is not touched.", "Delete", { confirm = false }, a.delete)
         }
     }
@@ -150,7 +147,7 @@ private fun Messages(s: ChatDetailState, a: DetailActions) {
                 if (older == null || day(older.timestamp) != day(m.timestamp)) Text(day(m.timestamp), Modifier.fillMaxWidth().padding(top = Space.edge, bottom = Space.tight), style = Type.small, color = c.muted)
                 val mine = m.direction == Direction.OUTGOING
                 Box(Modifier.fillMaxWidth().padding(vertical = 3.dp), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Column(Modifier.widthIn(max = 300.dp).clip(BUBBLE).background(if (mine) (if (c.dark) c.line else c.text) else c.raised).clickable(onClickLabel = "Message options") { picked = m }.padding(horizontal = 18.dp, vertical = 9.dp)) {
+                    Column(Modifier.widthIn(max = 300.dp).clip(Soft.reply).background(if (mine) (if (c.dark) c.line else c.text) else c.card).clickable(onClickLabel = "Message options") { picked = m }.padding(horizontal = 18.dp, vertical = 9.dp)) {
                         m.sender?.let { Text(it, style = Type.label, color = c.accentText) }
                         Text(m.text, style = Type.body, color = if (mine && !c.dark) c.ground else c.text)
                     }
@@ -173,16 +170,20 @@ private fun Memory(s: ChatDetailState, busy: Boolean, a: DetailActions) {
         item {
             SectionTitle("The story so far")
             val summary = s.chat?.summary
-            Text(summary ?: "No summary yet. Writing one sends recent messages from this chat to your AI provider.", style = Type.body, color = if (summary == null) c.muted else c.text)
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.edge)) {
-                TextAction(if (busy) "Working…" else if (summary == null) "Write summary" else "Update", strong = true, enabled = !busy, onClick = a.summarize)
-                if (summary != null) TextAction("Clear", onClick = a.clearSummary)
+            Group {
+                Text(summary ?: "No summary yet. Writing one sends recent messages from this chat to your AI provider.", Modifier.padding(top = Space.snug), style = Type.body, color = if (summary == null) c.muted else c.text)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.edge)) {
+                    TextAction(if (busy) "Working…" else if (summary == null) "Write summary" else "Update", strong = true, enabled = !busy, onClick = a.summarize)
+                    if (summary != null) TextAction("Clear", onClick = a.clearSummary)
+                }
             }
             val style = s.style.describe()
             if (style.isNotEmpty()) {
                 SectionTitle("How you write here")
-                Text(style.joinToString(". ") { it.replaceFirstChar(Char::uppercase) } + ".", style = Type.body)
-                if (!s.style.reliable) Text("Based on only ${s.style.sampleSize} of your messages, so this is a rough guess.", Modifier.padding(top = 4.dp), style = Type.small, color = c.muted)
+                Group {
+                    Text(style.joinToString(". ") { it.replaceFirstChar(Char::uppercase) } + ".", Modifier.padding(vertical = Space.snug), style = Type.body)
+                    if (!s.style.reliable) Text("Based on only ${s.style.sampleSize} of your messages, so this is a rough guess.", Modifier.padding(bottom = Space.snug), style = Type.small, color = c.muted)
+                }
             }
             SectionTitle("Things to remember")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -191,17 +192,16 @@ private fun Memory(s: ChatDetailState, busy: Boolean, a: DetailActions) {
             }
         }
         items(s.memories, key = { it.id }) { m ->
-            Column(Modifier.clickable(onClickLabel = "Edit") { editing = m }.padding(top = Space.snug)) {
+            Column(Modifier.padding(top = Space.tight).fillMaxWidth().clip(Soft.reply).background(c.card).clickable(onClickLabel = "Edit") { editing = m }.padding(horizontal = 18.dp, vertical = Space.snug)) {
                 Text(m.text, style = Type.body)
-                Text(kind(m), Modifier.padding(bottom = Space.snug), style = Type.small, color = c.muted)
-                Rule()
+                Text(kind(m), Modifier.padding(top = 2.dp), style = Type.small, color = c.muted)
             }
         }
     }
     editing?.let { m ->
         var text by remember(m.id) { mutableStateOf(m.text) }
         AlertDialog(
-            { editing = null }, containerColor = c.ground, title = { Text("Edit memory", style = Type.title) }, text = { Field(text, { text = it }, "", singleLine = false) },
+            { editing = null }, containerColor = c.card, title = { Text("Edit memory", style = Type.title) }, text = { Field(text, { text = it }, "", singleLine = false) },
             confirmButton = { TextAction("Save", strong = true) { a.editMemory(m, text); editing = null } },
             dismissButton = { TextAction("Delete", Modifier.padding(end = Space.base)) { a.deleteMemory(m); editing = null } },
         )
@@ -218,7 +218,7 @@ private fun kind(m: MemoryEntity): String = when (m.kind) {
 
 @Composable
 private fun ImportDialog(p: PendingImport, onDismiss: () -> Unit, onPick: (String) -> Unit) = AlertDialog(
-    onDismiss, containerColor = LocalWing.current.ground, title = { Text("Which one is you?", style = Type.title) },
+    onDismiss, containerColor = LocalWing.current.card, title = { Text("Which one is you?", style = Type.title) },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("%,d messages in %s. Check that the file belongs to this chat, then pick your own name.".format(p.export.lines.size, p.fileName.ifEmpty { "this file" }), Modifier.padding(bottom = Space.snug), style = Type.body)
@@ -243,7 +243,7 @@ fun ContextScreen(onBack: () -> Unit, vm: ContextViewModel = hiltViewModel()) {
             )
             p.messages.forEach { m ->
                 SectionTitle(if (m.role == PromptMessage.Role.SYSTEM) "Instructions" else "Chat context")
-                Text(m.text, Modifier.fillMaxWidth().background(LocalWing.current.raised).padding(14.dp), style = Type.small)
+                Text(m.text, Modifier.fillMaxWidth().clip(Soft.card).background(LocalWing.current.card).padding(18.dp), style = Type.small)
             }
         }
     }

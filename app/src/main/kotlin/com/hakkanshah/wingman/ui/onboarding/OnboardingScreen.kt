@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman.ui.onboarding
 
+import com.hakkanshah.wingman.ui.components.Group
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -95,12 +96,11 @@ fun OnboardingLayout(step: Int, settings: Settings, access: Access, go: (Int) ->
             }
             1 -> Step("Pick your apps", "Next", { go(2) }, enabled = settings.enabledPackages.isNotEmpty(), back = { go(0) }, guide = { AppFormation(SUPPORTED_APPS.map { (name, p) -> name to settings.enabledPackages.containsAll(p) }, Modifier.padding(vertical = Space.wide)) }) {
                 Lead("Wingman only looks at the apps you turn on here.")
-                SUPPORTED_APPS.forEach { (name, packages) ->
+                Group { SUPPORTED_APPS.forEachIndexed { i, (name, packages) ->
                     val installed = packages.any { SystemAccess.installed(context, it) }
-                    Rule()
+                    if (i > 0) Rule()
                     SwitchRow(name, settings.enabledPackages.containsAll(packages), detail = if (installed) null else "Not installed", enabled = installed) { toggle(packages, it) }
-                }
-                Rule()
+                } }
             }
             2 -> if (blocked && !access.screen) Step("Unlock the setting", "Open App info", { SystemAccess.openAppInfo(context) }, skip = { blocked = false }, skipLabel = "I've done this", guide = { Guide(Guides.restricted) }) {
                 Lead("Android locks this setting for every app that wasn't installed from a store. You only need to unlock it once.")
@@ -137,7 +137,7 @@ private fun Step(title: String, action: String, onAction: () -> Unit, enabled: B
             Spacer(Modifier)
             Box(Modifier.padding(top = Space.edge)) { guide() }
             Column {
-                Text(title.uppercase(), Modifier.padding(top = Space.edge, bottom = Space.edge).semantics { heading() }, style = Type.hero)
+                Text(title, Modifier.padding(top = Space.edge, bottom = Space.snug).semantics { heading() }, style = Type.hero)
                 content()
             }
         }

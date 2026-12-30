@@ -4,13 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import com.hakkanshah.wingman.R
-import com.hakkanshah.wingman.ui.theme.LEAN
 import kotlin.math.hypot
 
 /**
@@ -32,7 +30,6 @@ class BubbleView(context: Context, private val events: Events) : View(context) {
     private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0B0B0C.toInt() }
     // Without a rim the black shape would vanish on a dark chat background.
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF48484C.toInt(); strokeWidth = 1.5f * density }
-    private val shape = Path()
     private var downX = 0f
     private var downY = 0f
     private var lastX = 0f
@@ -46,17 +43,14 @@ class BubbleView(context: Context, private val events: Events) : View(context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val pad = 2 * density
-        val cut = h * LEAN
-        shape.reset()
-        shape.moveTo(cut + pad, pad); shape.lineTo(w - pad, pad); shape.lineTo(w - cut - pad, h - pad); shape.lineTo(pad, h - pad); shape.close()
-        val m = (w * 0.56f).toInt()
+        val m = (w * 0.52f).toInt()
         mark.setBounds((w - m) / 2, (h - m) / 2, (w + m) / 2, (h + m) / 2)
     }
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawPath(shape, body)
-        canvas.drawPath(shape, rim)
+        val r = minOf(width, height) / 2f - 2 * density
+        canvas.drawCircle(width / 2f, height / 2f, r, body)
+        canvas.drawCircle(width / 2f, height / 2f, r, rim)
         mark.draw(canvas)
     }
 

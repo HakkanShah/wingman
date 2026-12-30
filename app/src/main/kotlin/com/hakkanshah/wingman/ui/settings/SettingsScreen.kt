@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import com.hakkanshah.wingman.ui.components.Group
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -121,25 +122,33 @@ fun SettingsLayout(
     val context = LocalContext.current
     var ask by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
-        SectionTitle("Replies", Modifier.padding(top = 0.dp))
-        LinkRow("AI provider", value = provider ?: "Add one", onClick = onProviders); Rule()
-        SwitchRow("Suggest before I ask", s.peek, detail = "A reply slides up when a new message arrives in an open chat. Each one sends that chat to your AI provider and uses a request.") { on -> update { it.copy(peek = on) } }; Rule()
-        ChoiceRow("How replies sound", Tone.entries.map { it to it.label }, s.tone) { t -> update { it.copy(tone = t) } }; Rule()
-        ChoiceRow("Slang and swearing", Spice.entries.map { it to it.label }, s.spice, "Unfiltered is for adults. Your AI provider may still refuse some things.") { x -> update { it.copy(spice = x) } }; Rule()
-        ChoiceRow("Language", LANGUAGES, s.replyLanguage) { l -> update { it.copy(replyLanguage = l) } }
+        SectionTitle("Replies")
+        Group {
+            LinkRow("AI provider", value = provider ?: "Add one", onClick = onProviders); Rule()
+            SwitchRow("Suggest before I ask", s.peek, detail = "A reply slides up when a new message arrives in an open chat. Each one sends that chat to your AI provider and uses a request.") { on -> update { it.copy(peek = on) } }; Rule()
+            ChoiceRow("How replies sound", Tone.entries.map { it to it.label }, s.tone) { t -> update { it.copy(tone = t) } }; Rule()
+            ChoiceRow("Slang and swearing", Spice.entries.map { it to it.label }, s.spice, "Unfiltered is for adults. Your AI provider may still refuse some things.") { x -> update { it.copy(spice = x) } }; Rule()
+            ChoiceRow("Language", LANGUAGES, s.replyLanguage) { l -> update { it.copy(replyLanguage = l) } }
+        }
 
         SectionTitle("Works in")
-        val apps = SUPPORTED_APPS.filter { (_, p) -> p.any { SystemAccess.installed(context, it) } }
-        if (apps.isEmpty()) Text("Install WhatsApp or Telegram to use Wingman.", style = Type.body, color = LocalWing.current.muted)
-        apps.forEachIndexed { i, (name, p) -> if (i > 0) Rule(); SwitchRow(name, s.enabledPackages.containsAll(p)) { on -> update { it.copy(enabledPackages = if (on) it.enabledPackages + p else it.enabledPackages - p) } } }
+        Group {
+            val apps = SUPPORTED_APPS.filter { (_, p) -> p.any { SystemAccess.installed(context, it) } }
+            if (apps.isEmpty()) Text("Install WhatsApp or Telegram to use Wingman.", style = Type.body, color = LocalWing.current.muted)
+            apps.forEachIndexed { i, (name, p) -> if (i > 0) Rule(); SwitchRow(name, s.enabledPackages.containsAll(p)) { on -> update { it.copy(enabledPackages = if (on) it.enabledPackages + p else it.enabledPackages - p) } } }
+        }
 
         SectionTitle("Your data")
-        LinkRow("Export everything", detail = "A readable file. API keys are not included.", onClick = onExport); Rule()
-        LinkRow("Delete all chats and memories", danger = true) { ask = "chats" }; Rule()
-        LinkRow("Erase Wingman completely", danger = true) { ask = "all" }
+        Group {
+            LinkRow("Export everything", detail = "A readable file. API keys are not included.", onClick = onExport); Rule()
+            LinkRow("Delete all chats and memories", danger = true) { ask = "chats" }; Rule()
+            LinkRow("Erase Wingman completely", danger = true) { ask = "all" }
+        }
 
         SectionTitle("Everything else")
-        LinkRow("More settings", detail = "Button, theme, memory, permissions and help", onClick = onMore)
+        Group {
+            LinkRow("More settings", detail = "Button, theme, memory, permissions and help", onClick = onMore)
+        }
     }
     when (ask) {
         "chats" -> Confirm("Delete all chats?", "Wingman forgets every message, summary and memory. Your chats in WhatsApp and Telegram are not touched.", "Delete", { ask = null }, onDeleteChats)
@@ -159,25 +168,33 @@ fun MoreSettingsLayout(s: Settings, access: Access, onBack: () -> Unit, update: 
     var retention by remember { mutableStateOf<Int?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
         SectionTitle("Look and feel", Modifier.padding(top = 0.dp))
-        ChoiceRow("Theme", listOf(ThemeMode.SYSTEM to "Same as phone", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"), s.theme) { m -> update { it.copy(theme = m) } }; Rule()
-        SwitchRow("Show the button in chats", s.bubble) { on -> update { it.copy(bubble = on) } }; Rule()
-        ChoiceRow("Button size", listOf(44 to "Small", 52 to "Medium", 62 to "Large"), s.bubbleSizeDp) { d -> update { it.copy(bubbleSizeDp = d) } }; Rule()
-        SwitchRow("Vibrate on touch", s.haptics) { on -> update { it.copy(haptics = on) } }
+        Group {
+            ChoiceRow("Theme", listOf(ThemeMode.SYSTEM to "Same as phone", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"), s.theme) { m -> update { it.copy(theme = m) } }; Rule()
+            SwitchRow("Show the button in chats", s.bubble) { on -> update { it.copy(bubble = on) } }; Rule()
+            ChoiceRow("Button size", listOf(44 to "Small", 52 to "Medium", 62 to "Large"), s.bubbleSizeDp) { d -> update { it.copy(bubbleSizeDp = d) } }; Rule()
+            SwitchRow("Vibrate on touch", s.haptics) { on -> update { it.copy(haptics = on) } }
+        }
 
         SectionTitle("Memory")
-        ChoiceRow("Chat sent with each request", listOf(900 to "Less", 1800 to "Balanced", 3500 to "More"), s.tokenBudget, "More gives better replies and uses more of your provider's quota.") { b -> update { it.copy(tokenBudget = b) } }; Rule()
-        SwitchRow("Keep summaries up to date", s.autoSummary, detail = "Long chats use one extra request now and then") { on -> update { it.copy(autoSummary = on) } }; Rule()
-        SwitchRow("Remember from notifications", s.readNotifications, detail = "Messages that arrive while the chat is closed") { on -> update { it.copy(readNotifications = on) } }; Rule()
-        ChoiceRow("Forget messages after", RETENTION, s.retentionDays) { d -> if (d != 0 && (s.retentionDays == 0 || d < s.retentionDays)) retention = d else onRetention(d) }
+        Group {
+            ChoiceRow("Chat sent with each request", listOf(900 to "Less", 1800 to "Balanced", 3500 to "More"), s.tokenBudget, "More gives better replies and uses more of your provider's quota.") { b -> update { it.copy(tokenBudget = b) } }; Rule()
+            SwitchRow("Keep summaries up to date", s.autoSummary, detail = "Long chats use one extra request now and then") { on -> update { it.copy(autoSummary = on) } }; Rule()
+            SwitchRow("Remember from notifications", s.readNotifications, detail = "Messages that arrive while the chat is closed") { on -> update { it.copy(readNotifications = on) } }; Rule()
+            ChoiceRow("Forget messages after", RETENTION, s.retentionDays) { d -> if (d != 0 && (s.retentionDays == 0 || d < s.retentionDays)) retention = d else onRetention(d) }
+        }
 
         SectionTitle("Permissions")
-        LinkRow("Accessibility", value = onOff(access.screen)) { SystemAccess.openAccessibility(context) }; Rule()
-        LinkRow("Notification access", value = onOff(access.notifications)) { SystemAccess.openNotifications(context) }; Rule()
-        LinkRow("Display over other apps", value = onOff(access.overlay)) { SystemAccess.openOverlay(context) }; Rule()
-        LinkRow("Battery", detail = "If Wingman keeps switching off, let it run without battery limits") { SystemAccess.openBattery(context) }
+        Group {
+            LinkRow("Accessibility", value = onOff(access.screen)) { SystemAccess.openAccessibility(context) }; Rule()
+            LinkRow("Notification access", value = onOff(access.notifications)) { SystemAccess.openNotifications(context) }; Rule()
+            LinkRow("Display over other apps", value = onOff(access.overlay)) { SystemAccess.openOverlay(context) }; Rule()
+            LinkRow("Battery", detail = "If Wingman keeps switching off, let it run without battery limits") { SystemAccess.openBattery(context) }
+        }
 
         SectionTitle("Help")
-        LinkRow("Diagnostics", detail = "Check what is working and what isn't", value = BuildConfig.VERSION_NAME, onClick = onDiagnostics)
+        Group {
+            LinkRow("Diagnostics", detail = "Check what is working and what isn't", value = BuildConfig.VERSION_NAME, onClick = onDiagnostics)
+        }
     }
     retention?.let { d -> Confirm("Delete older messages?", "Messages older than ${RETENTION.first { it.first == d }.second} are deleted now, and from then on as they age. Memories you wrote or edited stay.", "Delete", { retention = null }) { onRetention(d) } }
 }
@@ -220,9 +237,11 @@ fun DiagnosticsLayout(checks: List<Finding>, onBack: () -> Unit) = Screen("Diagn
     val c = LocalWing.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
         Text("This page stays on your phone. Wingman does not collect reports.", Modifier.padding(bottom = Space.base), style = Type.body, color = c.muted)
-        checks.forEach { f ->
-            Rule()
-            Column(Modifier.padding(vertical = Space.snug)) { Text(f.name, style = Type.strong); Text(f.text, style = Type.body, color = if (f.problem) c.accentText else c.muted) }
+        Group {
+            checks.forEachIndexed { i, f ->
+                if (i > 0) Rule()
+                Column(Modifier.padding(vertical = Space.snug)) { Text(f.name, style = Type.strong); Text(f.text, Modifier.padding(top = 2.dp), style = Type.small, color = if (f.problem) c.accentText else c.muted) }
+            }
         }
     }
 }

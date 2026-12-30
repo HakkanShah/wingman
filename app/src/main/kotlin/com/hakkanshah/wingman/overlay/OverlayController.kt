@@ -35,6 +35,7 @@ import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.reply.InsertionTicket
 import com.hakkanshah.wingman.core.reply.ReplyNeed
+import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.data.db.WingmanDatabase
@@ -306,7 +307,7 @@ class OverlayController @Inject constructor(
         hideBubble()
         val owner = OverlayOwner()
         val root = FrameLayout(context)
-        val theme = settings.theme
+        val theme = overChat(settings.theme)
         val compose = ComposeView(context).apply {
             setContent { WingmanTheme(theme) {
                 // Counted from when it can be seen, not from when it was asked for.
@@ -323,6 +324,9 @@ class OverlayController @Inject constructor(
         if (!add(root, p)) { owner.destroy(); sync(); return }
         peek = Peek(c, root, p, owner)
     }
+
+    /** A chat app can be dark on a light phone, and white cards glare there. Dark ones, like the button, sit well on both. */
+    private fun overChat(chosen: ThemeMode) = if (chosen == ThemeMode.LIGHT) ThemeMode.LIGHT else ThemeMode.DARK
 
     private fun closePeek() {
         val p = peek ?: return
@@ -367,7 +371,7 @@ class OverlayController @Inject constructor(
             retry = { session.generate() }, others = session::regenerate, refresh = session::refresh,
             hold = { t -> if (t != null) tick(root, HapticFeedbackConstants.LONG_PRESS); session.hold(t) }, twist = session::change,
         )
-        val theme = settings.theme
+        val theme = overChat(settings.theme)
         val compose = ComposeView(context).apply { setContent { WingmanTheme(theme) { ReplyPanel(session, actions) } } }
         root.addView(compose)
         owner.install(root, compose)

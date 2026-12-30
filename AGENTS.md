@@ -23,7 +23,7 @@ Read ARCHITECTURE.md first.
 
 ## Design
 
-Colours, type, spacing and shapes come from `ui/theme/Theme.kt`. One accent colour. No gradients, rounded cards or rows of identical chips. Slanted edges use `LEAN`. Text is plain and says what will happen.
+Colours, type, spacing and shapes come from `ui/theme/Theme.kt`. One accent colour. Every corner is round and comes from `Soft`: no slanted edges, no square boxes. Rows that belong together share one `Group`. Text is plain and says what will happen.
 
 ## Commits
 

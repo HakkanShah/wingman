@@ -1,5 +1,7 @@
 package com.hakkanshah.wingman.ui.chats
 
+import com.hakkanshah.wingman.ui.theme.Soft
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +32,6 @@ import com.hakkanshah.wingman.data.db.WingmanDatabase
 import com.hakkanshah.wingman.ui.components.Empty
 import com.hakkanshah.wingman.ui.components.Field
 import com.hakkanshah.wingman.ui.components.Monogram
-import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.Screen
 import com.hakkanshah.wingman.ui.components.Tabs
 import com.hakkanshah.wingman.ui.theme.LocalWing
@@ -70,19 +71,19 @@ fun ChatsLayout(query: String, onQuery: (String) -> Unit, platform: Platform?, o
     var typed by rememberSaveable { mutableStateOf(query) }
     Field(typed, { typed = it; onQuery(it) }, "", Modifier.padding(horizontal = Space.edge, vertical = Space.tight), placeholder = "Search by name or message")
     Tabs(listOf(null to "All") + Platform.entries.map { it to it.label }, platform, padding = PaddingValues(horizontal = Space.edge), onSelect = onPlatform)
-    LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = Space.tight, bottom = 48.dp)) {
         if (chats != null && chats.isEmpty()) item {
             if (query.isBlank()) Empty("No chats yet", "Open a chat in an app you turned on. It shows up here once Wingman has read it.", Modifier.padding(horizontal = Space.edge))
             else Empty("No match", "Nothing found for “$query”.", Modifier.padding(horizontal = Space.edge))
         }
-        items(chats.orEmpty(), key = { it.id }) { Rule(Modifier.padding(horizontal = Space.edge)); ChatRow(it) { onOpen(it.id) } }
+        items(chats.orEmpty(), key = { it.id }) { ChatRow(it) { onOpen(it.id) } }
     }
 }
 
 @Composable
 fun ChatRow(row: ConversationRow, onClick: () -> Unit) {
     val c = LocalWing.current
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.edge, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(Soft.card).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Monogram(row.title)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

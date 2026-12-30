@@ -21,7 +21,7 @@ Writing a good reply takes the whole conversation into account, not just the las
 | Honesty | The app says where its history came from: seen on screen, notifications only, or imported. |
 | Cost | No request per incoming message. Prompts stay within a chosen budget. Reopening a chat with nothing new costs nothing. Daily limits per provider. |
 | Failure | Every provider error is explained in plain words with a next step. Configured fallbacks are tried in the user's order. |
-| Look | "Formation": black, off-white and one red, flat, every slanted edge at the same angle. Light and dark. |
+| Look | Black, off-white and one red. Soft, rounded shapes everywhere. Light and dark; over a chat the replies are dark unless the user chose the light theme. |
 
 ## Languages
 

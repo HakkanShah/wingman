@@ -1,5 +1,8 @@
 package com.hakkanshah.wingman.ui.home
 
+import com.hakkanshah.wingman.ui.theme.Soft
+import com.hakkanshah.wingman.ui.components.Group
+import androidx.compose.ui.draw.clip
 import com.hakkanshah.wingman.ui.components.SwitchRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -85,13 +88,13 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
         Column(Modifier.padding(horizontal = Space.edge)) {
             // The headline says the one thing that matters now, and the button under it fixes it.
             val (headline, detail) = when {
-                !access.screen -> "Not\nflying yet" to "Wingman can't read your chats until you turn on its accessibility service."
-                s.settings.enabledPackages.isEmpty() -> "No apps\nturned on" to "Choose the messaging apps Wingman should help in."
-                s.settings.paused -> "Standing\nby" to "Nothing is being read or remembered."
-                s.provider == null -> "Needs\na brain" to "Add an AI provider to get replies. Groq and Gemini both have free keys."
-                else -> "On your\nwing" to "Open a chat in ${watching(s.settings)}, tap the W, and pick a reply."
+                !access.screen -> "Not flying yet" to "Wingman can't read your chats until you turn on its accessibility service."
+                s.settings.enabledPackages.isEmpty() -> "No apps turned on" to "Choose the messaging apps Wingman should help in."
+                s.settings.paused -> "Standing by" to "Nothing is being read or remembered."
+                s.provider == null -> "Needs a brain" to "Add an AI provider to get replies. Groq and Gemini both have free keys."
+                else -> "On your wing" to "Open a chat in ${watching(s.settings)}, tap the W, and pick a reply."
             }
-            Text(headline.uppercase(), Modifier.padding(top = 44.dp).semantics { heading() }, style = Type.hero)
+            Text(headline, Modifier.padding(top = 36.dp).semantics { heading() }, style = Type.hero)
             Text(detail, Modifier.padding(top = Space.snug, bottom = Space.base), style = Type.body, color = c.muted)
             when {
                 !access.screen -> PrimaryButton("Turn it on") { SystemAccess.openAccessibility(context) }
@@ -100,24 +103,24 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
             }
             // The same switch in the same place, whether Wingman is working or resting.
             if (access.screen && s.settings.enabledPackages.isNotEmpty()) {
-                Rule(Modifier.padding(top = Space.tight))
-                SwitchRow("Help me in chats", !s.settings.paused, detail = s.provider?.let { "Replies by $it" }) { pause(!it) }
-                Rule()
+                Group(Modifier.padding(top = Space.tight)) {
+                    SwitchRow("Help me in chats", !s.settings.paused, detail = s.provider?.let { "Replies by $it" }) { pause(!it) }
+                    if (!access.notifications) { Rule(); LinkRow("Notification access is off", detail = "Messages that arrive while a chat is closed won't be remembered") { SystemAccess.openNotifications(context) } }
+                }
             }
 
-            if (access.screen && !access.notifications) { LinkRow("Notification access is off", detail = "Messages that arrive while a chat is closed won't be remembered") { SystemAccess.openNotifications(context) }; Rule() }
 
             if (s.recent.isEmpty()) {
                 // Until there are chats to list, show what a tap on the button looks like.
                 SectionTitle("How it looks in a chat")
-                Text("Running late?", Modifier.padding(top = Space.tight, bottom = Space.snug).background(c.raised).padding(horizontal = 16.dp, vertical = 11.dp), style = Type.body)
+                Text("Running late?", Modifier.padding(top = Space.tight, bottom = Space.snug).clip(Soft.reply).background(c.card).padding(horizontal = 18.dp, vertical = 12.dp), style = Type.body)
                 FormationSample(listOf("5 more minutes, promise", "Start without me", "Define late"))
-            } else Row(Modifier.padding(top = Space.base), verticalAlignment = Alignment.CenterVertically) {
+            } else Row(Modifier.padding(start = 18.dp, end = 18.dp, top = Space.base), verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent chats", Modifier.weight(1f).semantics { heading() }, style = Type.label, color = c.muted)
                 TextAction("See all", strong = true, onClick = onChats)
             }
         }
-        s.recent.forEach { Rule(Modifier.padding(horizontal = Space.edge)); ChatRow(it) { onChat(it.id) } }
+        if (s.recent.isNotEmpty()) Column(Modifier.padding(horizontal = Space.edge).fillMaxWidth().clip(Soft.card).background(c.card).padding(5.dp)) { s.recent.forEach { ChatRow(it) { onChat(it.id) } } }
         Spacer(Modifier.padding(Space.edge))
     }
 }

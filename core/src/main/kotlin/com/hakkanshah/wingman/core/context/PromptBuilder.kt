@@ -82,7 +82,8 @@ object PromptBuilder {
         Fit the moment:
         - Use the day, time and age of the last message when they matter. A message from yesterday needs a different answer than one from a minute ago.
         - Reply to what the other person said last. If they sent several messages in a row, answer the newest one, or all of them in one natural line.
-        - Each reply must make sense on its own as an answer to that message. No filler such as a bare "no", "nothing" or "ok" unless that truly answers it.
+        - If the last message is from USER, nobody has answered it yet. Never answer, agree with or react to the user's own message as if someone else had sent it.
+        - Each reply must make sense on its own at that point in the chat. No filler such as a bare "no", "nothing" or "ok" unless that truly answers it.
 
         Stay honest:
         - Never invent facts, plans, availability, promises, feelings or past events for the user.
@@ -150,7 +151,7 @@ object PromptBuilder {
         appendLine().appendLine("## Task")
         when (val t = req.task) {
             ReplyTask.Reply -> appendLine("Write the user's next message, as a reply to the last thing THEM said.")
-            ReplyTask.Continue -> appendLine("Nothing needs answering. Write a message that naturally keeps the conversation going.")
+            ReplyTask.Continue -> appendLine("The user spoke last and is still waiting for an answer. Write what they could send next, on top of their own last message: a nudge about it, one more detail or reason, or a joke about the silence. All three stay on the user's side of the chat.")
             is ReplyTask.Change -> appendLine("The user almost likes this reply: ${quote(t.text, b)} Make it ${t.twist.guidance}. This time all three replies are versions of that one, each worded differently, and still the user's next message.")
             is ReplyTask.Rewrite -> appendLine("Rewrite the user's own draft so it reads better but keeps its meaning. Draft: ${quote(t.draft, b)}")
             is ReplyTask.FixGrammar -> appendLine("Correct spelling and grammar in the user's own draft. Keep wording, language and casual tone. Draft: ${quote(t.draft, b)}")

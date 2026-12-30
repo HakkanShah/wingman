@@ -56,8 +56,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,7 +73,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.core.context.Tone
@@ -81,19 +80,17 @@ import com.hakkanshah.wingman.core.context.Twist
 import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.components.PrimaryButton
-import com.hakkanshah.wingman.ui.theme.FlightShape
 import com.hakkanshah.wingman.ui.theme.Ink
-import com.hakkanshah.wingman.ui.theme.LEAN
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
+import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.theme.Type
-import com.hakkanshah.wingman.ui.theme.leanShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val LANGUAGES = listOf("English", "Hindi", "Hinglish", "Bengali", "Banglish", "Urdu", "Marathi", "Tamil", "Telugu", "Spanish", "Arabic")
-private val CARD_LEAN = 14.dp
+private val EDGE = 10.dp
 
 class PanelActions(
     val close: () -> Unit = {}, val use: (String) -> Unit = {}, val copy: (String) -> Unit = {}, val providers: () -> Unit = {},
@@ -112,9 +109,9 @@ fun ReplyPanel(session: ReplySession, a: PanelActions) {
 }
 
 /**
- * Three replies flying in formation over the chat. There is no sheet and no dimmed screen: each reply is a
- * slanted card just above the message box, one tap drops it in, and the strip underneath changes how
- * they sound. The right edges line up along one slope, which is why every card steps to the left.
+ * Three replies over the chat, on the side where the user's own messages go. There is no sheet and no dimmed
+ * screen: each reply is a soft bubble just above the message box, one tap drops it in, and the bar underneath
+ * changes how they sound.
  */
 @Composable
 fun PanelLayout(s: PanelState, a: PanelActions, animate: Boolean = true) {
@@ -142,7 +139,7 @@ fun PanelLayout(s: PanelState, a: PanelActions, animate: Boolean = true) {
 /** The same three cards without the behaviour, for explaining the idea inside the app. */
 @Composable
 fun FormationSample(replies: List<String>) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.End) {
-    replies.forEachIndexed { i, t -> Box(Modifier.padding(end = step(i))) { ReplyCard(t, first = i == 0) } }
+    replies.forEachIndexed { i, t -> ReplyCard(t, first = i == 0) }
 }
 
 /** The button on its way past with one reply. Tapping the reply uses it, tapping the button opens all three. */
@@ -160,17 +157,15 @@ fun PeekLayout(text: String, onUse: () -> Unit, onMore: () -> Unit, onDismiss: (
                 }
                 detectHorizontalDragGestures(onDragEnd = { settle() }, onDragCancel = { settle() }) { e, by -> e.consume(); scope.launch { aside.snapTo(aside.value + by) } }
             }.semantics { liveRegion = LiveRegionMode.Polite },
-        Arrangement.spacedBy(2.dp), Alignment.Bottom,
+        Arrangement.spacedBy(8.dp), Alignment.Bottom,
     ) {
         // A long reply gives way to the button, never the other way round.
         Box(Modifier.weight(1f, fill = false)) { ReplyCard(text, first = false, onUse = onUse) }
-        Box(Modifier.size(50.dp).clip(FlightShape).background(Ink).border(1.5.dp, Color(0xFF48484C), FlightShape).clickable(role = Role.Button, onClickLabel = "Show all replies", onClick = onMore), Alignment.Center) {
+        Box(Modifier.size(50.dp).clip(Soft.pill).background(Ink).border(1.5.dp, Color(0xFF48484C), Soft.pill).clickable(role = Role.Button, onClickLabel = "Show all replies", onClick = onMore), Alignment.Center) {
             Image(painterResource(R.drawable.ic_mark), "Wingman", Modifier.size(28.dp))
         }
     }
 }
-
-private fun step(i: Int): Dp = 8.dp + 11.dp * i
 
 /** Slides a card in from the button's side, and drops the picked one towards the message box. */
 @Composable
@@ -180,7 +175,7 @@ private fun Flight(i: Int, picked: Int?, animate: Boolean, content: @Composable 
     LaunchedEffect(Unit) { delay(i * 45L); arrive.animateTo(1f, tween(Motion.STANDARD, easing = Motion.level)) }
     LaunchedEffect(picked) { if (picked != null) launch { leave.animateTo(1f, tween(Motion.QUICK, easing = if (picked == i) Motion.climb else LinearEasing)) } }
     Box(
-        Modifier.padding(end = step(i)).graphicsLayer {
+        Modifier.padding(end = EDGE).graphicsLayer {
             alpha = arrive.value * (1f - leave.value)
             translationX = (1f - arrive.value) * 90.dp.toPx()
             if (picked == i) { translationY = leave.value * (140 - i * 45).dp.toPx(); scaleX = 1f - leave.value * .15f; scaleY = scaleX }
@@ -191,14 +186,14 @@ private fun Flight(i: Int, picked: Int?, animate: Boolean, content: @Composable 
 @Composable
 private fun ReplyCard(text: String, first: Boolean, dim: Boolean = false, onHold: (() -> Unit)? = null, onUse: (() -> Unit)? = null) {
     val c = LocalWing.current
-    val shape = remember { leanShape(CARD_LEAN) }
+    val shape = Soft.reply
     val source = remember { MutableInteractionSource() }
     // The shadow lifts a pale card off a pale chat. On black it would not be seen.
     Box(
-        Modifier.gives(source).then(if (c.dark || onUse == null) Modifier else Modifier.shadow(4.dp, shape)).widthIn(min = 110.dp, max = 320.dp).clip(shape).background(if (first) c.accent else c.ground)
-            .then(if (first) Modifier else Modifier.border(1.dp, if (c.dark) c.muted.copy(alpha = .45f) else c.line, shape))
+        Modifier.gives(source).then(if (c.dark || onUse == null) Modifier else Modifier.shadow(4.dp, shape)).widthIn(min = 64.dp, max = 320.dp).clip(shape).background(if (first) c.accent else c.card)
+            .then(if (first) Modifier else Modifier.border(1.dp, c.line, shape))
             .then(if (onUse == null) Modifier else Modifier.combinedClickable(source, LocalIndication.current, role = Role.Button, onClickLabel = "Put it in the message box", onLongClickLabel = "Change it".takeIf { onHold != null }, onLongClick = onHold, onClick = onUse))
-            .heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 12.dp),
+            .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 12.dp),
         Alignment.CenterStart,
     ) { Text(text, style = if (first) Type.strong else Type.body, color = if (first) c.onAccent else if (dim) c.muted else c.text) }
 }
@@ -207,38 +202,34 @@ private fun ReplyCard(text: String, first: Boolean, dim: Boolean = false, onHold
 @Composable
 private fun Note(text: String, onClick: (() -> Unit)? = null) {
     val c = LocalWing.current
-    val shape = remember { leanShape(9.dp) }
     Box(
-        Modifier.padding(end = 8.dp).clip(shape).background(if (onClick == null) c.ground else c.accent).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp))
+        Modifier.padding(end = EDGE).clip(Soft.pill).background(if (onClick == null) c.card else c.accent).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp))
             .padding(horizontal = 18.dp, vertical = 8.dp),
         Alignment.Center,
     ) { Text(text, style = Type.label, color = if (onClick == null) c.muted else c.onAccent) }
 }
 
-/** An empty card with slanted dashes running through it while its reply is being written. */
+/** An empty bubble with a light running through its dots while the reply is being written. */
 @Composable
 private fun Pending(i: Int) {
     val c = LocalWing.current
-    val shape = remember { leanShape(CARD_LEAN) }
-    val t by rememberInfiniteTransition(label = "pending").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart), label = "run")
+    val t by rememberInfiniteTransition(label = "pending").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "run")
     Box(
-        Modifier.padding(end = step(i)).size((230 - i * 38).dp, 48.dp).clip(shape).background(c.ground).border(1.dp, if (c.dark) c.muted.copy(alpha = .45f) else c.line, shape)
-            .semantics { contentDescription = if (i == 0) "Writing replies" else "" }.padding(horizontal = 24.dp),
+        Modifier.padding(end = EDGE).size((200 - i * 44).dp, 48.dp).clip(Soft.reply).background(c.card).border(1.dp, c.line, Soft.reply)
+            .semantics { contentDescription = if (i == 0) "Writing replies" else "" }.padding(horizontal = 20.dp),
         Alignment.CenterStart,
     ) {
         Spacer(
-            Modifier.fillMaxWidth().height(12.dp).drawBehind {
-                val step = size.height * 1.7f
-                val n = (size.width / step).toInt()
+            Modifier.fillMaxWidth().height(8.dp).drawBehind {
+                val r = size.height / 2
+                val step = size.height * 2f
+                val n = ((size.width - size.height) / step).toInt() + 1
                 val head = t * (n + 5) - i * .6f
                 for (k in 0 until n) {
                     val d = head - k
-                    val path = Path().apply {
-                        val x = k * step; val lean = size.height * LEAN * 1.7f; val w = step * .62f
-                        moveTo(x + lean, 0f); lineTo(x + w, 0f); lineTo(x + w - lean, size.height); lineTo(x, size.height); close()
-                    }
-                    drawPath(path, c.line)
-                    if (d in 0f..4f) drawPath(path, c.accent, alpha = 1 - d / 4f)
+                    val at = Offset(r + k * step, r)
+                    drawCircle(c.muted.copy(alpha = .35f), r, at)
+                    if (d in 0f..4f) drawCircle(c.accent, r, at, alpha = 1 - d / 4f)
                 }
             },
         )
@@ -248,8 +239,7 @@ private fun Pending(i: Int) {
 @Composable
 private fun ProblemCard(p: Problem, a: PanelActions) {
     val c = LocalWing.current
-    val shape = remember { leanShape(CARD_LEAN) }
-    Column(Modifier.padding(end = step(0)).widthIn(max = 330.dp).clip(shape).background(c.ground).border(1.dp, if (c.dark) c.muted.copy(alpha = .45f) else c.line, shape).padding(horizontal = 26.dp, vertical = 16.dp)) {
+    Column(Modifier.padding(end = EDGE).widthIn(max = 330.dp).clip(Soft.card).background(c.card).border(1.dp, c.line, Soft.card).padding(horizontal = 20.dp, vertical = 18.dp)) {
         Text(p.text, style = Type.body)
         when (p.fix) {
             Fix.RETRY -> PrimaryButton("Try again", Modifier.padding(top = 12.dp), onClick = a.retry)
@@ -289,14 +279,14 @@ private fun ChangeStrip(text: String, a: PanelActions) = Bar {
     IconAction(Icons.Close, "Leave it as it is") { a.hold(null) }
 }
 
-/** One choice in the strip. The current one sits on its own small wing, and [find] scrolls it into sight. */
+/** One choice in the strip. The current one sits in its own pill, and [find] scrolls it into sight. */
 @Composable
 private fun Word(label: String, on: Boolean, find: Boolean = false, onClick: () -> Unit) {
     val c = LocalWing.current
     val sight = remember { BringIntoViewRequester() }
     LaunchedEffect(on, find) { if (on && find) sight.bringIntoView() }
     val back by animateColorAsState(if (on) c.raised else c.raised.copy(alpha = 0f), tween(Motion.QUICK), label = "word")
-    Box(Modifier.fillMaxHeight().bringIntoViewRequester(sight).selectable(on, role = Role.Tab, onClick = onClick).padding(vertical = 7.dp).clip(FlightShape).background(back).padding(horizontal = 12.dp), Alignment.Center) {
+    Box(Modifier.fillMaxHeight().bringIntoViewRequester(sight).selectable(on, role = Role.Tab, onClick = onClick).padding(vertical = 7.dp).clip(Soft.pill).background(back).padding(horizontal = 13.dp), Alignment.Center) {
         Text(label, style = if (on) Type.label else Type.label.copy(fontWeight = FontWeight.Medium), color = if (on) c.accentText else c.muted, maxLines = 1)
     }
 }
@@ -326,9 +316,8 @@ private fun SayLine(start: String, a: PanelActions) {
 @Composable
 private fun Bar(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val c = LocalWing.current
-    val shape = remember { leanShape(10.dp) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(48.dp).clip(shape).background(c.ground).border(1.dp, if (c.dark) c.muted.copy(alpha = .45f) else c.line, shape).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = EDGE).height(50.dp).clip(Soft.pill).background(c.card).border(1.dp, c.line, Soft.pill).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically, content = content,
     )
 }
