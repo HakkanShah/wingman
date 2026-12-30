@@ -7,7 +7,8 @@ Wingman has no server. Its developer receives nothing: no messages, no analytics
 - Messages from apps you switched on, seen on screen, in notifications, or in files you import. They include what other people wrote to you.
 - Per chat: a summary, short memories, your notes, your tone, and which suggestions you used.
 - Your API keys. These are never exported and never written to logs.
-- Replies already written for a chat, for up to six hours, in memory and not on disk.
+
+Replies already written for a chat are kept for up to six hours, in memory only.
 
 ## Never kept
 
@@ -25,7 +26,7 @@ If **Keep summaries up to date** is on, a reply in a long chat is followed by on
 
 What a provider does with the text is up to that provider. In particular, Google may use free-tier Gemini content to improve its products and have people review it, and many free models on OpenRouter log or train on what they get. Each provider's screen shows this before you agree. Terms change, so check them yourself.
 
-Wingman asks GitHub every hour, and when you open the app, whether a new version is out, and downloads it from there. GitHub sees your internet address, as any website does. Nothing about you, your phone or your chats is sent along.
+Wingman asks GitHub every hour, and when you open the app, whether a new version is out, and downloads it from there. GitHub sees your internet address, as any website does. Nothing about you, your phone or your chats is sent along. Switching off **Update automatically** stops the download and the install, not this question.
 
 Listing models and testing a key contact the provider without any chat content.
 

@@ -69,7 +69,7 @@ Replying
 - [ ] The gestures are explained on the first reply only.
 - [ ] Hold the W, slide and let go: that mode is used, and it is still set the next time in that chat. Tapping the W beside a reply opens the same wheel.
 - [ ] Three different replies appear and sound right. The round arrow beside the wheel gives other ones.
-- [ ] Insert fills the message box and does not send.
+- [ ] Tapping the reply fills the message box and does not send.
 - [ ] With nothing typed, the reply goes in without the word "Message" in front of it.
 - [ ] With text already typed, the reply replaces it and Undo brings it back.
 - [ ] While replies are showing, the chat still scrolls. Switching chats closes them.

@@ -363,7 +363,7 @@ fun Field(
 fun Screen(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) RoundAction(Icons.Back, "Back", Modifier.padding(end = Space.snug), onBack)
+            if (onBack != null) TopAction(Icons.Back, "Back", Modifier.padding(end = Space.base), onBack)
             Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             actions()
         }
@@ -418,9 +418,15 @@ fun Empty(title: String, text: String, modifier: Modifier = Modifier, action: @C
 @Composable
 fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) = IconButton(onClick) { Icon(icon, label, tint = LocalWing.current.text) }
 
-/** A round glass button for the top of a screen. */
+/** An icon at the top of a screen: nothing around it, its strokes on the line of the page, and room for a finger. */
 @Composable
-fun RoundAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TopAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Box(modifier.gives(source).size(44.dp).pane(Soft.pill).clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick), Alignment.Center) { Icon(icon, label, Modifier.size(22.dp), tint = LocalWing.current.text) }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 70 else Motion.STANDARD, easing = Motion.level), label = "press")
+    Box(
+        modifier.bleed(14.dp).size(48.dp).clickable(source, null, role = Role.Button, onClick = onClick)
+            .graphicsLayer { scaleX = 1f - .16f * press; scaleY = scaleX; alpha = 1f - .45f * press },
+        Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(28.dp), tint = LocalWing.current.text) }
 }

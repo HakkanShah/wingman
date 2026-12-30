@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        destination.value = intent.getStringExtra(OPEN)
+        // Not again after a rotation, or when the app is brought back from the list of recent ones.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) destination.value = asked(intent)
         // The film plays on a cold start from the launcher, not on rotation or when jumping to a screen.
         val play = savedInstanceState == null && destination.value == null
         enableEdgeToEdge()
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
                     window.setBackgroundDrawable((if (dark) DarkWing else LightWing).ground.toArgb().toDrawable())
                 }
                 val open by destination.collectAsStateWithLifecycle()
-                WingmanTheme(s.theme) { Intro(play) { AppNavigation(s.onboarded, open) { destination.value = null } } }
+                WingmanTheme(s.theme) { Intro(play) { AppNavigation(s.onboarded, open, updater::update) { destination.value = null } } }
             }
         }
     }
@@ -79,8 +80,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        destination.value = intent.getStringExtra(OPEN)
+        destination.value = asked(intent)
     }
 
-    companion object { const val OPEN = "open" }
+    /** Any app can start this one, so only what Wingman's own notifications ask for counts. */
+    private fun asked(intent: Intent) = intent.getStringExtra(OPEN)?.takeIf { it == UPDATES || it == UPDATE_NOW }
+
+    companion object {
+        const val OPEN = "open"
+        const val UPDATES = "update"
+        const val UPDATE_NOW = "update-now"
+    }
 }

@@ -15,11 +15,13 @@ class UpdateReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) return updater.replaced()
+        if (!updater.owns(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))) return
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_SUCCESS -> Unit // The new version speaks for itself.
             PackageInstaller.STATUS_PENDING_USER_ACTION -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)?.let(updater::confirm)
-            PackageInstaller.STATUS_FAILURE_ABORTED -> updater.failed(null, cancelled = true)
-            else -> updater.failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+            PackageInstaller.STATUS_FAILURE_ABORTED -> updater.failed(message, cancelled = message == null || message.startsWith("INSTALL_FAILED_ABORTED")) // Play Protect answers with this status too.
+            else -> updater.failed(message)
         }
     }
 }

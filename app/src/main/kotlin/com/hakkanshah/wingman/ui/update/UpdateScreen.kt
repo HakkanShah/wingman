@@ -2,6 +2,7 @@ package com.hakkanshah.wingman.ui.update
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -31,11 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,14 +113,16 @@ private fun rememberAsk(then: () -> Unit): () -> Unit {
     return { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else then() }
 }
 
-/** @param go start right away, because the user already tapped "Update now" in the notification. */
 @Composable
-fun UpdateScreen(go: Boolean, onBack: () -> Unit, vm: UpdateViewModel = hiltViewModel()) {
+fun UpdateScreen(onBack: () -> Unit, vm: UpdateViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var started by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(go) { if (go && !started) { started = true; vm.update() } }
-    val notify = rememberAsk { if (!SystemAccess.mayNotify(context)) SystemAccess.openOwnNotifications(context) }
+    val activity = LocalActivity.current
+    // Android stops showing its question after two refusals. Only then the settings are the way.
+    val notify = rememberAsk {
+        val canAskAgain = Build.VERSION.SDK_INT >= 33 && activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        if (!canAskAgain && !SystemAccess.mayNotify(context)) SystemAccess.openOwnNotifications(context)
+    }
     UpdateLayout(s, rememberUpdateAccess(), onBack, vm::check, vm::update, vm::cancel, vm::auto, { SystemAccess.openInstalls(context) }, notify)
 }
 
@@ -224,7 +225,7 @@ private fun Emblem(s: UpdateState, modifier: Modifier = Modifier) {
 @Composable
 private fun FillingButton(s: UpdateState, mayInstall: Boolean, onClick: () -> Unit) {
     val c = LocalWing.current
-    val waiting = s.checking || s.stage == Stage.INSTALLING
+    val waiting = s.stage == Stage.INSTALLING || (s.stage == Stage.CURRENT && s.checking)
     val fill by animateFloatAsState(if (s.stage == Stage.DOWNLOADING) s.progress else 1f, tween(Motion.QUICK), label = "fill")
     val solid = s.stage == Stage.AVAILABLE || s.stage == Stage.READY
     val text by animateColorAsState(if (solid) c.onAccent else c.text, tween(Motion.QUICK), label = "label")

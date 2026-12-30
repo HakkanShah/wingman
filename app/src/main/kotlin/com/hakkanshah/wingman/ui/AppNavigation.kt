@@ -31,11 +31,15 @@ import com.hakkanshah.wingman.ui.theme.Motion
 import com.hakkanshah.wingman.ui.update.UpdateScreen
 
 @Composable
-fun AppNavigation(onboarded: Boolean, open: String?, onOpened: () -> Unit) {
+fun AppNavigation(onboarded: Boolean, open: String?, onUpdateNow: () -> Unit, onOpened: () -> Unit) {
     val nav = rememberNavController()
     // Read once: finishing onboarding navigates by itself and must not rebuild the graph.
     val start = remember { if (onboarded) "home" else "onboarding" }
-    LaunchedEffect(open) { if (open != null) { if (onboarded) nav.navigate(open) { launchSingleTop = true }; onOpened() } }
+    LaunchedEffect(open) { 
+        if (open == null) return@LaunchedEffect
+        if (onboarded) { nav.navigate("update") { launchSingleTop = true }; if (open == MainActivity.UPDATE_NOW) onUpdateNow() }
+        onOpened()
+    }
     // Only the screen that has arrived may move on. A second tap during the slide would open things twice or go back too far.
     fun settled() = nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
     val back: () -> Unit = { if (settled()) nav.popBackStack() }
@@ -62,7 +66,7 @@ fun AppNavigation(onboarded: Boolean, open: String?, onOpened: () -> Unit) {
         composable("provider/{provider}") { e -> ProviderScreen(ProviderId.fromId(e.arguments!!.getString("provider")!!)!!, back) }
         composable("settings") { SettingsScreen(back, onProviders = { go("providers") }, onMore = { go("more") }, onUpdate = { go("update") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
         composable("more") { MoreSettingsScreen(back, onDiagnostics = { go("diagnostics") }) }
-        composable("update?go={go}", listOf(navArgument("go") { type = NavType.BoolType; defaultValue = false })) { e -> UpdateScreen(e.arguments!!.getBoolean("go"), back) }
+        composable("update") { UpdateScreen(back) }
         composable("diagnostics") { DiagnosticsScreen(back) }
     }
 }

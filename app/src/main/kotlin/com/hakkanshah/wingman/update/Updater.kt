@@ -11,6 +11,7 @@ import com.hakkanshah.wingman.capture.CaptureState
 import com.hakkanshah.wingman.core.ai.HttpClients
 import com.hakkanshah.wingman.core.update.Release
 import com.hakkanshah.wingman.core.update.ReleaseFeed
+import com.hakkanshah.wingman.ui.MainActivity
 import com.hakkanshah.wingman.ui.SystemAccess
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -21,6 +22,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -56,6 +61,12 @@ class Updater @Inject constructor(
     private val folder = File(context.noBackupFilesDir, "update")
     private val busy = Mutex()
     private var work: Job? = null
+
+    /** The download that is running, whoever asked for it. */
+    @Volatile private var fetching: Job? = null
+
+    /** The install that was handed to Android last. */
+    @Volatile private var session = -1
 
     /** The app is on screen, so it can speak for itself and need not send notifications. */
     @Volatile private var visible = false
@@ -102,7 +113,7 @@ class Updater @Inject constructor(
         if (work?.isActive == true) return
         work = scope.launch {
             _state.update { it.copy(checking = true, problem = null) }
-            try { busy.withLock { look() } } catch (_: IOException) { _state.update { it.copy(problem = NO_ANSWER) } } finally { _state.update { it.copy(checking = false) } }
+            try { busy.withLock { look() } } catch (_: IOException) { ensureActive(); _state.update { it.copy(problem = NO_ANSWER) } } finally { _state.update { it.copy(checking = false) } }
         }
     }
 
@@ -112,13 +123,13 @@ class Updater @Inject constructor(
         if (_state.value.checking) work?.cancel() else if (work?.isActive == true) return
         val r = _state.value.release?.takeIf { it.newerThan(BuildConfig.VERSION_NAME) } ?: return
         work = scope.launch {
-            _state.update { it.copy(problem = null) }
             try {
                 busy.withLock {
+                    _state.update { it.copy(problem = null) }
                     fetch(r)
                     when {
                         // The user has gone elsewhere meanwhile. Android would not show its question now.
-                        !visible && !quiet() -> notices.ready(r)
+                        !visible && !quiet() -> { store.announced = r.version; notices.ready(r) }
                         !SystemAccess.mayInstall(context) -> { store.wanted = true; SystemAccess.openInstalls(context) }
                         else -> {
                             // Open again afterwards, but only for someone who is still here.
@@ -128,19 +139,27 @@ class Updater @Inject constructor(
                     }
                 }
             } catch (_: IOException) {
-                _state.update { it.copy(stage = if (file(r).exists()) Stage.READY else Stage.AVAILABLE, problem = "The download stopped. Check your connection and try again.") }
+                ensureActive()
+                _state.update { if (it.release != r) it else it.copy(stage = if (file(r).exists()) Stage.READY else Stage.AVAILABLE, problem = "The download stopped. Check your connection and try again.") }
             }
         }
     }
 
-    fun cancel() { if (_state.value.stage == Stage.DOWNLOADING) work?.cancel() }
+    fun cancel() {
+        if (_state.value.stage != Stage.DOWNLOADING) return
+        work?.cancel()
+        fetching?.cancel()
+    }
 
     /** Called now and then while the app is not in use. Returns false to be called again soon. */
     suspend fun background(): Boolean = busy.withLock {
         val r = look() ?: return true
         val quietly = store.auto && store.refused != r.version && quiet()
         val metered = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
-        if (store.auto && !metered) fetch(r)
+        if (store.auto && !metered) {
+            // Without the file there is still something to tell.
+            try { fetch(r) } catch (_: IOException) { currentCoroutineContext().ensureActive() }
+        }
         if (quietly && _state.value.stage == Stage.READY) {
             // Replacing the app closes it, so wait until nobody is looking at it or at a chat it helps in.
             if (visible || capture.chat.value != null) return false
@@ -166,19 +185,26 @@ class Updater @Inject constructor(
     private suspend fun fetch(r: Release) {
         val to = file(r)
         val before = _state.value.stage
+        // Everything may have been erased meanwhile. Then there is nothing left to report on.
+        fun move(change: (UpdateState) -> UpdateState) = _state.update { if (it.release != r) it else change(it) }
         try {
             val there = withContext(Dispatchers.IO) { folder.mkdirs(); ReleaseFeed.matches(to, r) }
             if (!there) {
-                _state.update { it.copy(stage = Stage.DOWNLOADING, progress = 0f) }
+                move { it.copy(stage = Stage.DOWNLOADING, progress = 0f) }
                 var last = 0
-                feed.download(r, to) { p -> val now = (p * 100).toInt(); if (now != last) { last = now; _state.update { it.copy(progress = p) } } }
+                coroutineScope {
+                    val download = async { feed.download(r, to) { p -> val now = (p * 100).toInt(); if (now != last) { last = now; move { it.copy(progress = p) } } } }
+                    fetching = download
+                    download.await()
+                }
             }
-            _state.update { it.copy(stage = Stage.READY) }
+            move { it.copy(stage = Stage.READY) }
         } catch (e: CancellationException) {
-            _state.update { it.copy(stage = Stage.AVAILABLE) }
-            throw e
+            move { it.copy(stage = Stage.AVAILABLE) }
+            currentCoroutineContext().ensureActive()
+            throw IOException("Cancelled", e) // Only the download was, not what it was for.
         } catch (e: IOException) {
-            _state.update { it.copy(stage = if (before == Stage.READY) Stage.AVAILABLE else before) }
+            move { it.copy(stage = if (before == Stage.READY) Stage.AVAILABLE else before) }
             throw e
         }
     }
@@ -188,18 +214,20 @@ class Updater @Inject constructor(
         _state.update { it.copy(stage = Stage.INSTALLING) }
         val installer = context.packageManager.packageInstaller
         try {
-            installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
                 setSize(r.size)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
-            installer.openSession(installer.createSession(params)).use { session ->
-                session.openWrite("wingman", 0, r.size).use { out -> file(r).inputStream().use { it.copyTo(out) }; session.fsync(out) }
+            val id = installer.createSession(params)
+            session = id
+            installer.mySessions.filter { it.sessionId != id }.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+            installer.openSession(id).use { s ->
+                s.openWrite("wingman", 0, r.size).use { out -> file(r).inputStream().use { it.copyTo(out) }; s.fsync(out) }
                 // Android fills in the result, so this one has to be mutable. It is addressed to our own receiver only.
                 val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val answer = PendingIntent.getBroadcast(context, 0, Intent(context, UpdateReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or mutable)
-                session.commit(answer.intentSender)
+                s.commit(answer.intentSender)
             }
         } catch (e: IOException) {
             failed(e.message)
@@ -207,6 +235,9 @@ class Updater @Inject constructor(
             failed(e.message)
         }
     }
+
+    /** Whether an answer is about the current install. One that was given up also answers, later. */
+    fun owns(id: Int) = session == -1 || id == session
 
     /** Android wants the user to confirm the install. */
     fun confirm(question: Intent) {
@@ -240,10 +271,10 @@ class Updater @Inject constructor(
         val r = store.release?.takeIf { it.version == BuildConfig.VERSION_NAME } ?: return
         notices.updated(r)
         // Allowed because Wingman may display over other apps. If it is not, the notification is the way back.
-        if (mine && SystemAccess.check(context).overlay) runCatching { context.startActivity(notices.open("update")) }
+        if (mine && SystemAccess.check(context).overlay) runCatching { context.startActivity(notices.open(MainActivity.UPDATES)) }
     }
 
-    fun clear() { work?.cancel(); folder.deleteRecursively(); store.clear(); _state.value = initial() }
+    fun clear() { work?.cancel(); fetching?.cancel(); folder.deleteRecursively(); store.clear(); _state.value = initial() }
 
     private companion object {
         const val RECENT = 15 * 60_000L

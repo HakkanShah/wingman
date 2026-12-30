@@ -13,7 +13,7 @@ import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 
-/** Deletes messages past the retention period once a day. The only periodic work in the app. */
+/** Deletes messages past the retention period once a day. */
 @HiltWorker
 class RetentionWorker @AssistedInject constructor(
     @Assisted context: Context,

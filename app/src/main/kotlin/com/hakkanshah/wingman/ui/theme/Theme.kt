@@ -80,7 +80,7 @@ object Space {
     val tight = 8.dp
     val snug = 12.dp
     val base = 16.dp
-    /** From the side of the screen to every heading, card, field and round button. */
+    /** From the side of the screen to every heading, card, field and icon. */
     val edge = 20.dp
     /** From the side of a card to everything on it. Section titles stand on the same line. */
     val inset = 18.dp

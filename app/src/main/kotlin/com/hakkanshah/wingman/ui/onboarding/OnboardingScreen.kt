@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import com.hakkanshah.wingman.ui.components.underTitle
 import com.hakkanshah.wingman.ui.components.inset
-import com.hakkanshah.wingman.ui.components.RoundAction
+import com.hakkanshah.wingman.ui.components.TopAction
 import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.brand.AppLogo
@@ -179,7 +179,7 @@ private fun appNames(s: Settings) = SUPPORTED_APPS.filter { (_, p) -> s.enabledP
 @Composable
 private fun Progress(step: Int, back: (() -> Unit)?) = Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = Space.tight).heightIn(min = 44.dp), Arrangement.spacedBy(Space.base), Alignment.CenterVertically) {
     val c = LocalWing.current
-    if (back != null) RoundAction(Icons.Back, "Back", onClick = back) else Wordmark(112.dp)
+    if (back != null) TopAction(Icons.Back, "Back", onClick = back) else Wordmark(112.dp)
     Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Step ${step + 1} of $STEPS" }, Arrangement.spacedBy(6.dp)) {
         repeat(STEPS) { i ->
             val done by animateFloatAsState(if (i <= step) 1f else 0f, tween(Motion.TRAVEL, easing = Motion.level), label = "progress")

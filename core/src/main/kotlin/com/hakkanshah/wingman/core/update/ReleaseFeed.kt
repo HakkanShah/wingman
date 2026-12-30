@@ -5,7 +5,9 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -47,9 +49,12 @@ class ReleaseFeed(private val repository: String, http: OkHttpClient) {
     /** Fetches the APK into [to]. A file that is not exactly the published one is thrown away. */
     suspend fun download(release: Release, to: File, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val part = File(to.path + ".part")
+        val call = http.newCall(Request.Builder().url(release.url).header("User-Agent", "Wingman").build())
+        // Reading waits for the network and does not notice a cancellation by itself. Closing the call wakes it.
+        val watch = launch { try { awaitCancellation() } finally { call.cancel() } }
         try {
             val sum = MessageDigest.getInstance("SHA-256")
-            http.newCall(Request.Builder().url(release.url).header("User-Agent", "Wingman").build()).execute().use { r ->
+            call.execute().use { r ->
                 if (!r.isSuccessful) throw IOException("The download answered ${r.code}")
                 r.body.byteStream().use { input ->
                     part.outputStream().use { out ->
@@ -70,7 +75,11 @@ class ReleaseFeed(private val repository: String, http: OkHttpClient) {
             }
             if (hex(sum) != release.sha256) throw IOException("The file is not the one that was published")
             if (!part.renameTo(to)) throw IOException("The file could not be saved")
+        } catch (e: IOException) {
+            ensureActive()
+            throw e
         } finally {
+            watch.cancel()
             part.delete()
         }
     }

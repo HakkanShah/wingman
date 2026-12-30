@@ -7,6 +7,12 @@ import com.hakkanshah.wingman.core.update.compareVersions
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -82,5 +88,15 @@ class UpdateTest {
             assertFalse(file.exists())
             assertFalse(File(file.path + ".part").exists())
         }
+    }
+
+    @Test fun cancellingDoesNotWaitForTheNetwork() = runBlocking {
+        server.enqueue(MockResponse.Builder().body(Buffer().write(apk)).throttleBody(1000, 1, TimeUnit.SECONDS).build())
+        val job = launch(Dispatchers.Default) { feed.download(release(), file) {} }
+        delay(700)
+        val before = System.nanoTime()
+        job.cancelAndJoin()
+        assertTrue(System.nanoTime() - before < 1_000_000_000)
+        assertFalse(File(file.path + ".part").exists())
     }
 }

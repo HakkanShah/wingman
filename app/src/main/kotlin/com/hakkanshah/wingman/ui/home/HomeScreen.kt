@@ -5,7 +5,7 @@ import com.hakkanshah.wingman.ui.theme.WingmanTheme
 import com.hakkanshah.wingman.ui.components.pane
 import com.hakkanshah.wingman.ui.components.backdrop
 import com.hakkanshah.wingman.ui.components.Arriving
-import com.hakkanshah.wingman.ui.components.RoundAction
+import com.hakkanshah.wingman.ui.components.TopAction
 import com.hakkanshah.wingman.ui.components.Page
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
@@ -101,7 +101,7 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically) {
             Wordmark(122.dp)
             Spacer(Modifier.weight(1f))
-            RoundAction(Icons.Settings, "Settings", onClick = onSettings)
+            TopAction(Icons.Settings, "Settings", onClick = onSettings)
         }
         Arriving(s.takeIf { it.loaded }) { s -> Page(arrangement = LastAtBottom) {
             // The headline says the one thing that matters now, and the button under it fixes it.

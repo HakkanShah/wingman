@@ -47,11 +47,11 @@ class UpdateNotices @Inject constructor(@ApplicationContext private val context:
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (news.isEmpty()) text else "$text\n\n$news"))
-            .setContentIntent(tap("update"))
+            .setContentIntent(tap(MainActivity.UPDATES))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-        if (action != null) n.addAction(0, action, tap("update?go=true"))
+        if (action != null) n.addAction(0, action, tap(MainActivity.UPDATE_NOW))
         manager.notify(ID, n.build())
     }
 
