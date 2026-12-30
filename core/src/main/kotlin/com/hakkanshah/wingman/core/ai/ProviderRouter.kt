@@ -158,6 +158,6 @@ class ProviderRouter(
 
     private companion object {
         const val MAX_TRIES = 2
-        const val SHORT_WAIT_MS = 20_000L
+        const val SHORT_WAIT_MS = 5_000L
     }
 }

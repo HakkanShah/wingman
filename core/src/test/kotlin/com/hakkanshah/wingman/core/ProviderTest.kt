@@ -152,14 +152,14 @@ class ProviderTest {
     private fun waiting(m: Map<ProviderId, Fake>) = ProviderRouter({ m.getValue(it) }, health, usage, { time }, pause = { waits += it; time += it })
 
     @Test fun `a short limit is waited out once`() = runTest {
-        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), "ok"))
+        val groq = Fake(mutableListOf(LlmError.RateLimited(4_000), "ok"))
         assertEquals("ok", waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req) { it }.value)
-        assertEquals(listOf(12_250L), waits)
+        assertEquals(listOf(4_250L), waits)
         assertEquals(2, groq.calls)
     }
 
     @Test fun `a second limit is passed on instead of asking again and again`() = runTest {
-        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), LlmError.RateLimited(9_000), "never"))
+        val groq = Fake(mutableListOf(LlmError.RateLimited(4_000), LlmError.RateLimited(9_000), "never"))
         val e = runCatching { waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req) { it } }.exceptionOrNull() as NoProviderException
         assertEquals(time + 9_000, e.retryAt)
         assertEquals(2, groq.calls)
@@ -179,13 +179,13 @@ class ProviderTest {
     }
 
     @Test fun `nothing is sent after the wait when nobody wants it any more`() = runTest {
-        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), "stale"))
+        val groq = Fake(mutableListOf(LlmError.RateLimited(4_000), "stale"))
         assertTrue(runCatching { waiting(mapOf(ProviderId.GROQ to groq)).run("1", order.take(1), req, wanted = { false }) { it } }.exceptionOrNull() is NoProviderException)
         assertEquals(1, groq.calls)
     }
 
     @Test fun `a limited background request neither waits nor holds up a reply`() = runTest {
-        val groq = Fake(mutableListOf(LlmError.RateLimited(12_000), "reply")); val r = waiting(mapOf(ProviderId.GROQ to groq))
+        val groq = Fake(mutableListOf(LlmError.RateLimited(4_000), "reply")); val r = waiting(mapOf(ProviderId.GROQ to groq))
         assertTrue(runCatching { r.run("summary", order.take(1), req, background = true) { it } }.exceptionOrNull() is NoProviderException)
         assertEquals("reply", r.run("reply", order.take(1), req) { it }.value)
         assertTrue(waits.isEmpty())

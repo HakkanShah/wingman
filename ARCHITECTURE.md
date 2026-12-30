@@ -61,7 +61,7 @@ Replies are cached by a stamp of what would make them wrong: the newest message,
 Free plans count tokens per minute. On Groq that is 8,000 for the default model, and the answer's token limit appears to be reserved up front, so three things keep requests apart:
 
 - `LlmRequest.answerTokens` says what the replies themselves need. For gpt-oss on Groq the limit is that plus room to think. If an answer is ever cut off, that model gets the full limit until the app restarts.
-- When every provider is busy and one is free again within 20 seconds, the router waits and asks it once more. Longer limits go back to the caller.
+- When every provider is busy and one is free again within 5 seconds, the router waits and asks it once more. Longer limits go back to the caller, where the line shows a countdown and tries once more.
 - Background summaries (`background = true`) wait for a `Lull`, 75 seconds without a request for a reply, and never wait for or cool down a provider. `Summarizer` caps the messages it sends.
 
 Plain HTTP is only allowed to private network addresses.

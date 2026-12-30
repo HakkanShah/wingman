@@ -20,7 +20,7 @@ Suggest before I ask
 
 Fewer "at their limit" messages
 - Each reply asks for less of your free plan, so more of them fit into a minute.
-- When your provider is full for up to 20 seconds, Wingman waits and then writes the reply, instead of telling you to try again.
+- When your provider is full for a few seconds, Wingman simply waits and then writes the reply.
 - The chat summary no longer takes the room your next reply needs. It is written once you haven't asked for a reply for over a minute.
 - If a new message arrives while a suggestion is still waiting its turn, the old one is dropped and costs nothing.
 
