@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wingman: a better reply, one tap away</title>
+<meta name="description" content="Wingman suggests replies inside WhatsApp, WhatsApp Business and Telegram, in the way you write. You choose, you press send. Free for Android.">
+<link rel="canonical" href="https://hakkanshah.github.io/wingman/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Wingman: a better reply, one tap away">
+<meta property="og:description" content="Replies inside WhatsApp and Telegram, in the way you write. You choose, you press send. Free for Android.">
+<meta property="og:url" content="https://hakkanshah.github.io/wingman/">
+<meta property="og:image" content="https://hakkanshah.github.io/wingman/assets/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#e8e8eb">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/archivo-semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/phone.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a href="#main" class="brand" aria-label="Wingman, back to top"><img src="assets/wordmark-dark.svg" alt="Wingman" width="138" height="18"></a>
+  <nav aria-label="Sections"><a href="#film">Film</a><a href="#modes">Modes</a><a href="#privacy">Privacy</a><a href="#install">Install</a></nav>
+  <a class="get small" data-download href="https://github.com/HakkanShah/wingman/releases/latest">Download</a>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="words">
+      <h1>Stuck on a reply? Tap the&nbsp;<span class="w"><span class="sr">W</span><svg viewBox="0 0 118.3 88" aria-hidden="true"></svg></span></h1>
+      <p class="lead">Wingman reads the chat you have open and hands you a reply that sounds like you. Pick one, change it if you like, and press send yourself.</p>
+      <div class="act">
+        <a class="get" data-download href="https://github.com/HakkanShah/wingman/releases/latest">Download for Android</a>
+        <p class="fine"><span data-version>Latest version</span><br>Android 10 or later</p>
+      </div>
+      <ul class="apps" aria-label="Works in">
+        <li><img src="assets/whatsapp.svg" alt="" width="30" height="30">WhatsApp</li>
+        <li><img src="assets/business.svg" alt="" width="30" height="30">WhatsApp Business</li>
+        <li><img src="assets/telegram.svg" alt="" width="30" height="30">Telegram</li>
+      </ul>
+    </div>
+    <div class="try">
+      <div id="demo"></div>
+      <p id="hint" aria-live="polite">Go on, tap the W</p>
+    </div>
+  </section>
+
+  <section class="film" id="film">
+    <h2>Half a minute with Wingman</h2>
+    <div class="reel"><video id="reel" controls playsinline preload="none" poster="assets/film-wide.jpg" width="1920" height="1080" aria-label="Wingman product film, 32 seconds, music only"><source src="assets/wingman-wide.mp4" type="video/mp4"></video><button id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.2 1.3-1.9 2.3-1.3l9.6 6.3c1 .6 1 2 0 2.6l-9.6 6.3c-1 .7-2.3 0-2.3-1.2z"/></svg>Play film</button></div>
+  </section>
+
+  <section class="modes" id="modes">
+    <div class="ask">
+      <h2>One message, nine ways to answer</h2>
+      <p>Hold the W and turn the wheel. Wingman remembers the mode you like for each chat.</p>
+      <div class="talk"><p class="said">dinner at 8 tonight? that new place</p><p class="answer" id="answer" aria-live="polite"></p></div>
+    </div>
+    <div class="list" id="list" role="group" aria-label="Modes"></div>
+  </section>
+
+  <section class="real">
+    <div class="shots" id="know" role="img" aria-label="What Wingman remembers about one chat: she is vegetarian, you owe her for the movie tickets, she likes a window seat"></div>
+    <div class="notes">
+      <h2>It learns how you talk</h2>
+      <dl>
+        <dt>Knows the chat</dt><dd>Plans, names and running jokes stay in a memory for that person alone. Read it, change it or delete it.</dd>
+        <dt>Writes your way</dt><dd>Lowercase, Hinglish, slang or full sentences. It follows how you already write to them.</dd>
+        <dt>Stays out of the way</dt><dd>One small button. Drag it anywhere, or throw it to the bottom to hide it.</dd>
+        <dt>Keeps itself fresh</dt><dd>New versions come from GitHub and can install by themselves.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="privacy" id="privacy">
+    <h2>Your chats are yours. Here is exactly where they go.</h2>
+    <div class="where">
+      <div><h3>Stays on your phone</h3><p>Your chat history, memories and API keys, all encrypted. Wingman has no server, no account and no analytics.</p></div>
+      <div><h3>Leaves when you want a reply</h3><p>When you ask, or if you switch on automatic suggestions, recent messages and memory from that chat go to the AI provider you chose, with your own key. The app shows you the exact text. What the provider does with it depends on their terms.</p></div>
+      <div><h3>Never happens</h3><p>Wingman never presses send. It skips password fields and one-time codes, and only reads the apps you switch on.</p></div>
+    </div>
+    <a class="more" href="https://github.com/HakkanShah/wingman/blob/main/PRIVACY.md">Read the full privacy page</a>
+  </section>
+
+  <section class="install" id="install">
+    <div><h2>Set up in a few minutes</h2>
+      <p>Wingman isn't on the Play Store, so Android asks a few extra questions. The app shows each step as a short animation.</p>
+      <a class="get" data-download href="https://github.com/HakkanShah/wingman/releases/latest">Download for Android</a></div>
+    <ol>
+      <li><h3>Open the file</h3><p>Allow your browser to install apps if Android asks. Play Protect may warn you, because it doesn't know the app yet.</p></li>
+      <li><h3>Let it read the chat</h3><p>Turn on Wingman under Accessibility. If Android says it's restricted, open App info, tap the three dots and choose <b>Allow restricted settings</b>.</p></li>
+      <li><h3>Add an AI key</h3><p>Groq and Google Gemini both offer free ones, with daily limits. OpenRouter, Cloudflare and your own server work too.</p></li>
+      <li><h3>Open a chat and tap the W</h3><p>That's all. The next version can install itself.</p></li>
+    </ol>
+  </section>
+
+  <section class="last">
+    <h2>Say it better tonight</h2>
+    <a class="get" data-download href="https://github.com/HakkanShah/wingman/releases/latest">Download for Android</a>
+    <p class="fine" data-version>Latest version</p>
+  </section>
+</main>
+
+<footer>
+  <p class="made">Made with <svg viewBox="0 0 24 24" role="img" aria-label="love"><path d="M12 21S3 15.2 3 8.8A4.8 4.8 0 0 1 12 6.5 4.8 4.8 0 0 1 21 8.8C21 15.2 12 21 12 21z"/></svg> by <a href="https://hakkan.is-a.dev">Hakkan</a></p>
+  <p><a href="https://github.com/HakkanShah/wingman">GitHub</a><a href="https://github.com/HakkanShah/wingman/releases">All versions</a><a href="https://github.com/HakkanShah/wingman/issues">Report a problem</a></p>
+  <p class="legal">Replies shown on this page are samples. WhatsApp and Telegram are trademarks of their owners, who have nothing to do with this app.</p>
+</footer>
+<script src="assets/phone.js"></script><script src="assets/panes.js"></script><script src="assets/site.js"></script>
+</body>
+</html>
