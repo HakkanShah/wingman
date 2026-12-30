@@ -48,6 +48,14 @@ class ReplyTest {
 
     @Test fun `user instruction sits in the task section`() = assertTrue(prompt("hi", instruction = "say no").substringAfter("## Task").contains("say no"))
 
+    @Test fun `the user's own last message is followed up and never answered`() {
+        val ctx = ContextAssembler().assemble(ContextInput("Rohan", false, listOf(msg("look at this", at = 1, id = 1), msg("going out today?", out = true, at = 2, id = 2)), now = 3))
+        val (rules, asked) = PromptBuilder.build(ReplyRequest(ctx, task = ReplyTask.Continue), b).map { it.text }
+        assertTrue(rules.contains("Never answer, agree with or react to the user's own message"))
+        val task = asked.substringAfter("## Task")
+        assertTrue(task.contains("The user spoke last")); assertFalse(task.contains("reply to the last thing THEM said"))
+    }
+
     @Test fun `boundaries are not predictable`() = assertNotEquals(PromptBuilder.newBoundary(), PromptBuilder.newBoundary())
 
     private val ticket = InsertionTicket(1, "com.whatsapp", "Rohan")

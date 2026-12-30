@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman
 
+import com.hakkanshah.wingman.core.context.Tone
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -124,6 +125,17 @@ class ReplyEngineTest {
         chat("dinner at 8 tonight?", "hello??")
         assertTrue(engine.board(id) == null)
         assertFalse(engine.generate(id, ReplyOptions()) {}.cached)
+        assertEquals(2, fake.requests.size)
+    }
+
+    @Test fun goingBackToAnEarlierModeCostsNothing() = runBlocking {
+        ready()
+        val id = chat("dinner at 8 tonight?")
+        engine.generate(id, ReplyOptions(Tone.NATURAL)) {}
+        db.conversations().setTone(id, Tone.FUNNY.name)
+        assertFalse(engine.generate(id, ReplyOptions(Tone.FUNNY)) {}.cached)
+        db.conversations().setTone(id, Tone.NATURAL.name)
+        assertTrue(engine.generate(id, ReplyOptions(Tone.NATURAL)) {}.cached)
         assertEquals(2, fake.requests.size)
     }
 

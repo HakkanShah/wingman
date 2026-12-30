@@ -9,7 +9,8 @@ Writing a good reply takes the whole conversation into account, not just the las
 1. Reads the open chat in apps the user switched on, and optionally their notifications.
 2. Keeps a separate memory per chat: messages, a rolling summary, facts and promises, and how the user writes there.
 3. On request, suggests three different replies: the most natural, a shorter one, and a different angle.
-4. Types the chosen reply into the message box. The user sends it.
+4. Shows them one at a time in the floating button, which stretches to hold the reply, so that the chat stays readable.
+5. Types the chosen reply into the message box. The user sends it.
 
 ## Requirements
 
@@ -19,9 +20,10 @@ Writing a good reply takes the whole conversation into account, not just the las
 | Right chat | A reply is only inserted if the same chat is still open. Text the user had typed is replaced only by tapping a reply, and one tap on Undo puts it back. |
 | Separation | Chats with the same name are never merged. If Wingman cannot tell them apart it says so. |
 | Honesty | The app says where its history came from: seen on screen, notifications only, or imported. |
+| Space | Only one reply is on screen at a time. The modes and changes are a small wheel that opens on request and closes by itself. Gestures are explained once per user. |
 | Cost | No request per incoming message. Prompts stay within a chosen budget. Reopening a chat with nothing new costs nothing. Daily limits per provider. |
 | Failure | Every provider error is explained in plain words with a next step. Configured fallbacks are tried in the user's order. |
-| Look | Black, off-white and one red. Soft, rounded shapes everywhere. Light and dark; over a chat the replies are dark unless the user chose the light theme. |
+| Look | Black, off-white and one red. Soft, rounded shapes everywhere. Light and dark. Over a chat everything is one piece of clear glass that moves like a drop; it is dark unless the user chose the light theme. |
 
 ## Languages
 

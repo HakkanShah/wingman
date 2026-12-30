@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -72,11 +73,11 @@ data class ListShot(override val caption: String, val title: String, val rows: L
 /** The three dots in the corner of a settings page, and then the menu they open. */
 data class MenuShot(override val caption: String, val title: String, val rows: List<String>, val item: String, val open: Boolean) : Shot
 data class DialogShot(override val caption: String, val question: String, val button: String) : Shot
-/** A chat: 0 a message arrives, 1 the button is tapped, 2 a reply is tapped, 3 it is in the message box. */
+/** A chat: 0 a message arrives, 1 the button is tapped, 2 the button holds a reply, 3 it is in the message box, 4 the button opens the modes. */
 data class ChatShot(override val caption: String, val stage: Int) : Shot
 
 object Guides {
-    val hello = listOf(ChatShot("A message comes in", 0), ChatShot("Tap the W", 1), ChatShot("Pick a reply", 2), ChatShot("Check it and send it yourself", 3))
+    val hello = listOf(ChatShot("A message comes in", 0), ChatShot("Tap the W", 1), ChatShot("Tap the reply, or swipe up for another", 2), ChatShot("Check it and send it yourself", 3), ChatShot("Hold the W to change the mode", 4))
     val reading = listOf(
         ListShot("Tap Downloaded apps", "Accessibility", listOf("Vision", "Hearing", "Downloaded apps"), 2),
         ListShot("Choose Wingman reply assistant", "Downloaded apps", listOf("Another app", "Wingman reply assistant"), 1),
@@ -175,7 +176,7 @@ private fun target(s: Shot): Pair<Dp, Dp>? = when (s) {
     is ListShot -> (if (s.switch) 214.dp else 226.dp) to BAR + ROW * s.target + ROW / 2
     is MenuShot -> if (s.open) 226.dp to 48.dp else 234.dp to 24.dp
     is DialogShot -> 224.dp to 188.dp
-    is ChatShot -> when (s.stage) { 1 -> 230.dp to 96.dp; 2 -> 232.dp to 82.dp; else -> null }
+    is ChatShot -> when (s.stage) { 1 -> 230.dp to 96.dp; 2 -> 120.dp to 84.dp; 4 -> 214.dp to 104.dp; else -> null }
 }
 
 @Composable
@@ -211,19 +212,22 @@ private fun SettingsPage(title: String, rows: List<String>, lit: Int?, switchAt:
 @Composable
 private fun ChatPage(stage: Int) {
     val c = LocalWing.current
-    val replies = listOf("5 more minutes, promise", "Start without me", "Define late")
     Box(Modifier.fillMaxSize().background(c.ground).padding(10.dp)) {
         Box(Modifier.clip(Soft.pill).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp)) { Mini("Running late?", c.text) }
-        AnimatedVisibility(stage < 2, Modifier.align(Alignment.TopEnd).offset(y = 62.dp), fadeIn(), fadeOut()) {
+        AnimatedVisibility(stage < 2 || stage == 3, Modifier.align(Alignment.TopEnd).offset(y = 62.dp), fadeIn(), fadeOut()) {
             Box(Modifier.size(42.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(23.dp)) }
         }
-        if (stage == 2) Column(Modifier.align(Alignment.TopEnd).offset(y = 42.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
-            replies.forEachIndexed { i, t ->
-                Box(Modifier.clip(Soft.pill).background(if (i == 0) c.accent else c.raised).padding(horizontal = 16.dp, vertical = 7.dp)) { Mini(t, if (i == 0) c.onAccent else c.text) }
+        if (stage == 2) Row(Modifier.align(Alignment.TopEnd).offset(y = 62.dp).height(42.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill).padding(start = 16.dp, end = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Mini("5 more minutes", Color.White)
+            Image(painterResource(R.drawable.ic_mark), null, Modifier.size(23.dp))
+        }
+        if (stage == 4) Column(Modifier.align(Alignment.TopEnd).offset(y = 38.dp).width(104.dp).clip(RoundedCornerShape(20.dp)).background(Ink).border(1.dp, c.muted, RoundedCornerShape(20.dp)).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            listOf("Short", "Funny", "Sarcastic").forEachIndexed { i, t ->
+                Box(Modifier.fillMaxWidth().height(28.dp).clip(Soft.pill).background(Color.White.copy(alpha = if (i == 1) .2f else 0f)), Alignment.Center) { Mini(t, if (i == 1) c.accent else Color.White.copy(alpha = .6f)) }
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).clip(Soft.pill).background(c.raised).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (stage == 3) Mini(replies[0], c.text) else Mini("Message", c.muted)
+            if (stage == 3) Mini("5 more minutes", c.text) else Mini("Message", c.muted)
         }
     }
 }

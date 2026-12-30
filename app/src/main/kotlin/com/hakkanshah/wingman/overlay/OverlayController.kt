@@ -2,6 +2,8 @@ package com.hakkanshah.wingman.overlay
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Dialog
+import android.view.ViewGroup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,6 +15,11 @@ import android.widget.LinearLayout
 import android.view.inputmethod.InputMethodManager
 import android.util.DisplayMetrics
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import android.os.Build
 import android.provider.Settings.canDrawOverlays
 import android.view.Gravity
@@ -57,7 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Owns the floating button and the replies that fan out from it. Uses an ordinary overlay window when the user granted
+ * Owns the floating button and the one line a reply is shown in. Uses an ordinary overlay window when the user granted
  * "display over other apps", and the accessibility service's own overlay otherwise, so revoking that
  * permission changes the window type instead of breaking the feature.
  */
@@ -81,19 +88,26 @@ class OverlayController @Inject constructor(
     /** Set when the user throws the bubble away. Cleared once they leave the messaging app. */
     private var dismissed = false
 
+    /** A finger is still down on the button after holding it, and what it is doing. */
+    private var holding = false
+    private var veiled = false
+    private val thumb = mutableStateOf<Thumb?>(null)
+    /** How far down the screen the button's own coordinates start. */
+    private var statusBar = 0
+
     private var panel: Panel? = null
     private var opening = false
-    private class Panel(val chat: ActiveChat, val root: View, val params: LayoutParams, val owner: OverlayOwner, val session: ReplySession, val scope: CoroutineScope) {
+    private class Panel(val chat: ActiveChat, val root: View, val params: LayoutParams, val owner: OverlayOwner, val session: ReplySession, val scope: CoroutineScope, val glass: Dialog) {
+        var place = Place.BUTTON
+        var frost: ValueAnimator? = null
         var unregisterBack: () -> Unit = {}
         /** The messages on screen when they were last looked at. */
         var seen = chat.reading.messages
     }
 
     /** True while replies are on screen. */
-    val open get() = panel != null || peek != null
+    val open get() = panel != null
 
-    private var peek: Peek? = null
-    private class Peek(val chat: ActiveChat, val root: View, val params: LayoutParams, val owner: OverlayOwner)
     private var peekJob: Job? = null
     private var peekKey = ""
     /** The newest message already offered a reply, per chat, so that nothing is asked for twice. */
@@ -120,7 +134,6 @@ class OverlayController @Inject constructor(
 
     fun detach() {
         closePanel()
-        closePeek()
         peekJob?.cancel()
         hideBubble()
         dropNotice()
@@ -140,19 +153,13 @@ class OverlayController @Inject constructor(
             when {
                 c == null -> closeIfGone()
                 c.conversationId != p.chat.conversationId || c.reading.title != p.chat.reading.title -> closePanel()
+                // The user started typing, so the message box is theirs.
+                c.reading.draft != null && p.session.state.value.draft == null -> closePanel()
                 else -> {
-                    lift(p.root, p.params, c.floorY)
+                    settle(p)
                     val now = c.reading.messages
                     if (now != p.seen) { p.seen = now; p.scope.launch { if (p.session.chatMoved(now.lastOrNull()?.text) && panel === p) closePanel() } }
                 }
-            }
-            return
-        }
-        peek?.let { p ->
-            when {
-                c == null -> closeIfGone()
-                c.conversationId != p.chat.conversationId || c.reading.title != p.chat.reading.title || c.reading.draft != null || c.reading.messages.lastOrNull()?.text != p.chat.reading.messages.lastOrNull()?.text || !settings.peek -> closePeek()
-                else -> lift(p.root, p.params, c.floorY)
             }
             return
         }
@@ -175,9 +182,23 @@ class OverlayController @Inject constructor(
     /** Distance from the bottom of the screen to just above the message box or the keyboard. */
     private fun above(floorY: Int): Int = (displayHeight() - floorY).coerceIn(0, displayHeight() * 2 / 3) + (6 * density).toInt()
 
+    /** Learns where the button's coordinates start. It differs between phones, and only the button itself can tell. */
+    private fun measure() {
+        val b = bubble ?: return
+        val p = bubbleParams ?: return
+        if (!b.isAttachedToWindow || b.height == 0) return
+        val at = IntArray(2)
+        b.rootView.getLocationOnScreen(at)
+        // Pressing shrinks the button around its middle, which would count as an offset.
+        statusBar = (at[1] - p.y - (b.height * (1 - b.scaleY) / 2).toInt()).coerceIn(0, (120 * density).toInt())
+    }
+
     @SuppressLint("RtlHardcoded")
     private fun showBubble() {
-        if (bubble != null) return
+        bubble?.let { b ->
+            if (veiled && !holding) { veiled = false; b.alpha = 1f }
+            return
+        }
         val size = (settings.bubbleSizeDp * density).toInt()
         val (w, h) = screen()
         val p = params(size, size, LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply {
@@ -187,6 +208,13 @@ class OverlayController @Inject constructor(
         }
         val view = BubbleView(context, object : BubbleView.Events {
             override fun tap() = openPanel()
+            override fun hold() { holding = true; openPanel(modes = true) }
+            override fun slide(y: Float) { thumb.value = Thumb(y, false) }
+            override fun letGo(y: Float) {
+                holding = false
+                thumb.value = Thumb(y, true)
+                if (panel != null) hideBubble()
+            }
             override fun dragStart() = showDismissTarget()
             override fun drag(dx: Float, dy: Float) = moveBubble(dx, dy)
             override fun drop() = dropBubble()
@@ -208,10 +236,14 @@ class OverlayController @Inject constructor(
     private fun keepClear(floorY: Int) {
         val p = bubbleParams ?: return
         val view = bubble ?: return
-        val (_, h) = screen()
-        val limit = (minOf(floorY, h) - p.height - 12 * density).toInt()
-        val y = (settings.bubbleY * h).toInt().coerceAtMost(limit).coerceAtLeast((48 * density).toInt())
+        val y = clearY(floorY, p.height)
         if (y != p.y) { p.y = y; runCatching { windows.updateViewLayout(view, p) } }
+    }
+
+    private fun clearY(floorY: Int, size: Int): Int {
+        val (_, h) = screen()
+        val limit = (minOf(floorY, h) - size - 12 * density).toInt()
+        return (settings.bubbleY * h).toInt().coerceAtMost(limit).coerceAtLeast((48 * density).toInt())
     }
 
     private fun moveBubble(dx: Float, dy: Float) {
@@ -225,7 +257,7 @@ class OverlayController @Inject constructor(
         if (over != overTarget) {
             overTarget = over
             if (settings.haptics) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            dismissTarget?.setBackgroundColor(if (over) 0xFFFF3B1F.toInt() else 0xF00B0B0C.toInt())
+            (dismissTarget?.background as? GradientDrawable)?.setColor(if (over) 0xFFFF3B1F.toInt() else 0xF00B0B0C.toInt())
             (dismissTarget as? TextView)?.setTextColor(if (over) 0xFF0B0B0C.toInt() else 0xFFF6F6F4.toInt())
         }
     }
@@ -259,7 +291,8 @@ class OverlayController @Inject constructor(
             gravity = Gravity.CENTER
             textSize = 14f
             setTextColor(0xFFF6F6F4.toInt())
-            setBackgroundColor(0xF00B0B0C.toInt())
+            val r = 32 * density
+            background = GradientDrawable().apply { setColor(0xF00B0B0C.toInt()); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
         }
         val p = params(LayoutParams.MATCH_PARENT, (DISMISS_DP * density).toInt(), LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         p.gravity = Gravity.BOTTOM
@@ -272,6 +305,7 @@ class OverlayController @Inject constructor(
         bubble?.let { runCatching { windows.removeViewImmediate(it) } }
         bubble = null
         bubbleParams = null
+        veiled = false
     }
 
     /** Asks for a reply on its own, but only for a fresh message nobody has answered or started answering. */
@@ -295,84 +329,78 @@ class OverlayController @Inject constructor(
             // A bare "ok" or thumbs up is not worth a request. The button still answers it.
             if (!ReplyNeed.worthAsking(newest.text)) return@launch
             val tone = db.get().conversations().get(id)?.tone?.let { t -> Tone.entries.firstOrNull { it.name == t } } ?: settings.tone
-            // The answer stays cached, so opening all three afterwards costs nothing. A failure is silent: nobody asked.
-            val reply = try { engine.get().generate(id, ReplyOptions(tone)) {}.suggestions.firstOrNull() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            if (reply != null && panel == null && peek == null && chat?.conversationId == id) showPeek(chat ?: c, reply.text)
+            // All three are remembered, so the line that opens has them without another request. A failure is silent: nobody asked.
+            val options = ReplyOptions(tone)
+            val written = try { engine.get().generate(id, options) {} } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val now = chat
+            val h = host
+            if (written == null || written.suggestions.isEmpty() || h == null || panel != null || now?.conversationId != id || now.reading.draft != null) return@launch
+            engine.get().remember(id, options, written)
+            openPanel(h, now, unasked = true)
         }
-    }
-
-    private fun showPeek(c: ActiveChat, text: String) {
-        val h = host ?: return
-        val ticket = InsertionTicket(c.conversationId ?: return, c.reading.packageName, c.reading.title)
-        hideBubble()
-        val owner = OverlayOwner()
-        val root = FrameLayout(context)
-        val theme = overChat(settings.theme)
-        val compose = ComposeView(context).apply {
-            setContent { WingmanTheme(theme) {
-                // Counted from when it can be seen, not from when it was asked for.
-                LaunchedEffect(Unit) { delay(PEEK_STAYS_MS); closePeek() }
-                PeekLayout(text, onUse = { closePeek(); tick(root); engine.get().used(ticket.conversationId, text); insert(h, ticket, text) }, onMore = { closePeek(); openPanel() }, onDismiss = ::closePeek)
-            } }
-        }
-        root.addView(compose)
-        owner.install(root, compose)
-        val p = params(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, PANEL_FLAGS or LayoutParams.FLAG_NOT_FOCUSABLE)
-        p.gravity = Gravity.BOTTOM or Gravity.END
-        p.y = above((chat ?: c).floorY)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) p.fitInsetsTypes = 0
-        if (!add(root, p)) { owner.destroy(); sync(); return }
-        peek = Peek(c, root, p, owner)
     }
 
     /** A chat app can be dark on a light phone, and white cards glare there. Dark ones, like the button, sit well on both. */
     private fun overChat(chosen: ThemeMode) = if (chosen == ThemeMode.LIGHT) ThemeMode.LIGHT else ThemeMode.DARK
 
-    private fun closePeek() {
-        val p = peek ?: return
-        peek = null
-        runCatching { windows.removeViewImmediate(p.root) }
-        p.owner.destroy()
-        if (host != null) sync()
-    }
-
-    private fun openPanel() {
+    private fun openPanel(modes: Boolean = false) {
         val h = host ?: return
         if (panel != null || opening) return
         peekJob?.cancel()
-        bubble?.let { tick(it) }
+        bubble?.let { tick(it, if (modes) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.VIRTUAL_KEY) }
         opening = true
         scope?.launch {
             // The chat may have changed since it was last read, and replies for the previous one are worse than none.
             try { withTimeoutOrNull(2000) { h.current() } } finally { opening = false }
             val c = state.chat.value
-            if (c != null && host === h && panel == null) openPanel(h, c)
+            if (c != null && host === h && panel == null) openPanel(h, c, modes)
         }
     }
 
-    private fun openPanel(h: OverlayHost, c: ActiveChat) {
-        closePeek()
-        hideBubble()
+    /** @param unasked shown because of "Suggest before I ask", so it leaves by itself unless it is touched. */
+    private fun openPanel(h: OverlayHost, c: ActiveChat, modes: Boolean = false, unasked: Boolean = false) {
+        measure()
+        // A finger that holds the button and is about to turn the wheel must keep the view it landed on.
+        if (holding) bubble?.let { veiled = true; it.animate().cancel(); it.alpha = 0f } else hideBubble()
 
         val panelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val session = ReplySession(c, engine.get(), db.get(), panelScope, settings.tone, tip = settings.opens < TIPS, auto = settings.peek)
-        if (settings.opens < TIPS) scope?.launch { settingsStore.update { it.copy(opens = it.opens + 1) } }
+        val session = ReplySession(c, engine.get(), db.get(), panelScope, settings.tone, tip = !settings.guided, modesFirst = modes, auto = settings.peek)
         val owner = OverlayOwner()
+        var touched = !unasked
         val root = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(e: MotionEvent): Boolean { touched = true; return super.dispatchTouchEvent(e) }
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) { if (event.action == KeyEvent.ACTION_UP) setTyping(false); return true }
                 return super.dispatchKeyEvent(event)
             }
         }
-        val actions = PanelActions(
+        val placed = mutableStateOf<Place?>(null)
+        val blurred = mutableStateOf(false)
+        thumb.value = if (holding) Thumb(0f, false) else null
+        val actions = LineActions(
             close = ::closePanel, use = { use(h, session, it) }, copy = { copy(session, it) }, providers = ::openProviders,
             tone = session::setTone, mode = session::setMode, language = session::setLanguage,
             typing = ::setTyping, instruction = session::setInstruction, write = { focusable(false); session.write() },
             retry = { session.generate() }, others = session::regenerate, refresh = session::refresh,
             hold = { t -> if (t != null) tick(root, HapticFeedbackConstants.LONG_PRESS); session.hold(t) }, twist = session::change,
+            step = { by -> tick(root, HapticFeedbackConstants.CLOCK_TICK); session.step(by) }, modes = session::setModes,
+            tick = { tick(root, HapticFeedbackConstants.CLOCK_TICK) },
+            place = { at -> panel?.let { frost(it, false); blurred.value = false; it.place = at; settle(it); placed.value = at } },
+            settled = { still -> panel?.let { blurred.value = frost(it, still) } },
         )
         val theme = overChat(settings.theme)
-        val compose = ComposeView(context).apply { setContent { WingmanTheme(theme) { ReplyPanel(session, actions) } } }
+        val right = settings.bubbleRight
+        val compose = ComposeView(context).apply {
+            setContent {
+                WingmanTheme(theme) {
+                    val s by session.state.collectAsState()
+                    // Counted from when it can be read, not from when it was asked for.
+                    if (unasked) LaunchedEffect(Unit) { delay(PEEK_STAYS_MS); if (!touched) closePanel() }
+                    if (s.tip && s.now != null) LaunchedEffect(Unit) { settingsStore.update { it.copy(guided = true) } }
+                    LineLayout(s, actions, right, thumb.value, shown = { it == placed.value }, blurred = blurred.value)
+                }
+            }
+        }
         root.addView(compose)
         owner.install(root, compose)
 
@@ -382,14 +410,75 @@ class OverlayController @Inject constructor(
         p.y = above(c.floorY)
         p.softInputMode = LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) p.fitInsetsTypes = 0
-        if (!add(root, p)) {
+        val glass = glass(root, p)
+        if (glass == null) {
             owner.destroy(); panelScope.cancel()
-            say("Android blocked Wingman's replies. Check its permissions.")
+            if (!unasked) say("Android blocked Wingman's replies. Check its permissions.")
             sync()
             return
         }
-        panel = Panel(c, root, p, owner, session, panelScope).also { it.unregisterBack = registerBack(root) }
+        panel = Panel(c, root, p, owner, session, panelScope, glass).also { it.unregisterBack = registerBack(root) }
     }
+
+    /**
+     * A bare window for the glass. It is a [Dialog] because only that lets an app ask for the screen behind its window
+     * to be blurred, and only within the window's own rounded outline.
+     */
+    private fun glass(root: View, p: LayoutParams): Dialog? = runCatching {
+        Dialog(context, android.R.style.Theme_Translucent_NoTitleBar).apply {
+            setCancelable(false)
+            setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            window!!.apply {
+                setBackgroundDrawable(GradientDrawable().apply { setColor(0); cornerRadius = 28 * density })
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setDecorFitsSystemWindows(false)
+                attributes = p
+            }
+            show()
+        }
+    }.getOrNull()
+
+    /** @return whether this phone blurs behind windows. Many do not, and battery saver switches it off. */
+    private fun frost(p: Panel, on: Boolean): Boolean {
+        p.frost?.cancel()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !windows.isCrossWindowBlurEnabled) return false
+        val w = p.glass.window ?: return false
+        if (!on) { w.setBackgroundBlurRadius(0); return false }
+        p.frost = ValueAnimator.ofInt(1, (22 * density).toInt()).apply {
+            duration = Motion.QUICK.toLong()
+            addUpdateListener { a -> if (panel === p) runCatching { w.setBackgroundBlurRadius(a.animatedValue as Int) } }
+            start()
+        }
+        return true
+    }
+
+    /** Puts the window where its content belongs, now and whenever the chat underneath moves. */
+    @SuppressLint("RtlHardcoded")
+    private fun settle(p: Panel) {
+        val c = chat ?: p.chat
+        val q = p.params
+        val before = listOf(q.width, q.gravity, q.x, q.y)
+        val size = (settings.bubbleSizeDp * density).toInt()
+        val side = if (settings.bubbleRight) Gravity.RIGHT else Gravity.LEFT
+        val top = clearY(c.floorY, size)
+        q.x = (4 * density).toInt()
+        q.width = LayoutParams.WRAP_CONTENT
+        when (p.place) {
+            // Grows upwards from where the button was.
+            Place.BUTTON -> { q.gravity = Gravity.BOTTOM or side; q.y = displayHeight() - onScreen(top) - size }
+            // The middle line of the wheel sits where the button was, as far as the screen allows.
+            Place.WHEEL -> {
+                val height = (WHEEL_DP * density).toInt()
+                val lens = onScreen(top) + size / 2 - (WHEEL_ROW.value * 2.5f * density).toInt()
+                q.gravity = Gravity.BOTTOM or side
+                q.y = displayHeight() - lens.coerceAtMost(minOf(c.floorY, displayHeight()) - height - (8 * density).toInt()).coerceAtLeast((36 * density).toInt()) - height
+            }
+            Place.ABOVE -> { q.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; q.x = 0; q.width = screen().first - (16 * density).toInt(); q.y = above(c.floorY) }
+        }
+        if (before != listOf(q.width, q.gravity, q.x, q.y)) p.glass.window?.attributes = q
+    }
+
+    /** The button's window is placed below the status bar and the glass from the top of the screen. */
+    private fun onScreen(y: Int): Int = y + statusBar
 
     private fun tick(view: View, kind: Int = HapticFeedbackConstants.VIRTUAL_KEY) { if (settings.haptics) view.performHapticFeedback(kind) }
 
@@ -399,7 +488,7 @@ class OverlayController @Inject constructor(
     }
 
     /** Screens can read as empty for an instant while they redraw, so wait before giving up on the chat. */
-    private fun closeIfGone() { scope?.launch { delay(600); if (chat == null) { closePanel(); closePeek() } } }
+    private fun closeIfGone() { scope?.launch { delay(600); if (chat == null) { closePanel() } } }
 
     private fun setTyping(on: Boolean) {
         val p = panel ?: return
@@ -411,7 +500,7 @@ class OverlayController @Inject constructor(
         val p = panel ?: return
         p.params.flags = if (on) p.params.flags and LayoutParams.FLAG_NOT_FOCUSABLE.inv() else p.params.flags or LayoutParams.FLAG_NOT_FOCUSABLE
         if (!on) context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(p.root.windowToken, 0)
-        runCatching { windows.updateViewLayout(p.root, p.params) }
+        p.glass.window?.attributes = p.params
     }
 
     /** From Android 13 the back gesture goes to a callback instead of arriving as a key press. */
@@ -426,9 +515,12 @@ class OverlayController @Inject constructor(
     private fun closePanel() {
         val p = panel ?: return
         panel = null
+        // Closed on purpose, so the same message should not bring it back by itself.
+        p.chat.conversationId?.let { id -> p.session.answered?.let { peeked[id] = it } }
         p.session.close()
         p.unregisterBack()
-        runCatching { windows.removeViewImmediate(p.root) }
+        p.frost?.cancel()
+        runCatching { p.glass.dismiss() }
         p.owner.destroy()
         p.scope.cancel()
         if (host != null) sync()
@@ -470,7 +562,7 @@ class OverlayController @Inject constructor(
         fun label(s: String, color: Int) = TextView(context).apply { text = s; textSize = 15f; setTextColor(color); setPadding(pad, pad * 3 / 4, pad, pad * 3 / 4) }
         val view = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xFF0B0B0C.toInt())
+            background = GradientDrawable().apply { setColor(0xE6141417.toInt()); cornerRadius = 28 * density; setStroke(density.toInt().coerceAtLeast(1), 0x40FFFFFF) }
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             addView(label(message, 0xFFF6F6F4.toInt()), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             if (action != null) addView(label(action, 0xFFFF6147.toInt()).apply { typeface = Typeface.DEFAULT_BOLD; isClickable = true; setOnClickListener { dropNotice(); onAction() } })
@@ -495,7 +587,8 @@ class OverlayController @Inject constructor(
 
     private companion object {
         const val DISMISS_DP = 84
-        const val TIPS = 3
+        /** The five lines of the wheel and the row of buttons under them. */
+        const val WHEEL_DP = 252
         const val PEEK_STAYS_MS = 10_000L
         const val PEEK_FRESH_MS = 6 * 3_600_000L
         const val PANEL_FLAGS = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED

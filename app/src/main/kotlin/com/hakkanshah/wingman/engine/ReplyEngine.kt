@@ -141,7 +141,8 @@ class ReplyEngine @Inject constructor(
     }
 
     /**
-     * Changes when the replies would have to change: a new message, or something the user set. Scrolling
+     * Changes when the replies would have to change: a new message, or something the user set. The mode is
+     * not part of it: it is in [ReplyOptions], so going back to an earlier mode finds its replies again. Scrolling
      * through old messages, a refreshed summary and the passing of time do not count.
      */
     private suspend fun stamp(id: Long): String {
@@ -150,7 +151,7 @@ class ReplyEngine @Inject constructor(
         val last = db.messages().recent(id, 1).lastOrNull()
         val notes = db.memories().of(id).filter { it.userEdited }.map { it.text }
         val order = providers.current().filter { it.usable }.map { "${it.id.id}/${it.model}/${it.temperature}" }
-        return listOf(last?.id, last?.text, c?.tone, s.tone, c?.preferences, notes, HistoryCoverage.of(db.messages().sources(id).toSet()), s.spice, s.replyLanguage, s.tokenBudget, order).joinToString("|").let { "${it.length}:${it.hashCode()}:${last?.id}" }
+        return listOf(last?.id, last?.text, c?.preferences, notes, HistoryCoverage.of(db.messages().sources(id).toSet()), s.spice, s.replyLanguage, s.tokenBudget, order).joinToString("|").let { "${it.length}:${it.hashCode()}:${last?.id}" }
     }
 
     fun remember(id: Long, options: ReplyOptions, r: GeneratedReplies) { boards.put(id, Board(r.stamp, options, r.suggestions)) }

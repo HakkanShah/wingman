@@ -44,7 +44,7 @@ The fixed instructions come first and the random marker last, so providers that 
 
 ## Not paying twice (`ReplyEngine`)
 
-Replies are cached by a stamp of what would make them wrong: the newest message, the user's settings, notes and tone for the chat, and the provider list. The prompt itself is not the key, because scrolling and summaries change it without changing the answer needed. A request belongs to the engine, not to the open panel, so it finishes when the panel closes and a second caller joins it. `Board` holds what was last on screen per chat. All of this is in memory only and lasts six hours at most.
+Replies are cached by a stamp of what would make them wrong: the newest message, the user's settings and notes for the chat, and the provider list. The mode is part of the request instead, so an earlier mode finds its replies again. The prompt itself is not the key, because scrolling and summaries change it without changing the answer needed. A request belongs to the engine, not to the open panel, so it finishes when the panel closes and a second caller joins it. `Board` holds what was last on screen per chat. All of this is in memory only and lasts six hours at most.
 
 ## Providers (`core/ai`)
 
@@ -56,15 +56,19 @@ To add a messaging app: implement `PlatformAdapter`, register it in `AdapterRegi
 
 ## Overlay
 
-The button is a plain `View` because it stays up for hours. The replies are Compose in their own window with their own lifecycle owner. That window wraps its content, sits just above the message box, and takes no focus, so the chat and its keyboard keep working. It becomes focusable only while the user types an instruction. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
+The button is a plain `View` because it stays up for hours. The replies are Compose in a window of their own with their own lifecycle owner. `LineLayout` decides where that window belongs (`Place`): grown from the button, centred on it for the wheel, or full width for an instruction or an error. `settle` moves it there and keeps it there when the chat moves. The window takes no focus, so the chat and its keyboard keep working. It becomes focusable only while the user types an instruction. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
 
-Tapping the button reads the screen again before anything is written (`OverlayHost.current`), because the last reading can be from the previous chat. While replies are open, `ReplySession.chatMoved` watches for a message that is really newer: replies still being written start over, finished ones get a "New message" line, and a message the user sent closes them.
+The glass has three parts. `Drop` is the movement: a spring that takes the shape from the button to its full size, and from one size to the next. `GLASS` is a small shader (Android 13 and later; older versions get a tint with a bright rim) that lights the edge. The blur behind it comes from the system: the window belongs to a `Dialog`, because only that lets an app ask for `setBackgroundBlurRadius`. Blur follows the window and not the shape, so `frost` switches it on only when the drop is at rest. Wingman never sees the blurred pixels.
+
+Holding the button opens the wheel under a finger that is still down. The button's view keeps receiving that finger, invisibly, and passes it on as `Thumb`; removing the view would end the gesture.
+
+Tapping the button reads the screen again before anything is written (`OverlayHost.current`), because the last reading can be from the previous chat. While replies are open, `ReplySession.chatMoved` watches for a message that is really newer: replies still being written start over, finished ones get a "New message" line, and a message the user sent, or starts to type, closes them.
 
 Inserting: the service waits for the messaging app to be in front, reads the screen again, and `InsertionGuard` compares app, chat and draft. Only then is the text set, and the field is read back to confirm. If any step fails the reply goes to the clipboard, or nothing happens when the chat is wrong.
 
 WhatsApp can report its grey "Message" placeholder as if it were typed text. `draftText` in `WhatsAppAdapter` recognises it by the hint, by known placeholder words, and by the voice button showing in place of the send button.
 
-"Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message that wants an answer (`ReplyNeed`), and keeps the answer cached so that opening all three costs no second request.
+"Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message that wants an answer (`ReplyNeed`), and then opens the same glass with all three replies. It leaves after ten seconds unless it is touched.
 
 ## Storage
 

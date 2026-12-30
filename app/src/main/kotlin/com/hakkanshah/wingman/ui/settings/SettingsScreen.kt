@@ -125,7 +125,7 @@ fun SettingsLayout(
         SectionTitle("Replies")
         Group {
             LinkRow("AI provider", value = provider ?: "Add one", onClick = onProviders); Rule()
-            SwitchRow("Suggest before I ask", s.peek, detail = "A reply slides up when a new message arrives in an open chat. Each one sends that chat to your AI provider and uses a request.") { on -> update { it.copy(peek = on) } }; Rule()
+            SwitchRow("Suggest before I ask", s.peek, detail = "The W opens with a reply when a new message arrives in an open chat. Each one sends that chat to your AI provider and uses a request.") { on -> update { it.copy(peek = on) } }; Rule()
             ChoiceRow("How replies sound", Tone.entries.map { it to it.label }, s.tone) { t -> update { it.copy(tone = t) } }; Rule()
             ChoiceRow("Slang and swearing", Spice.entries.map { it to it.label }, s.spice, "Unfiltered is for adults. Your AI provider may still refuse some things.") { x -> update { it.copy(spice = x) } }; Rule()
             ChoiceRow("Language", LANGUAGES, s.replyLanguage) { l -> update { it.copy(replyLanguage = l) } }

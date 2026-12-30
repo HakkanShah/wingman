@@ -1,5 +1,16 @@
 package com.hakkanshah.wingman
 
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import android.content.Context
 import com.hakkanshah.wingman.ui.settings.MoreSettingsLayout
 import com.hakkanshah.wingman.ui.components.ChoiceRow
@@ -53,10 +64,10 @@ import com.hakkanshah.wingman.data.db.ConversationRow
 import com.hakkanshah.wingman.data.db.MemoryEntity
 import com.hakkanshah.wingman.data.db.MessageEntity
 import com.hakkanshah.wingman.overlay.Fix
-import com.hakkanshah.wingman.overlay.PeekLayout
-import com.hakkanshah.wingman.overlay.PanelActions
-import com.hakkanshah.wingman.overlay.PanelLayout
+import com.hakkanshah.wingman.overlay.LineActions
+import com.hakkanshah.wingman.overlay.LineLayout
 import com.hakkanshah.wingman.overlay.PanelState
+import com.hakkanshah.wingman.overlay.Thumb
 import com.hakkanshah.wingman.overlay.Problem
 import com.hakkanshah.wingman.ui.Access
 import com.hakkanshah.wingman.ui.brand.introFrame
@@ -121,62 +132,114 @@ class ScreensTest {
     @Composable private fun SmallPhoneLargeText(content: @Composable () -> Unit) =
         DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(1.5f), content)
 
-    @Composable private fun Panel(s: PanelState, a: PanelActions = PanelActions()) =
-        Box(Modifier.fillMaxSize().background(Color(0xFF0B141A)).padding(bottom = 60.dp), Alignment.BottomCenter) { PanelLayout(s, a, animate = false) }
+    /** The glass over a made-up chat, where the floating button would be. */
+    @Composable private fun Line(s: PanelState, a: LineActions = LineActions(), thumb: Thumb? = null) = Box(Modifier.fillMaxSize().background(Color(0xFF0B141A))) {
+        Column(Modifier.fillMaxSize().padding(12.dp), Arrangement.spacedBy(8.dp)) {
+            repeat(9) { i -> Text(if (i % 2 == 0) "the match is at 7 and everyone is coming over" else "nice, who is bringing the food this time?", Modifier.align(if (i % 2 == 0) Alignment.Start else Alignment.End).background(if (i % 2 == 0) Color(0xFF202C33) else Color(0xFF005C4B), RoundedCornerShape(14.dp)).padding(12.dp), color = Color.White) }
+        }
+        Box(Modifier.align(if (s.typing || s.problem != null) Alignment.BottomCenter else Alignment.CenterEnd).padding(8.dp)) { LineLayout(s, a, thumb = thumb, animate = false) }
+    }
+    private val short = panel.copy(suggestions = panel.suggestions.take(2) + Suggestion("alternative", "could we do 8:30?"))
+    /** A line that moves between its replies like the real one. */
+    private fun live(from: PanelState, a: (((PanelState) -> PanelState) -> Unit) -> LineActions) =
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { var s by remember { mutableStateOf(from) }; Line(s, a { change -> s = change(s) }) } }
 
-    @Test fun oneTapPicksAReplyOnce() {
+    @Test fun tappingTheReplyUsesIt() {
         val used = mutableListOf<String>()
-        shoot("panel-dark", true) { Panel(panel, PanelActions(use = { used += it })) }
-        rule.onNodeWithText("in! see you at 8").performClick()
-        rule.onNodeWithText("in! see you at 8").performClick()
-        assertEquals(listOf("in! see you at 8"), used)
+        shoot("line-reply", true) { Line(short, LineActions(use = { used += it })) }
+        rule.onNodeWithText("yes, 8 works", substring = true).performClick()
+        assertEquals(listOf("yes, 8 works. meet you outside the station?"), used)
+    }
+    @Test fun swipingMovesAndCloses() {
+        var closed = 0; val steps = mutableListOf<Int>()
+        live(short) { set -> LineActions(close = { closed++ }, step = { by -> steps += by; set { it.copy(at = (it.at + by).mod(3), forward = by > 0) } }) }
+        rule.onNodeWithText("yes, 8 works", substring = true).performTouchInput { swipeUp(startY = bottom, endY = bottom - 120f) }
+        rule.onNodeWithText("in! see you at 8").assertIsDisplayed().performTouchInput { swipeRight(startX = left, endX = left + 40f) }
+        rule.waitForIdle(); assertEquals(0, closed)
+        rule.onNodeWithText("in! see you at 8").performTouchInput { swipeDown(startY = top, endY = top + 120f) }
+        rule.onNodeWithText("yes, 8 works", substring = true).performTouchInput { swipeLeft() }
+        rule.waitForIdle(); assertEquals(1, closed); assertEquals(listOf(1, -1), steps)
+    }
+    @Test fun aSwipeWithoutAnyStepsInBetweenIsNotATap() {
+        val used = mutableListOf<String>(); val steps = mutableListOf<Int>()
+        live(short) { LineActions(use = { u -> used += u }, step = { by -> steps += by }) }
+        // What a phone that stutters delivers: the finger lands, then is somewhere else and gone.
+        rule.onNodeWithText("yes, 8 works", substring = true).performTouchInput { down(center); updatePointerBy(0, Offset(0f, -90f)); up() }
+        rule.waitForIdle(); assertEquals(listOf(1), steps); assertEquals(0, used.size)
+    }
+    @Test fun aLongReplyIsShownWhole() {
+        val long = panel.suggestions[2].text + ", so I would rather not rush over there and then have to wait around outside"
+        shoot("line-long", false) { Line(panel.copy(suggestions = listOf(Suggestion("natural", long)))) }
+        rule.onNodeWithText(long).assertIsDisplayed()
+    }
+    private fun wheel(): Pair<MutableList<Tone>, () -> PanelState> {
+        val picked = mutableListOf<Tone>(); var now = short
+        live(short) { set -> LineActions(modes = { on -> set { it.copy(modes = on) } }, tone = { t -> picked += t; set { it.copy(tone = t, modes = false).also { n -> now = n } } }) }
+        rule.onNodeWithContentDescription("Modes").performClick()
+        return picked to { now }
+    }
+    @Test fun lettingGoOfTheWheelPicksTheMode() {
+        val (picked, now) = wheel()
+        save("line-wheel")
+        rule.onNodeWithText("Fix my text").assertDoesNotExist()
+        rule.onNodeWithText("Like me").performTouchInput { down(center); moveBy(Offset(0f, -40.dp.toPx() * 3 / 1.7f)); up() }
+        rule.waitForIdle()
+        assertEquals(listOf(Tone.SARCASTIC), picked); assertEquals(Tone.SARCASTIC, now().tone)
+        rule.onNodeWithText("yes, 8 works", substring = true).assertIsDisplayed()
+    }
+    @Test fun tappingALineOfTheWheelPicksIt() {
+        val (picked, _) = wheel()
+        rule.onNodeWithText("Funny").performClick()
+        rule.waitForIdle(); assertEquals(listOf(Tone.FUNNY), picked)
+    }
+    @Test fun aSlideThatBeganOnTheButtonTurnsTheWheel() {
+        val picked = mutableListOf<Tone>(); var thumb by mutableStateOf<Thumb?>(Thumb(0f, false)); var row = 0f
+        rule.setContent { row = with(LocalDensity.current) { 40.dp.toPx() }; WingmanTheme(ThemeMode.DARK) { Line(short.copy(modes = true), LineActions(tone = { picked += it }), thumb) } }
+        rule.runOnIdle { thumb = Thumb(-row * 8 / 1.7f, false) }
+        rule.waitForIdle(); assertEquals(0, picked.size); save("line-wheel-end")
+        rule.runOnIdle { thumb = Thumb(-row * 8 / 1.7f, true) }
+        rule.waitForIdle(); assertEquals(listOf(Tone.PROFESSIONAL), picked)
+    }
+    @Test fun theWheelTurnsToAModeThatIsReadLate() {
+        var s by mutableStateOf(short.copy(modes = true)); val picked = mutableListOf<Tone>(); var thumb by mutableStateOf<Thumb?>(Thumb(0f, false)); var row = 0f
+        rule.setContent { row = with(LocalDensity.current) { 40.dp.toPx() }; WingmanTheme(ThemeMode.DARK) { Line(s, LineActions(tone = { picked += it }), thumb) } }
+        rule.waitForIdle(); rule.runOnIdle { s = s.copy(tone = Tone.FUNNY) }
+        rule.waitForIdle(); rule.runOnIdle { thumb = Thumb(-row / 1.7f, true) }
+        rule.waitForIdle(); assertEquals(listOf(Tone.SARCASTIC), picked)
+    }
+    @Test fun ownTextToolsWithLargeText() {
+        shoot("line-wheel-small", false) { SmallPhoneLargeText { Line(short.copy(draft = "ok i will", modes = true)) } }
+        rule.onNodeWithText("Translate").assertIsDisplayed(); rule.onNodeWithContentDescription("Close").assertIsDisplayed()
     }
     @Test fun holdingAReplyOffersChanges() {
-        val held = mutableListOf<String?>(); val twists = mutableListOf<Twist>()
-        rule.setContent { WingmanTheme(ThemeMode.DARK) { var s by remember { mutableStateOf(panel.copy(tip = true)) }; Panel(s, PanelActions(hold = { held += it; s = s.copy(held = it, tip = false) }, twist = { twists += it })) } }
-        rule.onNodeWithText("Hold a reply", substring = true).assertIsDisplayed()
-        save("panel-tip")
-        rule.onNodeWithText("in! see you at 8").performTouchInput { longClick() }
-        save("panel-held")
-        rule.onNodeWithText("Shorter").performClick()
+        val twists = mutableListOf<Twist>()
+        live(short.copy(tip = true)) { set -> LineActions(hold = { h -> set { it.copy(held = h, tip = false) } }, twist = { twists += it }) }
+        rule.onNodeWithText("Swipe up", substring = true).assertIsDisplayed()
+        save("line-tip")
+        rule.onNodeWithText("yes, 8 works", substring = true).performTouchInput { longClick() }
+        save("line-held")
+        rule.onNodeWithText("Longer").performClick()
+        rule.waitForIdle(); assertEquals(listOf(Twist.LONGER), twists)
         rule.onNodeWithContentDescription("Leave it as it is").performClick()
-        assertEquals(listOf("in! see you at 8", null), held); assertEquals(listOf(Twist.SHORTER), twists)
-        rule.onNodeWithText("Funny").assertExists()
+        rule.onNodeWithText("yes, 8 works", substring = true).assertIsDisplayed()
     }
     @Test fun aNewMessageOffersFreshReplies() {
         var n = 0
-        shoot("panel-stale", true) { Panel(panel.copy(stale = true), PanelActions(refresh = { n++ })) }
+        shoot("line-stale", true) { Line(short.copy(stale = true), LineActions(refresh = { n++ })) }
         rule.onNodeWithText("New message", substring = true).performClick(); assertEquals(1, n)
     }
-    @Test fun aSwipeSendsTheSuggestionAway() {
-        var gone = 0
-        rule.setContent { WingmanTheme(ThemeMode.DARK) { PeekLayout("in! see you at 8", {}, {}, { gone++ }, animate = false) } }
-        rule.onNodeWithText("in! see you at 8").performTouchInput { swipeRight(startX = centerX, endX = centerX + 40f) }
-        rule.waitForIdle(); assertEquals(0, gone)
-        rule.onNodeWithText("in! see you at 8").performTouchInput { swipeRight(startX = 10f, endX = width * 2f) }
-        rule.waitForIdle(); assertEquals(1, gone)
+    @Test fun writingNamesTheMode() {
+        rule.mainClock.autoAdvance = false
+        shoot("line-writing", true) { Line(short.copy(working = true, suggestions = emptyList(), tone = Tone.SARCASTIC)) }
+        rule.onNodeWithText("Sarcastic", useUnmergedTree = true).assertExists()
     }
-    @Test fun toolsForOwnTextOnlyWithADraft() {
-        shoot("panel-light", false) { Panel(panel.copy(draft = "ok i will")) }
-        rule.onNodeWithText("Fix my text").assertExists()
-    }
-    @Test fun noDraftNoTextTools() { rule.setContent { WingmanTheme(ThemeMode.DARK) { Panel(panel) } }; rule.onNodeWithText("Fix my text").assertDoesNotExist(); rule.onNodeWithText("Funny").assertExists() }
-    @Test fun panelWorking() { rule.mainClock.autoAdvance = false; shoot("panel-working", true) { Panel(panel.copy(working = true, suggestions = panel.suggestions.take(1))) } }
-    @Test fun panelProblem() {
+    @Test fun aProblemSaysWhatToDo() {
         var opened = false
-        shoot("panel-problem", false) { Panel(panel.copy(suggestions = emptyList(), problem = Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)), PanelActions(providers = { opened = true })) }
+        shoot("line-problem", false) { Line(panel.copy(suggestions = emptyList(), problem = Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)), LineActions(providers = { opened = true })) }
         rule.onNodeWithText("Set up providers").performClick()
         assertTrue(opened)
     }
-    @Test fun peek() {
-        val long = "could we do 8:30? I finish late today, and the metro has been slow all week"
-        var used = false; var more = false
-        shoot("peek", true) { Box(Modifier.fillMaxSize().background(Color(0xFF0B141A)).padding(bottom = 60.dp), Alignment.BottomEnd) { PeekLayout(long, { used = true }, { more = true }, {}, animate = false) } }
-        rule.onNodeWithText(long).performClick()
-        rule.onNodeWithContentDescription("Wingman").assertIsDisplayed().performClick()
-        assertTrue(used && more)
-    }
-    @Test fun panelTyping() { shoot("panel-typing", true) { Panel(panel.copy(typing = true, instruction = "say I'll be late")) }; rule.onNodeWithContentDescription("Write it").assertIsDisplayed() }
+    @Test fun lineTyping() { shoot("line-typing", true) { Line(short.copy(typing = true, instruction = "say I'll be late")) }; rule.onNodeWithContentDescription("Write it").assertIsDisplayed() }
 
     private val home = HomeState(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", rows, true)
     @Test fun homeDark() { shoot("home-dark", true) { HomeLayout(home, on, {}, {}, {}, {}, {}) }; rule.onNodeWithText("Rohan Mehta").assertExists() }
@@ -188,7 +251,7 @@ class ScreensTest {
         rule.onNodeWithText("Help me in chats").performClick()
         assertEquals(listOf(true, false), asked)
     }
-    @Test fun panelFindsTheToneInUse() { rule.setContent { WingmanTheme(ThemeMode.LIGHT) { Panel(panel.copy(tone = Tone.PROFESSIONAL)) } }; rule.waitForIdle(); rule.onNodeWithText("Professional").assertIsDisplayed(); save("panel-tone") }
+    @Test fun theWheelStartsAtTheModeInUse() { rule.setContent { WingmanTheme(ThemeMode.LIGHT) { Line(short.copy(tone = Tone.PROFESSIONAL, modes = true)) } }; rule.waitForIdle(); rule.onNodeWithText("Professional").assertIsDisplayed().assertIsSelected(); save("line-wheel-light") }
     @Test fun homeNoAccess() { shoot("home-off", false) { HomeLayout(home.copy(recent = emptyList()), Access(false, false, false), {}, {}, {}, {}, {}) }; rule.onNodeWithText("Turn it on").assertIsDisplayed() }
 
     @Test fun onboarding0() = shoot("onboarding-0", true, 2) { OnboardingLayout(0, Settings(), on, {}, { _, _ -> }, {}) }
@@ -207,7 +270,7 @@ class ScreensTest {
         save("onboarding-restricted")
     }
     @Test fun onboardingSmallPhoneLargeText() = shoot("onboarding-small", true) { SmallPhoneLargeText { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) } }
-    @Test fun panelSmallPhoneLargeText() = shoot("panel-small", true) { SmallPhoneLargeText { Panel(panel) } }
+    @Test fun lineSmallPhoneLargeText() = shoot("line-small", true) { SmallPhoneLargeText { Line(panel) } }
 
     @Test fun chats() = shoot("chats-dark", true) { ChatsLayout("", {}, null, {}, rows, {}, {}) }
 

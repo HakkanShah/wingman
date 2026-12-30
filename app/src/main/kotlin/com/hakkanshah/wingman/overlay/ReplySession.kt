@@ -39,9 +39,19 @@ data class PanelState(
     val held: String? = null,
     /** A message came in after these replies were written. */
     val stale: Boolean = false,
-    /** Explains holding a reply. Shown the first few times only. */
+    /** Explains the gestures. Shown once in the life of the app. */
     val tip: Boolean = false,
-)
+    /** The reply on show. */
+    val at: Int = 0,
+    /** Whether the last move was to the next reply, so it can come in from the right side. */
+    val forward: Boolean = true,
+    /** The modes are open. */
+    val modes: Boolean = false,
+) {
+    val now: String? get() = suggestions.getOrNull(at)?.text
+    /** Nothing to go back to when the modes close. */
+    val blank: Boolean get() = suggestions.isEmpty() && !working && problem == null
+}
 
 data class Problem(val text: String, val fix: Fix)
 enum class Fix { RETRY, PROVIDERS, NONE }
@@ -54,18 +64,21 @@ class ReplySession(
     private val scope: CoroutineScope,
     defaultTone: Tone,
     tip: Boolean = false,
+    /** Opens the modes and writes nothing until one is picked. */
+    private val modesFirst: Boolean = false,
     /** With "Suggest before I ask" on, new messages get new replies without a tap. */
     private val auto: Boolean = false,
 ) {
     val ticket: InsertionTicket? = chat.conversationId?.let { InsertionTicket(it, chat.reading.packageName, chat.reading.title) }
     val state = MutableStateFlow(
-        PanelState(title = chat.reading.title, draft = chat.reading.draft, tone = defaultTone, working = true, tip = tip),
+        PanelState(title = chat.reading.title, draft = chat.reading.draft, tone = defaultTone, working = !modesFirst, tip = tip, modes = modesFirst),
     )
     private var job: Job? = null
     private val shown = mutableListOf<String>()
     private var change: ReplyTask.Change? = null
     /** The newest message the replies on screen take into account. */
-    private var answered: Long? = null
+    var answered: Long? = null
+        private set
 
     init {
         scope.launch {
@@ -73,20 +86,21 @@ class ReplySession(
             if (id == null) {
                 val why = if (chat.ambiguous) "You have more than one contact called ${chat.reading.title}, and Wingman can't tell which one this is yet. Scroll up a little so it can recognise the chat."
                 else "Wingman couldn't open its memory for this chat."
-                state.update { it.copy(working = false, problem = Problem(why, Fix.NONE)) }
+                state.update { it.copy(working = false, modes = false, problem = Problem(why, Fix.NONE)) }
                 return@launch
             }
             val c = db.conversations().get(id)
             c?.tone?.let { saved -> Tone.entries.firstOrNull { it.name == saved } }?.let { t -> state.update { it.copy(tone = t) } }
             val count = db.messages().observeCount(id).first()
-            if (!chat.captureEnabled && count == 0) state.update { it.copy(working = false, problem = Problem("Memory is off for this chat, so there is nothing to base a reply on. Turn it on from Wingman's chat list.", Fix.NONE)) }
-            else restore(id) || run { generate(); true }
+            if (!chat.captureEnabled && count == 0) state.update { it.copy(working = false, modes = false, problem = Problem("Memory is off for this chat, so there is nothing to base a reply on. Turn it on from Wingman's chat list.", Fix.NONE)) }
+            else if (!restore(id) && !modesFirst) generate()
         }
     }
 
     /** Opened again with nothing new in the chat: the same replies come straight back, without a request. */
     private suspend fun restore(id: Long): Boolean {
-        val b = engine.board(id) ?: return false
+        // Picking another mode in the app since then means these are no longer what was asked for.
+        val b = engine.board(id)?.takeIf { it.options.tone == state.value.tone } ?: return false
         change = b.options.task as? ReplyTask.Change
         shown += b.options.avoid
         answered = db.messages().recent(id, 1).lastOrNull()?.id
@@ -96,15 +110,20 @@ class ReplySession(
 
     fun setTone(t: Tone) {
         val s = state.value
-        if (t == s.tone && s.mode == Mode.REPLY && change == null) return
+        state.update { it.copy(modes = false) }
+        if (t == s.tone && s.mode == Mode.REPLY && change == null && !s.blank && s.problem == null) return
         change = null
         state.update { it.copy(tone = t, mode = Mode.REPLY) }
+        // The choice stays with this chat, so a boss can be Professional while a friend stays Savage.
+        ticket?.let { scope.launch { db.conversations().setTone(it.conversationId, t.name) } }
         generate(settle = true)
     }
-    fun setMode(m: Mode) { change = null; state.update { it.copy(mode = m) }; generate(settle = true) }
+    fun setMode(m: Mode) { change = null; state.update { it.copy(mode = m, modes = false) }; generate(settle = true) }
     fun setInstruction(s: String) = state.update { it.copy(instruction = s.take(500)) }
-    fun setLanguage(s: String) { state.update { it.copy(language = s) }; if (state.value.mode == Mode.TRANSLATE) generate() }
-    fun setTyping(on: Boolean) = state.update { it.copy(typing = on, instruction = if (on) it.instruction else "") }
+    fun setLanguage(s: String) { state.update { it.copy(language = s, modes = false) }; if (state.value.mode == Mode.TRANSLATE) generate() }
+    fun setTyping(on: Boolean) = state.update { it.copy(typing = on, modes = !on && it.blank, instruction = if (on) it.instruction else "") }
+    fun setModes(on: Boolean) = state.update { it.copy(modes = on, tip = false) }
+    fun step(by: Int) = state.update { s -> if (s.suggestions.size < 2) s else s.copy(at = (s.at + by).mod(s.suggestions.size), forward = by > 0, tip = false) }
     fun hold(text: String?) = state.update { it.copy(held = text, tip = false) }
     fun change(twist: Twist) {
         val text = state.value.held ?: return
@@ -127,7 +146,7 @@ class ReplySession(
         // Someone in the middle of saying what they want should not have the ground move under them.
         // Replies still being written would answer the message before this one.
         val s = state.value
-        if ((s.working || auto && ReplyNeed.worthAsking(newest.text)) && !s.typing && s.held == null) { change = null; generate() } else state.update { it.copy(stale = true) }
+        if ((s.working && !s.modes || auto && ReplyNeed.worthAsking(newest.text)) && !s.typing && !s.modes && s.held == null) { change = null; generate() } else state.update { it.copy(stale = true) }
         return false
     }
 
@@ -148,7 +167,7 @@ class ReplySession(
             Mode.TRANSLATE -> ReplyTask.Translate(draft, s.language)
         }
         if (fresh) shown += s.suggestions.map { it.text } else shown.clear()
-        state.update { it.copy(working = true, problem = null, suggestions = emptyList(), held = null, stale = false) }
+        state.update { it.copy(working = true, problem = null, suggestions = emptyList(), at = 0, forward = true, held = null, stale = false, modes = false) }
         job = scope.launch {
             try {
                 // Scrolled up, the last message on screen is an old one, so ask the memory when there is one.
@@ -156,7 +175,7 @@ class ReplySession(
                 answered = newest?.id
                 val options = ReplyOptions(s.tone, s.instruction.ifBlank { null }, task(newest?.direction ?: chat.reading.messages.lastOrNull()?.direction), shown.toList())
                 val result = engine.generate(id, options, if (settle) 350 else 0) { ready -> state.update { it.copy(suggestions = ready) } }
-                state.update { it.copy(working = false, suggestions = result.suggestions) }
+                state.update { it.copy(working = false, suggestions = result.suggestions, at = it.at.coerceAtMost((result.suggestions.size - 1).coerceAtLeast(0))) }
                 if (s.mode == Mode.REPLY) engine.remember(id, options, result)
             } catch (e: CancellationException) {
                 throw e

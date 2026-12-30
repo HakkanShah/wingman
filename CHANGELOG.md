@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+A new way to see replies
+- The W is a drop of clear glass. Tap it and it flows out to hold one reply, with the chat still in sight and blurred behind it. Tap the reply to use it, swipe up for the next one, swipe sideways to send it away.
+- Modes are on a small wheel. Hold the W, slide, and let go on the one you want, or tap the W beside a reply. The choice stays with that chat.
+- The gestures are explained once, on the first reply, and never again.
+- Hold a reply to change just that one.
+- Suggest before I ask opens the W with a reply, with all three ready.
+
+Looks
+- Soft, round shapes in the whole app: buttons, switches, cards, fields, icons, the floating button and the corners of the W. No slanted or square ones are left.
+- Settings and chats are grouped on cards, and headings are calmer.
+- Over a chat the glass is dark unless the light theme was chosen, so it no longer glares on a dark chat. Phones that do not blur behind windows get darker glass, so words stay readable.
+
+Fixed
+- When the last message was the user's own, replies could answer it as if the other person had said it. They now follow it up.
+- Going back to an earlier mode shows its replies again without a new request.
+
 ## 1.2.0
 
 Fixed

@@ -43,7 +43,7 @@ import com.hakkanshah.wingman.ui.components.LinkRow
 import com.hakkanshah.wingman.ui.components.PrimaryButton
 import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.SectionTitle
-import com.hakkanshah.wingman.overlay.FormationSample
+import com.hakkanshah.wingman.overlay.LineSample
 import com.hakkanshah.wingman.ui.components.TextAction
 import com.hakkanshah.wingman.ui.onboarding.SUPPORTED_APPS
 import com.hakkanshah.wingman.ui.rememberAccess
@@ -109,12 +109,11 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
                 }
             }
 
-
             if (s.recent.isEmpty()) {
                 // Until there are chats to list, show what a tap on the button looks like.
                 SectionTitle("How it looks in a chat")
                 Text("Running late?", Modifier.padding(top = Space.tight, bottom = Space.snug).clip(Soft.reply).background(c.card).padding(horizontal = 18.dp, vertical = 12.dp), style = Type.body)
-                FormationSample(listOf("5 more minutes, promise", "Start without me", "Define late"))
+                LineSample(listOf("5 more minutes, promise", "Start without me", "Define late"))
             } else Row(Modifier.padding(start = 18.dp, end = 18.dp, top = Space.base), verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent chats", Modifier.weight(1f).semantics { heading() }, style = Type.label, color = c.muted)
                 TextAction("See all", strong = true, onClick = onChats)
