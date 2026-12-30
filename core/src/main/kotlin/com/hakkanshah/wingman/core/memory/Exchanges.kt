@@ -17,7 +17,7 @@ object Exchanges {
     private const val MONTH_MS = 30 * 86_400_000.0
 
     /** @param written replies that came from Wingman and were sent unchanged. Learning from those would be copying itself. */
-    fun of(messages: List<ChatMessage>, written: Set<String> = emptySet()): List<Exchange> {
+    fun of(messages: List<ChatMessage>, written: (ChatMessage) -> Boolean = { false }): List<Exchange> {
         val out = mutableListOf<Exchange>()
         var i = 0
         while (i < messages.size) {
@@ -28,14 +28,14 @@ object Exchanges {
             if (them.isEmpty() && you.isEmpty()) { i++; continue }
             if (them.isEmpty() || you.isEmpty()) continue
             if (you.first().timestamp - them.last().timestamp > GAP_MS) continue
-            if (you.any { key(it.text) in written || Media.only(it.text) } || them.all { Media.only(it.text) }) continue
+            if (you.any { written(it) || Media.only(it.text) } || them.all { Media.only(it.text) }) continue
             // Two messages in a row are part of how someone writes, so the break between them is kept.
             out += Exchange(them.takeLast(2).joinToString(" / ") { it.text }.takeLast(220), you.take(4).joinToString(" / ") { it.text }.take(220), you.first().timestamp)
         }
         return out
     }
 
-    /** The moments most like this one: the same kind of message first, then shared words, then age. */
+    /** The moments most like this one, best first: the same kind of message first, then shared words, then age. */
     fun pick(all: List<Exchange>, asked: String, now: Long, limit: Int = 6): List<Exchange> {
         val move = Move.of(asked)
         val words = TextTokens.keywords(asked).toSet()
@@ -49,7 +49,7 @@ object Exchanges {
             if (picked.none { key(it.you) == key(e.you) }) picked += e
             if (picked.size == limit) break
         }
-        return picked.sortedBy { it.at }
+        return picked
     }
 
     fun key(text: String): String = text.lowercase().replace(Regex("\\s+"), " ").trim()

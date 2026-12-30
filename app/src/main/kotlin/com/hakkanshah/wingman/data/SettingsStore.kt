@@ -35,6 +35,7 @@ data class Settings(
     val bubbleRight: Boolean = true,
     val bubbleY: Float = 0.45f,
     val haptics: Boolean = true,
+    val sounds: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** 0 keeps messages until the user deletes them. */
     val retentionDays: Int = 180,
@@ -61,6 +62,7 @@ class SettingsStore(private val context: Context) {
         val peek = booleanPreferencesKey("peek")
         val guided = booleanPreferencesKey("guided")
         val haptics = booleanPreferencesKey("haptics")
+        val sounds = booleanPreferencesKey("sounds")
         val theme = stringPreferencesKey("theme")
         val retention = intPreferencesKey("retention")
         val budget = intPreferencesKey("budget")
@@ -90,6 +92,7 @@ class SettingsStore(private val context: Context) {
             p[K.bubbleRight] = s.bubbleRight
             p[K.bubbleY] = s.bubbleY
             p[K.haptics] = s.haptics
+            p[K.sounds] = s.sounds
             p[K.theme] = s.theme.name
             p[K.retention] = s.retentionDays
             p[K.budget] = s.tokenBudget
@@ -117,6 +120,7 @@ class SettingsStore(private val context: Context) {
             bubbleRight = p[K.bubbleRight] ?: d.bubbleRight,
             bubbleY = p[K.bubbleY] ?: d.bubbleY,
             haptics = p[K.haptics] ?: d.haptics,
+            sounds = p[K.sounds] ?: d.sounds,
             theme = ThemeMode.entries.firstOrNull { it.name == p[K.theme] } ?: d.theme,
             retentionDays = p[K.retention] ?: d.retentionDays,
             tokenBudget = p[K.budget] ?: d.tokenBudget,

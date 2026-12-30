@@ -78,6 +78,8 @@ WhatsApp can report its grey "Message" placeholder as if it were typed text. `dr
 
 "Suggest before I ask" (`considerPeek` in `OverlayController`, off by default) waits for messages to settle, asks once per new incoming message that wants an answer (`ReplyNeed`), and then opens the same glass with all three replies. It leaves after ten seconds unless it is touched.
 
+The sounds (`Sounds`, a `SoundPool`) are loaded the first time replies open and released with the service. They take no audio focus, and the ringer and Do Not Disturb are checked each time one is about to play. `Pace` and `Arrival` in `core/sound` decide how often the wheel ticks and when replies are announced: once per set (`PanelState.set`), as soon as one can be read, and not for replies that were written before, unless they opened by themselves. `video/sounds.py` makes the files from the same instruments as the film (`video/instruments.py`).
+
 ## Moving between pages
 
 `AppNavigation` slides solid pages over each other and only lets the page that has arrived navigate. `SettingsStore.latest` and `ProviderStore.latest` give a new page its values for the first frame. Work that takes time, such as reading a user's style from their messages, runs off the main thread and joins the page later. The onboarding films (`Films.kt`) are each one canvas drawn from one clock, so nothing is composed or laid out while they play.

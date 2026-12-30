@@ -25,12 +25,13 @@ data class Habits(
 )
 
 internal object HabitReader {
+    // Nothing that is also another common word: "me", "he" or a friend called Tom would prove nothing.
     private val spellings = mapOf(
-        "you" to listOf("u"), "your" to listOf("ur"), "are" to listOf("r"), "please" to listOf("pls", "plz"), "okay" to listOf("ok", "okk", "k"), "because" to listOf("cuz", "coz", "bcz"),
-        "tomorrow" to listOf("tmrw", "tmr", "tom"), "tonight" to listOf("tonite", "2nite"), "though" to listOf("tho"), "about" to listOf("abt"), "message" to listOf("msg"), "people" to listOf("ppl"), "what" to listOf("wat", "wut"),
-        "thanks" to listOf("thx", "tysm", "ty"), "right" to listOf("ryt"), "nothing" to listOf("nthng", "nthn"), "going" to listOf("goin"), "with" to listOf("wid", "w"),
-        "nahi" to listOf("nhi", "nai", "ni"), "hai" to listOf("h", "he"), "hoon" to listOf("hu", "hun", "hoo"), "kar" to listOf("kr"), "raha" to listOf("rha"), "rahi" to listOf("rhi"), "kya" to listOf("kia"), "main" to listOf("mai", "me"), "yaar" to listOf("yar", "yr"),
-        "theek" to listOf("thik", "tk"), "accha" to listOf("acha", "achha"), "bhai" to listOf("bhaii", "bhy"), "kyun" to listOf("kyu", "q"), "bahut" to listOf("bohot", "bht"), "kuch" to listOf("kch", "kuchh"), "haan" to listOf("han", "ha", "hn"), "gaya" to listOf("gya"), "abhi" to listOf("abi"),
+        "you" to listOf("u"), "your" to listOf("ur"), "please" to listOf("pls", "plz"), "okay" to listOf("ok", "okk", "k"), "because" to listOf("cuz", "coz", "bcz"),
+        "tomorrow" to listOf("tmrw", "tmr"), "tonight" to listOf("tonite", "2nite"), "though" to listOf("tho"), "about" to listOf("abt"), "message" to listOf("msg"), "people" to listOf("ppl"), "what" to listOf("wat", "wut"),
+        "thanks" to listOf("thx", "tysm", "ty"), "right" to listOf("ryt"), "nothing" to listOf("nthng", "nthn"), "going" to listOf("goin"), "with" to listOf("wid"),
+        "nahi" to listOf("nhi", "nai", "ni"), "hai" to listOf("h"), "hoon" to listOf("hu", "hun", "hoo"), "kar" to listOf("kr"), "raha" to listOf("rha"), "rahi" to listOf("rhi"), "kya" to listOf("kia"), "yaar" to listOf("yar", "yr"),
+        "theek" to listOf("thik", "tk"), "accha" to listOf("acha", "achha"), "bhai" to listOf("bhaii", "bhy"), "kyun" to listOf("kyu", "q"), "bahut" to listOf("bohot", "bht"), "kuch" to listOf("kch", "kuchh"), "haan" to listOf("han", "hn"), "gaya" to listOf("gya"), "abhi" to listOf("abi"),
     )
     private val address = "bro bruh bhai yaar yar dude man buddy boss babe baby jaan dost sis bestie dada didi vai re".split(' ').toSet()
     private val yes = "yes yeah yep yup ya yess sure ok okay okk k haan han ha hn done cool bet hmm thik theek".split(' ').toSet()

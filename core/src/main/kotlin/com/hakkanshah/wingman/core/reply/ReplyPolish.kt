@@ -2,6 +2,7 @@ package com.hakkanshah.wingman.core.reply
 
 import com.hakkanshah.wingman.core.context.ReplyTask
 import com.hakkanshah.wingman.core.context.Tone
+import com.hakkanshah.wingman.core.memory.Move
 import com.hakkanshah.wingman.core.memory.StyleAnalyzer
 import com.hakkanshah.wingman.core.memory.StyleProfile
 import com.hakkanshah.wingman.core.memory.TextTokens
@@ -13,8 +14,9 @@ import com.hakkanshah.wingman.core.memory.TextTokens
 class ReplyPolish(
     private val style: StyleProfile,
     private val contact: String,
-    /** What the user, and then the other person, said last. Saying either again is never a good reply. */
-    private val said: List<String> = emptyList(),
+    /** What the user said lately, oldest first, and what they are answering. Saying either again is hardly ever a good reply. */
+    private val own: List<String> = emptyList(),
+    private val theirs: String? = null,
 ) {
     private val stock = Regex(
         """(?i)\b(that's a great question|great question|as an ai|feel free to|sounds like a plan|i (completely|totally|fully) understand|i hope this (helps|message)|hope this helps|thanks for (sharing|reaching out)|don't hesitate to|i'd be happy to|let me know if you (need|have) any|it's (completely|totally) understandable|at the end of the day|i appreciate you)\b""",
@@ -22,13 +24,19 @@ class ReplyPolish(
 
     private val apostrophe = Regex("(?<=\\p{L})['’](?=(?:t|m|s)\\b)")
 
-    fun apply(items: List<Suggestion>): List<Suggestion> {
-        val natural = items.filterNot { s -> stock.containsMatchIn(s.text) || said.any { repeats(it, s.text) } }
-        return natural.ifEmpty { items }.map { it.copy(text = fit(it.text)) }
+    /** @param done false while the answer is still coming in, when nothing better can be told apart from nothing at all. */
+    fun apply(items: List<Suggestion>, done: Boolean = true): List<Suggestion> {
+        val (said, fresh) = items.filterNot { stock.containsMatchIn(it.text) }.partition { repeats(it.text) }
+        val kept = if (!done || fresh.size >= 2) fresh else fresh + said
+        return (if (done) kept.ifEmpty { items } else kept).map { it.copy(text = fit(it.text)) }
     }
 
-    /** One-word answers may come back: people say yes more than once. */
-    private fun repeats(old: String, new: String) = TextTokens.words(new).size > 1 && ReplyParser.similar(old, new)
+    /** People say yes more than once, answer "good night" with "good night" and "love you" with the same. */
+    private fun repeats(new: String): Boolean {
+        val words = TextTokens.words(new).size
+        if (words < 2 || Move.of(new).let { it == Move.GREETING || it == Move.THANKS }) return false
+        return own.takeLast(if (words <= 3) 3 else 8).any { ReplyParser.similar(it, new) } || words > 3 && theirs != null && ReplyParser.similar(theirs, new)
+    }
 
     fun fit(text: String): String {
         if (!style.reliable) return text

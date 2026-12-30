@@ -18,6 +18,11 @@ Suggest before I ask
 - It now really does. A redraw of the chat or a busy provider used to lose the suggestion for good. Wingman now waits a busy provider out and tries again.
 - It comes sooner after you open a chat, also for messages up to a day old, and stays for 15 seconds instead of 10.
 
+Sound and touch
+- Quiet sounds for the W: a tick for every mode you pass on the wheel, a soft rush when you pick one, two notes when a suggestion appears, and a pop when you use a reply. They are the ones from the film.
+- Picking a mode can be felt more clearly than turning past one.
+- They stay silent when your phone is on silent, on vibrate or in Do Not Disturb, and never pause your music. The switch is Sounds, under More settings.
+
 ## 1.5.1
 
 - The Updates page is centred under the logo, and a tick shows when you're up to date.

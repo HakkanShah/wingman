@@ -20,7 +20,7 @@ object Summarizer {
 
     private val json = Json { isLenient = true; ignoreUnknownKeys = true }
 
-    fun prompt(contact: String, previous: String?, fresh: List<ChatMessage>, boundary: String, voice: String? = null, written: Set<String> = emptySet()): List<PromptMessage> = listOf(
+    fun prompt(contact: String, previous: String?, fresh: List<ChatMessage>, boundary: String, voice: String? = null, assisted: (ChatMessage) -> Boolean = { false }): List<PromptMessage> = listOf(
         PromptMessage(
             PromptMessage.Role.SYSTEM,
             """
@@ -39,11 +39,12 @@ object Summarizer {
             PromptMessage.Role.USER,
             buildString {
                 appendLine("Contact: ${PromptBuilder.neutralize(contact, boundary)}")
+                appendLine(boundary)
                 appendLine("Previous notes: ${previous?.let { PromptBuilder.neutralize(it, boundary) } ?: "none"}")
                 appendLine("Previous portrait: ${voice?.let { PromptBuilder.neutralize(it, boundary) } ?: "none"}")
-                appendLine(boundary)
+                appendLine(boundary).appendLine("New messages:").appendLine(boundary)
                 // What Wingman wrote says nothing about how the owner writes.
-                fresh.forEach { appendLine((if (it.direction == Direction.OUTGOING && Exchanges.key(it.text) in written) "ASSISTED " else "") + PromptBuilder.line(it, contact, boundary)) }
+                fresh.forEach { appendLine((if (it.direction == Direction.OUTGOING && assisted(it)) "ASSISTED " else "") + PromptBuilder.line(it, contact, boundary)) }
                 append(boundary)
             },
         ),

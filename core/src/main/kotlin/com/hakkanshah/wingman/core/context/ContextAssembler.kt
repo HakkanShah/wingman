@@ -95,7 +95,10 @@ class ContextAssembler(private val budget: Int = 1800) {
         // What is on show above already teaches by itself, so only older moments are added.
         val asked = recent.takeLastWhile { it.direction != Direction.OUTGOING }.takeLast(3).joinToString(" / ") { it.text }.ifEmpty { recent.lastOrNull()?.text.orEmpty() }
         val visible = recent.firstOrNull()?.timestamp ?: Long.MAX_VALUE
-        val exchanges = Exchanges.pick(input.exchanges.filter { it.at < visible }, asked, input.now).takeWhile { spend(it.them + it.you) }
+        val exchanges = Exchanges.pick(input.exchanges.filter { it.at < visible }, asked, input.now).let { best ->
+            var share = left / 3
+            best.filter { e -> (TokenEstimator.estimate(e.them + e.you) + 4).let { it <= share && spend(e.them + e.you).also { ok -> if (ok) share -= it } } }.sortedBy { it.at }
+        }
         val samples = (if (exchanges.size >= 4) emptyList() else input.styleSamples).map { clip(it, 160) }.takeWhile { spend(it) }
         val summary = input.summary?.takeIf { it.isNotBlank() && spend(it) }
         val query = query(input.recent)

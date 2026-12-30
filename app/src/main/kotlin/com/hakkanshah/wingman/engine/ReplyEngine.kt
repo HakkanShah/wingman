@@ -128,17 +128,17 @@ class ReplyEngine @Inject constructor(
         val id = key.conversation
         val s = settings.settings.first()
         val context = assemble(id, s.tokenBudget)
-        val polish = ReplyPolish(context.style, context.contact, context.recent.filter { it.direction == Direction.OUTGOING }.takeLast(8).map { it.text } + listOfNotNull(context.latestIncoming?.text)).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
-        fun clean(items: List<Suggestion>) = polish?.apply(items) ?: items
-        var shown = 0
+        val polish = ReplyPolish(context.style, context.contact, context.recent.filter { it.direction == Direction.OUTGOING }.takeLast(8).map { it.text }, context.latestIncoming?.text).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
+        fun clean(items: List<Suggestion>, done: Boolean = true) = polish?.apply(items, done) ?: items
+        var shown = emptyList<Suggestion>()
         val answer = router.run(
             key = "reply:$key",
             order = providers.current(),
             request = LlmRequest(PromptBuilder.build(request(context, key.options, s), PromptBuilder.newBoundary())),
             allowFallback = s.allowFallback,
             onPartial = { text ->
-                val ready = clean(ReplyParser.partial(text))
-                if (ready.size != shown) { shown = ready.size; onPartial(ready) }
+                val ready = clean(ReplyParser.partial(text), done = false)
+                if (ready != shown) { shown = ready; onPartial(ready) }
             },
             accept = { raw -> clean(ReplyParser.parse(raw)).takeIf { it.isNotEmpty() } },
         )
@@ -195,19 +195,25 @@ class ReplyEngine @Inject constructor(
 
     suspend fun style(id: Long): StyleProfile = twin(id).own
 
-    private suspend fun written() = db.feedback().written().map(Exchanges::key).toSet()
+    /** Replies Wingman wrote, by chat, text and time. The same "haan" typed by hand another day is still the user's own. */
+    private class Written(rows: List<FeedbackEntity>) {
+        private val by = rows.groupBy({ it.conversationId to Exchanges.key(it.used) }, { it.at })
+        fun has(chat: Long, text: String, at: Long) = by[chat to Exchanges.key(text)]?.any { at in it - 60_000L..it + 15 * 60_000L } == true
+    }
+
+    private suspend fun written() = Written(db.feedback().written())
 
     private suspend fun twin(id: Long): Twin {
         val count = db.messages().outgoingCount(id)
         twins.get(id)?.takeIf { it.count == count }?.let { return it }
         // Replies Wingman wrote are left out, or it would slowly learn to sound like itself.
         val written = written()
-        fun theirs(m: ChatMessage) = m.direction != Direction.OUTGOING || Exchanges.key(m.text) !in written
+        fun theirs(m: ChatMessage) = m.direction != Direction.OUTGOING || !written.has(id, m.text, m.timestamp)
         val all = db.messages().recent(id, 800).map { it.toModel() }
         val own = StyleAnalyzer.analyze(all.filter(::theirs))
-        val style = own.takeIf { it.reliable } ?: StyleAnalyzer.general(db.messages().outgoingAnywhere(200).map { it.toModel() }.filter(::theirs)).takeIf { it.reliable } ?: own
+        val style = own.takeIf { it.reliable } ?: StyleAnalyzer.general(db.messages().outgoingAnywhere(200).filterNot { written.has(it.conversationId, it.text, it.timestamp) }.map { it.toModel() }).takeIf { it.reliable } ?: own
         val samples = all.filter { it.direction == Direction.OUTGOING && theirs(it) && it.text.length in 3..160 && !Media.only(it.text) }.map { it.text }.takeLast(10).distinct()
-        return Twin(count, own, style, samples, Exchanges.of(all, written)).also { twins.put(id, it) }
+        return Twin(count, own, style, samples, Exchanges.of(all) { !theirs(it) }).also { twins.put(id, it) }
     }
 
     /** Remembers which suggestion was used, so that what was sent in the end can be compared with it. */
@@ -226,12 +232,13 @@ class ReplyEngine @Inject constructor(
             if (db.messages().countAfter(id, c.summarizedTo) < (if (c.summary == null) minOf(minimum, FIRST_SUMMARY) else minimum)) return false
             // After a large import only the newest stretch is worth paying for.
             val upTo = db.messages().maxId(id) ?: return false
+            val written = written()
             val fresh = db.messages().newestAfter(id, c.summarizedTo, Summarizer.BATCH)
             val boundary = PromptBuilder.newBoundary()
             val answer = router.run(
                 key = "summary:$id:$upTo",
                 order = providers.current(),
-                request = LlmRequest(Summarizer.prompt(c.title, c.summary, fresh.map { it.toModel() }, boundary, db.memories().voice(id)?.text, written()), maxTokens = 700, temperature = 0.2),
+                request = LlmRequest(Summarizer.prompt(c.title, c.summary, fresh.map { it.toModel() }, boundary, db.memories().voice(id)?.text) { written.has(id, it.text, it.timestamp) }, maxTokens = 700, temperature = 0.2),
                 allowFallback = settings.settings.first().allowFallback,
                 accept = { Summarizer.parse(it, System.currentTimeMillis()) },
             )

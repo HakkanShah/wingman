@@ -2,6 +2,7 @@ package com.hakkanshah.wingman.overlay
 
 import com.hakkanshah.wingman.capture.ActiveChat
 import com.hakkanshah.wingman.core.ai.NoProviderException
+import com.hakkanshah.wingman.core.capture.MessageMerger
 import com.hakkanshah.wingman.core.context.ReplyTask
 import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.context.Twist
@@ -47,8 +48,14 @@ data class PanelState(
     val forward: Boolean = true,
     /** The modes are open. */
     val modes: Boolean = false,
+    /** Counts the sets of replies, so that each is announced once and not with every word that streams in. */
+    val set: Int = 0,
+    /** These replies had been written before and came back without a request. */
+    val ready: Boolean = false,
 ) {
     val now: String? get() = suggestions.getOrNull(at)?.text
+    /** A reply is on screen, and not behind the wheel, the typing line or a message. */
+    val readable: Boolean get() = now != null && !stale && !modes && !typing && held == null && problem == null
     /** Nothing to go back to when the modes close. */
     val blank: Boolean get() = suggestions.isEmpty() && !working && problem == null
 }
@@ -104,7 +111,7 @@ class ReplySession(
         change = b.options.task as? ReplyTask.Change
         shown += b.options.avoid
         answered = db.messages().recent(id, 1).lastOrNull()?.id
-        state.update { it.copy(tone = b.options.tone, instruction = b.options.instruction.orEmpty(), suggestions = b.suggestions, working = false) }
+        state.update { it.copy(tone = b.options.tone, instruction = b.options.instruction.orEmpty(), suggestions = b.suggestions, working = false, ready = true) }
         return true
     }
 
@@ -140,7 +147,7 @@ class ReplySession(
         val id = ticket?.conversationId ?: return false
         val seen = answered ?: return false
         val newest = db.messages().recent(id, 1).lastOrNull() ?: return false
-        if (newest.id == seen || newest.text != lastOnScreen) return false
+        if (newest.id == seen || lastOnScreen == null || !MessageMerger.sameText(newest.text, lastOnScreen)) return false
         if (newest.direction == Direction.OUTGOING) return true
         answered = newest.id
         // Someone in the middle of saying what they want should not have the ground move under them.
@@ -167,7 +174,7 @@ class ReplySession(
             Mode.TRANSLATE -> ReplyTask.Translate(draft, s.language)
         }
         if (fresh) shown += s.suggestions.map { it.text } else shown.clear()
-        state.update { it.copy(working = true, problem = null, suggestions = emptyList(), at = 0, forward = true, held = null, stale = false, modes = false) }
+        state.update { it.copy(working = true, problem = null, suggestions = emptyList(), at = 0, forward = true, held = null, stale = false, modes = false, set = it.set + 1, ready = false) }
         job = scope.launch {
             try {
                 // Scrolled up, the last message on screen is an old one, so ask the memory when there is one.
@@ -175,7 +182,7 @@ class ReplySession(
                 answered = newest?.id
                 val options = ReplyOptions(s.tone, s.instruction.ifBlank { null }, task(newest?.direction ?: chat.reading.messages.lastOrNull()?.direction), shown.toList())
                 val result = engine.generate(id, options, if (settle) 350 else 0) { ready -> state.update { it.copy(suggestions = ready) } }
-                state.update { it.copy(working = false, suggestions = result.suggestions, at = it.at.coerceAtMost((result.suggestions.size - 1).coerceAtLeast(0))) }
+                state.update { it.copy(working = false, ready = result.cached, suggestions = result.suggestions, at = it.at.coerceAtMost((result.suggestions.size - 1).coerceAtLeast(0))) }
                 if (s.mode == Mode.REPLY) engine.remember(id, options, result)
             } catch (e: CancellationException) {
                 throw e

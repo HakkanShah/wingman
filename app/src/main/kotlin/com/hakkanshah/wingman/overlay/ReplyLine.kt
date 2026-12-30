@@ -542,10 +542,13 @@ private fun Wheel(s: PanelState, a: LineActions, right: Boolean, thumb: Thumb?, 
         val i = to.mod(count)
         scope.launch { turn.animateTo(to.toFloat(), spring(dampingRatio = .7f, stiffness = 700f, visibilityThreshold = .02f)); live[i].pick() }
     }
+    /** The line that was last under the lens. */
+    val passed = remember { mutableIntStateOf(start) }
     // The mode remembered for this chat is read while the wheel opens, and can arrive a moment after it.
+    // The wheel then moves without a finger on it, which should not be felt or heard.
     val on = all.indexOfFirst { it.on }.coerceAtLeast(0)
-    LaunchedEffect(on) { if (on != start && !chosen) { turn.snapTo(turn.value + on - start); start = on } }
-    LaunchedEffect(Unit) { var before = start; snapshotFlow { turn.value.roundToInt() }.collect { if (it != before) { before = it; act.tick() } } }
+    LaunchedEffect(on) { if (on != start && !chosen) { val to = turn.value + on - start; passed.intValue = to.roundToInt(); turn.snapTo(to); start = on } }
+    LaunchedEffect(Unit) { snapshotFlow { turn.value.roundToInt() }.collect { if (it != passed.intValue) { passed.intValue = it; act.tick() } } }
     // A thumb that had already let go when the wheel came up did not see it, so it chose nothing.
     val held = remember { thumb != null && !thumb.up }
     LaunchedEffect(thumb) {

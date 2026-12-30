@@ -123,7 +123,7 @@ object PromptBuilder {
             appendLine().appendLine("## How the user writes ${if (c.style.general) "in general, from their other chats. Fit it to this person" else "here"}${if (c.style.reliable) "" else " (few samples, treat as a hint)"}")
             style.forEach { appendLine("- ${neutralize(it, b)}") }
         }
-        c.voice?.let { appendLine("Portrait of the user in this chat: ${neutralize(it, b)}") }
+        c.voice?.let { appendLine("Portrait of the user in this chat:").appendLine(b).appendLine(neutralize(it, b)).appendLine(b) }
         if (c.exchanges.isNotEmpty()) {
             appendLine().appendLine("## How they answered before").appendLine("Real moments from this chat. Learn the manner, not the facts. A / is a new message.").appendLine(b)
             c.exchanges.forEach { appendLine("- They got: ${neutralize(it.them, b)} | They wrote: ${neutralize(it.you, b)}") }

@@ -77,7 +77,7 @@ class TelegramAdapter : PlatformAdapter {
         }
         if (body.isEmpty()) return null
         // A photo or voice message still counts as something said. A caption is kept behind the label.
-        MEDIA.matchEntire(body)?.let { body = ((Media.label(it.groupValues[1]) ?: Media.UNREADABLE) + " " + it.groupValues[2].trim(',', ' ')).trim() }
+        MEDIA.matchEntire(body)?.let { body = ((Media.label(it.groupValues[1]) ?: Media.UNREADABLE) + " " + it.groupValues[2].split(',').map(String::trim).filterNot(LENGTH::matches).filter(String::isNotEmpty).joinToString(", ")).trim() }
         return ObservedMessage(body, direction, sender, minute)
     }
 
@@ -88,6 +88,7 @@ class TelegramAdapter : PlatformAdapter {
         val STAMP = Regex("""(?i)\b(Sent|Received)\s+at\s+(\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?)""")
         val SENDER = Regex("""^([^\n:]{1,40}):?\n""")
         val MEDIA = Regex("""(?i)(photo|video|sticker|voice message|gif|music|file|location|poll)(,.*)?""", RegexOption.DOT_MATCHES_ALL)
+        val LENGTH = Regex("""(?i)(\d+ (hours?|minutes?|seconds?)\s*)+|\d+:\d{2}|[\d.]+ ?[KMG]B""")
         val DAY = Regex("""(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b""")
         val MEMBER_WORDS = listOf("members", "member", "subscribers")
     }

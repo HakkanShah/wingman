@@ -183,7 +183,8 @@ fun MoreSettingsLayout(s: Settings, access: Access, onBack: () -> Unit, update: 
             ChoiceRow("Theme", listOf(ThemeMode.SYSTEM to "Same as phone", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"), s.theme) { m -> update { it.copy(theme = m) } }; Rule()
             SwitchRow("Show the button in chats", s.bubble) { on -> update { it.copy(bubble = on) } }; Rule()
             ChoiceRow("Button size", listOf(44 to "Small", 52 to "Medium", 62 to "Large"), s.bubbleSizeDp) { d -> update { it.copy(bubbleSizeDp = d) } }; Rule()
-            SwitchRow("Vibrate on touch", s.haptics) { on -> update { it.copy(haptics = on) } }
+            SwitchRow("Vibrate on touch", s.haptics) { on -> update { it.copy(haptics = on) } }; Rule()
+            SwitchRow("Sounds", s.sounds, detail = "Quiet when your phone is on silent or Do Not Disturb") { on -> update { it.copy(sounds = on) } }
         }
 
         SectionTitle("Memory")

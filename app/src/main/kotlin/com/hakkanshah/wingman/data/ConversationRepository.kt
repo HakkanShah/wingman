@@ -6,6 +6,7 @@ import com.hakkanshah.wingman.core.ai.UsageStore
 import com.hakkanshah.wingman.core.capture.ConversationResolver
 import com.hakkanshah.wingman.core.capture.ConversationSighting
 import com.hakkanshah.wingman.core.capture.KnownConversation
+import com.hakkanshah.wingman.core.capture.Media
 import com.hakkanshah.wingman.core.capture.MessageMerger
 import com.hakkanshah.wingman.core.capture.ParsedExport
 import com.hakkanshah.wingman.core.capture.Resolution
@@ -62,7 +63,7 @@ class ConversationRepository(
     suspend fun ingestNotification(batch: NotificationBatch): Located = writer.withLock {
         val sighting = ConversationSighting(batch.platform, batch.title, batch.externalKey, batch.messages.map { it.text })
         val found = locate(sighting, batch.packageName, batch.isGroup, create = true)!!
-        if (found is Located.Found && found.captureEnabled) store(found.id, batch.messages)
+        if (found is Located.Found && found.captureEnabled) store(found.id, batch.messages.map { it.copy(text = Media.normalize(it.text)) })
         found
     }
 

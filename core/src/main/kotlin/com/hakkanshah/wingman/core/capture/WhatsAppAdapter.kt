@@ -29,7 +29,8 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
             val text = bodies.mapNotNull { it.text?.clean()?.takeIf(String::isNotEmpty) }.joinToString("\n")
             val sender = row.findId(*SENDER_IDS)?.text?.clean()?.trimStart('~', ' ')
             if (!sender.isNullOrEmpty()) sawGroupSender = true
-            val (words, place) = if (text.isNotEmpty()) text to bodies.first() else loose(row) ?: continue
+            val (words, place) = if (text.isNotEmpty()) text.replace(MORE, "…") to bodies.first() else loose(row) ?: continue
+            if (GONE.matches(words)) continue
             messages += ObservedMessage(
                 text = words,
                 direction = direction(row, place, listBounds, sender),
@@ -85,10 +86,18 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
         collect(row)
         val hints = row.walk().joinToString(" ") { "${it.shortId.orEmpty()} ${it.description.orEmpty()}" }
         val kind = Media.label(hints)
-        val text = found.joinToString("\n") { it.words()!! }
+        // An answer can be nothing but a number, which otherwise is a size or a counter.
+        val text = found.joinToString("\n") { it.words()!! }.ifEmpty {
+            val time = clock(row)
+            row.walk().filter { it !== time && !it.className.contains("Button") && it.shortId?.let(FRAME::containsMatchIn) != true }
+                .mapNotNull { it.text?.clean() }.firstOrNull { kind == null && it.any(Char::isLetterOrDigit) && !DURATION.matches(it) }.orEmpty()
+        }.replace(MORE, "…")
         val place = found.maxByOrNull { it.bounds.width } ?: UiNode()
         return when {
             text.isEmpty() -> kind ?: Media.UNREADABLE
+            CALLED.containsMatchIn(text) -> if (text.startsWith("missed", ignoreCase = true)) Media.MISSED_CALL else Media.CALL
+            // Descriptions of buttons and sliders, not words.
+            kind != null && found.none { !it.text.isNullOrBlank() } -> kind
             kind == "[document]" -> "$kind $text"
             else -> text
         } to place
@@ -122,6 +131,11 @@ class WhatsAppAdapter(override val platform: Platform, packageName: String) : Pl
         /** Parts of a row that are not what was said. */
         val FRAME = Regex("(?i)quoted|reaction|^date$|status|name_in_group|divider|avatar|profile|button|btn|forward|starred|edited|duration|size")
         val LABEL = Regex("""(?i)HD|GIF|\+?\d+|[\d.,]+\s?[km]?b|[\d.]+\s?[x×]|\W+""")
+        val DURATION = Regex("""\d+:\d{2}(:\d{2})?""")
+        val CALLED = Regex("(?i)^(missed |incoming |outgoing )?(group )?(voice|video|audio) call\\b")
+        val GONE = Regex("(?i)(this message was deleted|you deleted this message)\\.?")
+        /** A long message is folded up behind this. The dots tell the merger that there is more. */
+        val MORE = Regex("(?i)\\s*(…|\\.\\.\\.)\\s*(read more|और पढ़ें)$")
         val SENDER_IDS = arrayOf("name_in_group_tv", "name_in_group")
     }
 }

@@ -60,6 +60,23 @@ class TwinTest {
         assertEquals(1, MessageMerger.merge(listOf(msg("ok", at = m)), listOf(msg("ok", at = m), msg("ok come", at = m + 1)), ZoneOffset.UTC).inserts.size)
     }
 
+    @Test fun `a longer message never swallows an earlier one`() {
+        val m = 60_000L
+        val a = msg("kal milte hain", at = m).copy(id = 1); val b = msg("kal milte hain 5 baje station pe", at = 2 * m).copy(id = 2); val c = msg("theek hai na", at = 3 * m).copy(id = 3)
+        for (seen in listOf(listOf(b, c), listOf(b), listOf(a, b, c))) {
+            val r = MessageMerger.merge(listOf(a, b, c), seen.map { it.copy(id = 0) }, ZoneOffset.UTC)
+            assertTrue(r.inserts.isEmpty() && r.updates.isEmpty())
+        }
+    }
+
+    @Test fun `calls, deleted messages, bare numbers and folded texts`() {
+        assertEquals(listOf(Media.MISSED_CALL), read(row(node(null, "Missed voice call"), node(null, "Tap to call back"), time)).map { it.first })
+        assertEquals(listOf("yes"), read(waRow("yes", true), waRow("This message was deleted", false)).map { it.first })
+        assertEquals(listOf("42"), read(row(node(null, "42"), time)).map { it.first })
+        assertEquals("a long story…", read(waRow("a long story… Read more", false)).single().first)
+        assertFalse(ReplyNeed.worthAsking("\uD83D\uDCF7 2 photos")); assertFalse(ReplyNeed.worthAsking(Media.CALL))
+    }
+
     @Test fun `a photo in a notification and on screen is one photo`() =
         assertTrue(MessageMerger.merge(listOf(msg("\uD83D\uDCF7 Photo", at = 60_000)), listOf(msg("[photo]", at = 60_000)), ZoneOffset.UTC).inserts.isEmpty())
 
@@ -80,7 +97,7 @@ class TwinTest {
         assertTrue(Exchanges.pick(all, "wo wali movie dekhi?", 9_000_000, 1).single().you.contains("time hi nhi"))
     }
 
-    @Test fun `it does not learn from its own replies`() = assertFalse(Exchanges.of(history, setOf("thx bro")).any { it.you == "thx bro" })
+    @Test fun `it does not learn from its own replies`() = assertFalse(Exchanges.of(history) { it.text == "thx bro" }.any { it.you == "thx bro" })
 
     @Test fun `several messages in a row stay several`() {
         val e = Exchanges.of(listOf(msg("aa ja", at = 1), msg("ruk", out = true, at = 2), msg("5 min", out = true, at = 3))).single()
@@ -108,6 +125,22 @@ class TwinTest {
         assertEquals(listOf("coffee, always", "yes"), p.apply(listOf(s("still here \uD83D\uDE02"), s("coffee, always"), s("yes"))).map { it.text })
     }
 
+    @Test fun `answers that naturally repeat are kept`() {
+        fun s(t: String) = Suggestion("natural", t)
+        val three = listOf(s("good night"), s("love you"), s("sleep well then"))
+        assertEquals(three, ReplyPolish(StyleProfile(), "Asha", theirs = "good night").apply(three))
+        assertEquals("love you", ReplyPolish(StyleProfile(), "Asha", theirs = "love you").apply(three)[1].text)
+        // Nothing is shown early that would be taken back a moment later.
+        val p = ReplyPolish(StyleProfile(), "Asha", listOf("still here"))
+        assertTrue(p.apply(listOf(s("still here")), done = false).isEmpty())
+        assertEquals(1, p.apply(listOf(s("still here"))).size)
+    }
+
+    @Test fun `common words prove no spelling`() {
+        val en = StyleAnalyzer.analyze((1..10).map { msg("tell me if he and tom are in $it", out = true) })
+        assertEquals("the main reason we meet tomorrow", ReplyPolish(en, "Asha").fit("the main reason we meet tomorrow"))
+    }
+
     @Test fun `other chats lend habits but no words`() {
         val g = StyleAnalyzer.general((1..10).map { msg("nhi bro u dont get it $it", out = true) })
         assertTrue(g.habits.address.isEmpty() && g.habits.spellings.isEmpty() && g.habits.laugh == null && g.habits.dropsApostrophes)
@@ -121,7 +154,7 @@ class TwinTest {
         val newest = p.substringAfter("## Newest, waiting for an answer").substringBefore("## Task")
         assertTrue("boredom or you missed me" in newest && "guess so" !in newest)
         assertTrue("They got: tea or coffee? | They wrote: coffee hi chalegi" in p)
-        assertTrue("Portrait of the user in this chat: Dry" in p)
+        assertTrue("Portrait of the user in this chat:\n$b\nDry" in p)
         assertEquals(0, c.memories.size)
         assertEquals(1, Regex("(?m)^## Task$").findAll(p).count())
     }
@@ -139,7 +172,7 @@ class TwinTest {
         val r = Summarizer.parse("""{"summary":"Friends.","facts":[],"voice":"Short and dry, teases, says nhi and yr a lot"}""", 1)!!
         assertEquals("Short and dry, teases, says nhi and yr a lot", r.voice)
         assertNull(Summarizer.parse("""{"summary":"Friends.","voice":""}""", 1)!!.voice)
-        val p = Summarizer.prompt("Asha", null, listOf(msg("sure thing", out = true), msg("ha yr", out = true)), "<<B>>", null, setOf("sure thing"))[1].text
+        val p = Summarizer.prompt("Asha", null, listOf(msg("sure thing", out = true), msg("ha yr", out = true)), "<<B>>", null) { it.text == "sure thing" }[1].text
         assertTrue("ASSISTED USER: sure thing" in p && "\nUSER: ha yr" in p)
     }
 }

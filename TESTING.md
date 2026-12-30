@@ -15,6 +15,7 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 | `MergerTest` | Duplicates across scrolling, reopening and notifications; same-name contacts |
 | `MemoryTest` | Ranking, extraction, language, style, summaries, token budget |
 | `ReplyTest` | Prompt fences and injection, parsing broken answers, insertion checks |
+| `SoundTest` | How often the wheel ticks, and announcing each set of replies once |
 | `UpdateTest` | Version order, reading a release, refusing one without a checksum, redirects, throwing away a wrong file |
 | `ProviderTest` | Request format, streaming, errors, rate limits, fallback, limits, cancellation, against a local web server |
 | `RepositoryTest` | Real SQL: storing, search, import, retention, deletion, export |
@@ -22,7 +23,7 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 | `ReplyEngineTest` | From a chat on screen to three replies, one request for repeats, closing early and scrolling, consent, summaries |
 | `ScreensTest` | Every screen drawn in light or dark, small phone with large text, and the main buttons |
 
-`CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest`, `ProviderTest` and `UpdateTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
+`CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest`, `ProviderTest`, `SoundTest` and `UpdateTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
 
 ## Checked for 1.5.1
 
@@ -94,6 +95,9 @@ Replying
 - [ ] While replies are showing, the chat still scrolls. Switching chats closes them.
 - [ ] The pen beside the wheel opens a typing line just above the keyboard. Back returns to the replies.
 - [ ] With "Suggest before I ask" on, the W opens with a reply when a message arrives, and when you open a chat with an unanswered message, once per message.
+- [ ] Turning the wheel ticks once per mode and does not rattle when spun fast. Picking a mode sounds and feels different from passing one. Opening the wheel makes no tick by itself.
+- [ ] Replies make one sound when the first can be read. Closing and opening the same ones again makes none. One that opens by itself does.
+- [ ] No sound on silent, on vibrate, in Do Not Disturb or with Sounds off. Music keeps playing at the same volume.
 - [ ] Slang and swearing: "Keep it clean" and "Unfiltered" make a clear difference in a chat with a friend.
 - [ ] Airplane mode gives a clear message, and trying again works once online.
 

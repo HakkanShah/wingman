@@ -23,9 +23,16 @@ object MessageMerger {
         val a = stored.sortedWith(compareBy({ it.timestamp }, { it.id }))
         val n = a.size
         val m = observed.size
+        // Only the newest message can still be growing, and only if neither text is there as a message of its own.
+        val growing = a.lastOrNull()?.takeIf { old ->
+            val new = observed.last()
+            old.source == MessageSource.SCREEN && old.direction != Direction.OUTGOING && new.direction == Direction.INCOMING && abs(old.timestamp - new.timestamp) <= GROWS_MS &&
+                grew(old.text, new.text) && observed.none { sameText(it.text, old.text) } && a.none { sameText(it.text, new.text) }
+        }
+        fun same(i: Int, j: Int) = same(a[i], observed[j], zone) || growing != null && i == n - 1 && j == m - 1
         val table = Array(n + 1) { IntArray(m + 1) }
         for (i in n - 1 downTo 0) for (j in m - 1 downTo 0) {
-            table[i][j] = if (same(a[i], observed[j], zone)) table[i + 1][j + 1] + 1 else maxOf(table[i + 1][j], table[i][j + 1])
+            table[i][j] = if (same(i, j)) table[i + 1][j + 1] + 1 else maxOf(table[i + 1][j], table[i][j + 1])
         }
         val updates = mutableListOf<ChatMessage>()
         val match = arrayOfNulls<ChatMessage>(m)
@@ -33,7 +40,7 @@ object MessageMerger {
         var j = 0
         while (j < m) {
             when {
-                i < n && same(a[i], observed[j], zone) && table[i][j] == table[i + 1][j + 1] + 1 -> {
+                i < n && same(i, j) && table[i][j] == table[i + 1][j + 1] + 1 -> {
                     enrich(a[i], observed[j])?.let { updates += it }
                     match[j] = updates.lastOrNull { it.id == a[i].id && it.id != 0L } ?: a[i]
                     i++; j++
@@ -64,7 +71,7 @@ object MessageMerger {
     private fun same(a: ChatMessage, b: ChatMessage, zone: ZoneId): Boolean {
         if (a.direction != Direction.UNKNOWN && b.direction != Direction.UNKNOWN && a.direction != b.direction) return false
         val gap = abs(a.timestamp - b.timestamp)
-        if (!sameText(a.text, b.text)) return a.source == MessageSource.SCREEN && b.direction == Direction.INCOMING && gap <= GROWS_MS && grew(a.text, b.text)
+        if (!sameText(a.text, b.text)) return false
         if (a.timestampExact && b.timestampExact) {
             if (a.source == MessageSource.NOTIFICATION && b.source == MessageSource.NOTIFICATION) return gap < 1_000
             return gap <= CLOCK_SLACK_MS

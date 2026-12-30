@@ -106,8 +106,8 @@ interface MemoryDao {
 interface FeedbackDao {
     @Insert suspend fun insert(f: FeedbackEntity)
     @Query("SELECT * FROM feedback WHERE conversationId = :id ORDER BY at DESC LIMIT :limit") suspend fun recent(id: Long, limit: Int): List<FeedbackEntity>
-    /** Texts Wingman wrote, over all chats. */
-    @Query("SELECT used FROM feedback ORDER BY at DESC LIMIT 1000") suspend fun written(): List<String>
+    /** What Wingman wrote, over all chats. */
+    @Query("SELECT * FROM feedback ORDER BY at DESC LIMIT 1000") suspend fun written(): List<FeedbackEntity>
     @Query("DELETE FROM feedback WHERE at < :before") suspend fun deleteBefore(before: Long)
 }
 

@@ -44,6 +44,7 @@ import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.reply.InsertionTicket
 import com.hakkanshah.wingman.core.reply.ReplyNeed
+import com.hakkanshah.wingman.core.sound.Arrival
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
@@ -111,6 +112,9 @@ class OverlayController @Inject constructor(
     /** True while replies are on screen. */
     val open get() = panel != null
 
+    /** Loaded when replies first open and kept until the service stops. At rest they cost nothing. */
+    private var sounds: Sounds? = null
+
     private var peekJob: Job? = null
     private var peekKey = ""
     /** The newest message already offered a reply, per chat, so that nothing is asked for twice. */
@@ -140,6 +144,8 @@ class OverlayController @Inject constructor(
         peekJob?.cancel()
         hideBubble()
         dropNotice()
+        sounds?.release()
+        sounds = null
         scope?.cancel()
         scope = null
         host = null
@@ -347,13 +353,15 @@ class OverlayController @Inject constructor(
 
     /** Failures stay silent, because nobody asked. A free plan is often only busy for a few seconds, so that is waited out. */
     private suspend fun unasked(id: Long, options: ReplyOptions): GeneratedReplies? {
-        repeat(3) {
+        repeat(3) { attempt ->
             try {
                 return engine.get().generate(id, options) {}
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NoProviderException) {
-                val wait = (e.retryAt ?: return null) - System.currentTimeMillis()
+                if (e.kind == NoProviderException.Kind.NOT_CONFIGURED || e.kind == NoProviderException.Kind.DAILY_LIMIT) return null
+                // Without a time, it was the connection or one odd answer.
+                val wait = e.retryAt?.let { it - System.currentTimeMillis() } ?: (5_000L shl attempt)
                 if (wait > PEEK_WAIT_MS) return null
                 delay(wait.coerceAtLeast(1_000))
             } catch (_: Exception) {
@@ -380,6 +388,7 @@ class OverlayController @Inject constructor(
     /** @param unasked shown because of "Suggest before I ask", so it leaves by itself unless it is touched. */
     private fun openPanel(h: OverlayHost, c: ActiveChat, modes: Boolean = false, unasked: Boolean = false) {
         measure()
+        if (settings.sounds && sounds == null) sounds = Sounds(context.applicationContext)
         // A finger that holds the button and is about to turn the wheel must keep the view it landed on.
         if (holding) bubble?.let { veiled = true; it.animate().cancel(); it.alpha = 0f } else hideBubble()
 
@@ -398,13 +407,13 @@ class OverlayController @Inject constructor(
         val blurred = mutableStateOf(false)
         thumb.value = if (holding) Thumb(0f, false) else null
         val actions = LineActions(
-            close = ::closePanel, use = { use(h, session, it) }, copy = { copy(session, it) }, providers = ::openProviders,
-            tone = session::setTone, mode = session::setMode, language = session::setLanguage,
+            close = { closePanel(onPurpose = true) }, use = { use(h, session, it) }, copy = { copy(session, it) }, providers = ::openProviders,
+            tone = { picked(root); session.setTone(it) }, mode = { picked(root); session.setMode(it) }, language = { picked(root); session.setLanguage(it) },
             typing = ::setTyping, instruction = session::setInstruction, write = { focusable(false); session.write() },
             retry = { session.generate() }, others = session::regenerate, refresh = session::refresh,
-            hold = { t -> if (t != null) tick(root, HapticFeedbackConstants.LONG_PRESS); session.hold(t) }, twist = session::change,
+            hold = { t -> if (t != null) tick(root, HapticFeedbackConstants.LONG_PRESS); session.hold(t) }, twist = { picked(root); session.change(it) },
             step = { by -> tick(root, HapticFeedbackConstants.CLOCK_TICK); session.step(by) }, modes = session::setModes,
-            tick = { tick(root, HapticFeedbackConstants.CLOCK_TICK) },
+            tick = { tick(root, HapticFeedbackConstants.CLOCK_TICK); sound(Sound.TICK) },
             place = { at -> panel?.let { frost(it, false); blurred.value = false; it.place = at; settle(it); placed.value = at } },
             settled = { still -> panel?.let { blurred.value = frost(it, still) } },
         )
@@ -415,7 +424,8 @@ class OverlayController @Inject constructor(
                 WingmanTheme(ThemeMode.DARK) {
                     val s by session.state.collectAsState()
                     // Counted from when it can be read, not from when it was asked for.
-                    if (unasked) LaunchedEffect(Unit) { delay(PEEK_STAYS_MS); if (!touched) closePanel() }
+                    // A message that comes in meanwhile starts the time again, or its reply would vanish half written.
+                    if (unasked && !s.working) LaunchedEffect(s.suggestions) { delay(PEEK_STAYS_MS); if (!touched) closePanel() }
                     if (s.tip && s.now != null) LaunchedEffect(Unit) { settingsStore.update { it.copy(guided = true) } }
                     LineLayout(s, actions, right, thumb.value, shown = { it == placed.value }, blurred = blurred.value)
                 }
@@ -438,6 +448,8 @@ class OverlayController @Inject constructor(
             return
         }
         panel = Panel(c, root, p, owner, session, panelScope, glass).also { it.unregisterBack = registerBack(root) }
+        val arrival = Arrival(unasked)
+        panelScope.launch { session.state.collect { if (arrival.due(it.set, it.readable, it.ready)) sound(Sound.READY) } }
     }
 
     /**
@@ -502,6 +514,11 @@ class OverlayController @Inject constructor(
 
     private fun tick(view: View, kind: Int = HapticFeedbackConstants.VIRTUAL_KEY) { if (settings.haptics) view.performHapticFeedback(kind) }
 
+    private fun sound(sound: Sound) { if (settings.sounds) sounds?.play(sound) }
+
+    /** Something on the wheel was chosen. Felt more clearly than the lines that only passed by. */
+    private fun picked(view: View) { tick(view); sound(Sound.CHOSEN) }
+
     private fun lift(view: View, p: LayoutParams, floorY: Int) {
         val y = above(floorY)
         if (y != p.y) { p.y = y; runCatching { windows.updateViewLayout(view, p) } }
@@ -532,11 +549,11 @@ class OverlayController @Inject constructor(
         return { dispatcher.unregisterOnBackInvokedCallback(callback) }
     }
 
-    private fun closePanel() {
+    private fun closePanel(onPurpose: Boolean = false) {
         val p = panel ?: return
         panel = null
-        // Closed on purpose, so the same message should not bring it back by itself.
-        p.chat.conversationId?.let { id -> p.session.answered?.let { peeked[id] = it } }
+        // Seen or closed on purpose, so the same message should not bring it back by itself.
+        if (onPurpose || p.session.state.value.suggestions.isNotEmpty()) p.chat.conversationId?.let { id -> p.session.answered?.let { peeked[id] = it } }
         p.session.close()
         p.unregisterBack()
         p.frost?.cancel()
@@ -551,6 +568,7 @@ class OverlayController @Inject constructor(
         val open = panel
         if (session.state.value.typing) setTyping(false)
         open?.let { tick(it.root) }
+        sound(Sound.USED)
         session.rememberUse(text)
         insert(host, ticket, text)
         // Leaves the card time to drop into the message box.
@@ -609,7 +627,7 @@ class OverlayController @Inject constructor(
         const val DISMISS_DP = 84
         const val PEEK_STAYS_MS = 15_000L
         const val PEEK_FRESH_MS = 24 * 3_600_000L
-        const val PEEK_WAIT_MS = 60_000L
+        const val PEEK_WAIT_MS = 180_000L
         const val PANEL_FLAGS = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED
     }
 }
