@@ -1,5 +1,11 @@
 package com.hakkanshah.wingman.ui.providers
 
+import com.hakkanshah.wingman.ui.theme.FlightShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -140,17 +146,24 @@ fun ProvidersLayout(s: ProvidersState, onBack: () -> Unit, onOpen: (ProviderId) 
     if (!s.loaded) return@Screen
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
         Text("Replies are written by an AI service using your own key. Wingman tries them from the top down.", Modifier.padding(bottom = Space.edge), style = Type.body, color = c.muted)
-        s.rows.forEachIndexed { i, r ->
+        // The ones that can answer come first, numbered in the order they are asked.
+        val ready = s.rows.count { it.config.usable }
+        s.rows.sortedByDescending { it.config.usable }.forEachIndexed { i, r ->
             Rule()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { onOpen(r.config.id) }.heightIn(min = 72.dp).padding(vertical = 13.dp)) {
+                val first = i == 0 && ready > 0
+                Box(Modifier.padding(end = 14.dp).size(36.dp).clip(FlightShape).background(if (first) c.accent else c.raised), Alignment.Center) {
+                    if (r.config.usable) Text("${i + 1}", style = Type.badge, color = if (first) c.onAccent else c.text)
+                    else if (!r.config.complete) Icon(Icons.Add, null, Modifier.size(16.dp), tint = c.muted)
+                }
+                Column(Modifier.weight(1f).clickable { onOpen(r.config.id) }.heightIn(min = 72.dp).padding(vertical = 13.dp), Arrangement.Center) {
                     Text(r.config.id.label, style = Type.strong)
                     val (text, alert) = status(r)
-                    Text(text, style = Type.small, color = if (alert) c.accentText else c.muted)
+                    Text(text, Modifier.padding(top = 2.dp), style = Type.small, color = if (alert) c.accentText else c.muted)
                 }
                 if (r.config.usable) {
                     if (i > 0) IconAction(Icons.Up, "Move ${r.config.id.label} up") { onMove(r.config.id, true) }
-                    if (i < s.rows.lastIndex && s.rows[i + 1].config.usable) IconAction(Icons.Down, "Move ${r.config.id.label} down") { onMove(r.config.id, false) }
+                    if (i < ready - 1) IconAction(Icons.Down, "Move ${r.config.id.label} down") { onMove(r.config.id, false) }
                 }
             }
         }
@@ -198,7 +211,7 @@ fun ProviderLayout(
     val context = LocalContext.current
     var show by remember { mutableStateOf(false) }
     var remove by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Space.edge).padding(bottom = 48.dp), Arrangement.spacedBy(Space.base)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Space.edge).padding(top = Space.snug, bottom = 48.dp), Arrangement.spacedBy(Space.base)) {
         if (d.id == ProviderId.CUSTOM) Field(d.baseUrl, { edit(d.copy(baseUrl = it.trim())) }, "Address", placeholder = "https://example.com/v1", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
         if (d.id == ProviderId.CLOUDFLARE) Field(d.accountId, { edit(d.copy(accountId = it.trim())) }, "Account ID", placeholder = "Shown in your Cloudflare dashboard", keyboard = KeyboardOptions(autoCorrectEnabled = false))
         Field(

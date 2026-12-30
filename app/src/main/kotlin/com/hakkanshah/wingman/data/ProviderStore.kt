@@ -49,8 +49,9 @@ class ProviderStore(private val context: Context, private val secrets: SecretSto
 
     suspend fun move(id: ProviderId, up: Boolean) = edit { list ->
         val i = list.indexOfFirst { it.id == id }
-        val j = if (up) i - 1 else i + 1
-        if (j !in list.indices) list else list.toMutableList().apply { add(j, removeAt(i)) }
+        // Past any that are not set up, which are not part of the order the user sees.
+        val j = (if (up) (i - 1 downTo 0) else (i + 1..list.lastIndex)).firstOrNull { list[it].usable }
+        if (i < 0 || j == null) list else list.toMutableList().apply { add(j, removeAt(i)) }
     }
 
     suspend fun clear() { context.providerData.edit { it.clear() } }

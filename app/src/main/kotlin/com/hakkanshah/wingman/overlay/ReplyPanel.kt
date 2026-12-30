@@ -1,5 +1,13 @@
 package com.hakkanshah.wingman.overlay
 
+import com.hakkanshah.wingman.ui.components.gives
+import com.hakkanshah.wingman.ui.components.fadingEnds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -184,10 +192,12 @@ private fun Flight(i: Int, picked: Int?, animate: Boolean, content: @Composable 
 private fun ReplyCard(text: String, first: Boolean, dim: Boolean = false, onHold: (() -> Unit)? = null, onUse: (() -> Unit)? = null) {
     val c = LocalWing.current
     val shape = remember { leanShape(CARD_LEAN) }
+    val source = remember { MutableInteractionSource() }
+    // The shadow lifts a pale card off a pale chat. On black it would not be seen.
     Box(
-        Modifier.widthIn(min = 110.dp, max = 320.dp).clip(shape).background(if (first) c.accent else c.ground)
+        Modifier.gives(source).then(if (c.dark || onUse == null) Modifier else Modifier.shadow(4.dp, shape)).widthIn(min = 110.dp, max = 320.dp).clip(shape).background(if (first) c.accent else c.ground)
             .then(if (first) Modifier else Modifier.border(1.dp, if (c.dark) c.muted.copy(alpha = .45f) else c.line, shape))
-            .then(if (onUse == null) Modifier else Modifier.combinedClickable(role = Role.Button, onClickLabel = "Put it in the message box", onLongClickLabel = "Change it".takeIf { onHold != null }, onLongClick = onHold, onClick = onUse))
+            .then(if (onUse == null) Modifier else Modifier.combinedClickable(source, LocalIndication.current, role = Role.Button, onClickLabel = "Put it in the message box", onLongClickLabel = "Change it".takeIf { onHold != null }, onLongClick = onHold, onClick = onUse))
             .heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 12.dp),
         Alignment.CenterStart,
     ) { Text(text, style = if (first) Type.strong else Type.body, color = if (first) c.onAccent else if (dim) c.muted else c.text) }
@@ -253,14 +263,15 @@ private fun ProblemCard(p: Problem, a: PanelActions) {
 @Composable
 private fun Strip(s: PanelState, a: PanelActions) = Bar {
     IconAction(Icons.Refresh, "Show other replies", a.others)
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+    val scroll = rememberScrollState()
+    Row(Modifier.weight(1f).fadingEnds(scroll).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
         if (s.mode == Mode.TRANSLATE) {
             Word("Back", false) { a.mode(Mode.REPLY) }
-            LANGUAGES.forEach { l -> Word(l, l == s.language) { a.language(l) } }
+            LANGUAGES.forEach { l -> Word(l, l == s.language, find = true) { a.language(l) } }
         } else {
             // Work on the user's own text comes first, but only when there is some.
             if (!s.draft.isNullOrBlank()) Mode.entries.filter { it != Mode.REPLY }.forEach { m -> Word(m.label, s.mode == m) { a.mode(m) } }
-            Tone.entries.forEach { t -> Word(t.label, s.mode == Mode.REPLY && s.tone == t) { a.tone(t) } }
+            Tone.entries.forEach { t -> Word(t.label, s.mode == Mode.REPLY && s.tone == t, find = s.draft.isNullOrBlank()) { a.tone(t) } }
         }
     }
     IconAction(Icons.Pen, "Tell it what to say") { a.typing(true) }
@@ -270,17 +281,22 @@ private fun Strip(s: PanelState, a: PanelActions) = Bar {
 /** What can be done with the one reply being held. */
 @Composable
 private fun ChangeStrip(text: String, a: PanelActions) = Bar {
-    Row(Modifier.weight(1f).padding(start = 12.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+    val scroll = rememberScrollState()
+    Row(Modifier.weight(1f).padding(start = 6.dp).fadingEnds(scroll).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
         Twist.entries.forEach { t -> Word(t.label, false) { a.twist(t) } }
         Word("Copy", false) { a.copy(text); a.hold(null) }
     }
     IconAction(Icons.Close, "Leave it as it is") { a.hold(null) }
 }
 
+/** One choice in the strip. The current one sits on its own small wing, and [find] scrolls it into sight. */
 @Composable
-private fun Word(label: String, on: Boolean, onClick: () -> Unit) {
+private fun Word(label: String, on: Boolean, find: Boolean = false, onClick: () -> Unit) {
     val c = LocalWing.current
-    Box(Modifier.fillMaxHeight().selectable(on, role = Role.Tab, onClick = onClick), Alignment.Center) {
+    val sight = remember { BringIntoViewRequester() }
+    LaunchedEffect(on, find) { if (on && find) sight.bringIntoView() }
+    val back by animateColorAsState(if (on) c.raised else c.raised.copy(alpha = 0f), tween(Motion.QUICK), label = "word")
+    Box(Modifier.fillMaxHeight().bringIntoViewRequester(sight).selectable(on, role = Role.Tab, onClick = onClick).padding(vertical = 7.dp).clip(FlightShape).background(back).padding(horizontal = 12.dp), Alignment.Center) {
         Text(label, style = if (on) Type.label else Type.label.copy(fontWeight = FontWeight.Medium), color = if (on) c.accentText else c.muted, maxLines = 1)
     }
 }

@@ -84,13 +84,15 @@ fun ChatRow(row: ConversationRow, onClick: () -> Unit) {
     val c = LocalWing.current
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.edge, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Monogram(row.title)
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(row.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(row.preview.replace('\n', ' ').ifBlank { "No messages kept" }, style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(shortTime(row.lastMessageAt), style = Type.small, color = c.muted)
-            Text(if (!row.captureEnabled) "Memory off" else "%,d kept".format(row.messageCount), style = Type.small, color = if (row.captureEnabled) c.muted else c.accentText)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(row.title, Modifier.weight(1f).padding(end = Space.snug), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shortTime(row.lastMessageAt), style = Type.small, color = c.muted)
+            }
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(row.preview.replace('\n', ' ').ifBlank { "No messages yet" }, Modifier.weight(1f), style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!row.captureEnabled) Text("Memory off", Modifier.padding(start = Space.snug), style = Type.small, color = c.muted)
+            }
         }
     }
 }

@@ -1,5 +1,17 @@
 package com.hakkanshah.wingman.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -69,12 +81,29 @@ import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
 import com.hakkanshah.wingman.ui.theme.WingShape
 
+/** Gives way a little under the finger, so a tap is felt before anything else happens. */
+@Composable
+fun Modifier.gives(source: InteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val size by animateFloatAsState(if (pressed) .96f else 1f, tween(if (pressed) 70 else Motion.QUICK, easing = Motion.level), label = "press")
+    return graphicsLayer { scaleX = size; scaleY = size }
+}
+
+/** Fades whichever end of a sideways row has more to show. Goes before the scroll itself. */
+fun Modifier.fadingEnds(scroll: ScrollState): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val w = 28.dp.toPx()
+    if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+    if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
+}
+
 @Composable
 fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalWing.current
+    val source = remember { MutableInteractionSource() }
     Box(
-        modifier.defaultMinSize(minHeight = 52.dp).clip(WingShape).background(if (enabled) c.accent else c.raised)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(start = 20.dp, end = 34.dp, top = 14.dp, bottom = 14.dp),
+        modifier.gives(source).defaultMinSize(minHeight = 52.dp).clip(WingShape).background(if (enabled) c.accent else c.raised)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).padding(start = 20.dp, end = 34.dp, top = 14.dp, bottom = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) { Text(label, style = Type.strong, color = if (enabled) c.onAccent else c.muted) }
 }
@@ -121,7 +150,7 @@ fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail:
     ) {
         Column(Modifier.weight(1f).padding(end = Space.base)) {
             Text(title, style = Type.body)
-            if (detail != null) Text(detail, style = Type.small, color = LocalWing.current.muted)
+            if (detail != null) Text(detail, Modifier.padding(top = 2.dp), style = Type.small, color = LocalWing.current.muted)
         }
         FlightSwitch(on)
     }
@@ -133,9 +162,10 @@ fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null
     Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = Space.base)) {
             Text(title, style = Type.body, color = if (danger) c.accentText else c.text)
-            if (detail != null) Text(detail, style = Type.small, color = c.muted)
+            if (detail != null) Text(detail, Modifier.padding(top = 2.dp), style = Type.small, color = c.muted)
         }
-        if (value != null) Text(value, style = Type.small, color = c.muted)
+        if (value != null) Text(value, style = Type.label, color = c.muted)
+        if (!danger) Icon(Icons.Next, null, Modifier.padding(start = Space.tight).size(16.dp), tint = c.muted)
     }
 }
 
@@ -144,17 +174,20 @@ fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null
 fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, detail: String? = null, startOpen: Boolean = false, onSelect: (T) -> Unit) {
     val c = LocalWing.current
     var open by rememberSaveable { mutableStateOf(startOpen) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(Motion.STANDARD, easing = Motion.level), label = "turn")
     Column(Modifier.animateContentSize(tween(Motion.QUICK))) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 54.dp).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).padding(end = Space.base), style = Type.body)
-            Text(items.firstOrNull { it.first == selected }?.second.orEmpty(), style = Type.label, color = c.accentText)
+            Text(items.firstOrNull { it.first == selected }?.second.orEmpty(), style = Type.label, color = c.muted)
+            Icon(Icons.Fold, null, Modifier.padding(start = Space.tight).size(16.dp).graphicsLayer { rotationZ = turn }, tint = c.muted)
         }
         if (open) {
             if (detail != null) Text(detail, Modifier.padding(bottom = Space.tight), style = Type.small, color = c.muted)
             FlowRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(2.dp), Arrangement.spacedBy(6.dp)) {
                 items.forEach { (key, label) ->
                     val on = key == selected
-                    Box(Modifier.clip(FlightShape).background(if (on) c.accent else c.raised).selectable(on, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = 20.dp), Alignment.Center) {
+                    val source = remember { MutableInteractionSource() }
+                    Box(Modifier.gives(source).clip(FlightShape).background(if (on) c.accent else c.raised).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = 20.dp), Alignment.Center) {
                         Text(label, style = Type.label, color = if (on) c.onAccent else c.text)
                     }
                 }
@@ -167,12 +200,14 @@ fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, deta
 @Composable
 fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(0.dp), onSelect: (T) -> Unit) {
     val c = LocalWing.current
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(padding), Arrangement.spacedBy(20.dp)) {
+    val scroll = rememberScrollState()
+    Row(modifier.fillMaxWidth().fadingEnds(scroll).horizontalScroll(scroll).padding(padding), Arrangement.spacedBy(20.dp)) {
         items.forEach { (key, label) ->
             val on = key == selected
+            val mark by animateColorAsState(if (on) c.accent else c.accent.copy(alpha = 0f), tween(Motion.QUICK), label = "mark")
             Column(Modifier.width(IntrinsicSize.Max).selectable(on, role = Role.Tab) { onSelect(key) }.heightIn(min = 44.dp), Arrangement.Center) {
                 Text(label, style = if (on) Type.label else Type.label.copy(fontWeight = FontWeight.Medium), color = if (on) c.text else c.muted, maxLines = 1)
-                Spacer(Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp).background(if (on) c.accent else Color.Transparent))
+                Spacer(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(FlightShape).background(mark))
             }
         }
     }

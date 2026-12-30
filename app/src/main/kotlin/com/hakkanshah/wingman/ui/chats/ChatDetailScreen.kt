@@ -1,5 +1,7 @@
 package com.hakkanshah.wingman.ui.chats
 
+import com.hakkanshah.wingman.ui.theme.leanShape
+import androidx.compose.ui.draw.clip
 import com.hakkanshah.wingman.ui.components.ChoiceRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +62,9 @@ import com.hakkanshah.wingman.ui.components.TextAction
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
+
+/** Messages lean like the replies do, but less, because there are many of them. */
+private val BUBBLE = leanShape(8.dp)
 
 enum class DetailTab(val label: String) { MESSAGES("Messages"), MEMORY("What it knows"), OPTIONS("Options") }
 
@@ -122,11 +127,14 @@ fun ChatDetailLayout(s: ChatDetailState, tab: DetailTab, onTab: (DetailTab) -> U
     }
 }
 
-private fun coverageText(s: ChatDetailState): String = s.chat?.platform?.label + when (s.coverage) {
-    HistoryCoverage.NONE -> ", nothing kept yet"
-    HistoryCoverage.NOTIFICATIONS_ONLY -> ", from notifications only, so your own messages are missing"
-    HistoryCoverage.OBSERVED -> ", seen on screen since you turned Wingman on. There may be gaps."
-    HistoryCoverage.IMPORTED -> ", includes imported history"
+private fun coverageText(s: ChatDetailState): String = (if (s.total == 1) "1 message" else "%,d messages".format(s.total)).let { kept ->
+    val app = s.chat?.platform?.label.orEmpty()
+    when (s.coverage) {
+        HistoryCoverage.NONE -> "$app, nothing kept yet"
+        HistoryCoverage.NOTIFICATIONS_ONLY -> "$kept from $app notifications, so your own messages are missing"
+        HistoryCoverage.OBSERVED -> "$kept from $app, seen on screen since you turned Wingman on. There may be gaps."
+        HistoryCoverage.IMPORTED -> "$kept from $app, including imported history"
+    }
 }
 
 @Composable
@@ -142,7 +150,7 @@ private fun Messages(s: ChatDetailState, a: DetailActions) {
                 if (older == null || day(older.timestamp) != day(m.timestamp)) Text(day(m.timestamp), Modifier.fillMaxWidth().padding(top = Space.edge, bottom = Space.tight), style = Type.small, color = c.muted)
                 val mine = m.direction == Direction.OUTGOING
                 Box(Modifier.fillMaxWidth().padding(vertical = 3.dp), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Column(Modifier.widthIn(max = 300.dp).background(if (mine) (if (c.dark) c.line else c.text) else c.raised).clickable(onClickLabel = "Message options") { picked = m }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                    Column(Modifier.widthIn(max = 300.dp).clip(BUBBLE).background(if (mine) (if (c.dark) c.line else c.text) else c.raised).clickable(onClickLabel = "Message options") { picked = m }.padding(horizontal = 18.dp, vertical = 9.dp)) {
                         m.sender?.let { Text(it, style = Type.label, color = c.accentText) }
                         Text(m.text, style = Type.body, color = if (mine && !c.dark) c.ground else c.text)
                     }

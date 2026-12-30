@@ -181,6 +181,14 @@ class ScreensTest {
     private val home = HomeState(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", rows, true)
     @Test fun homeDark() { shoot("home-dark", true) { HomeLayout(home, on, {}, {}, {}, {}, {}) }; rule.onNodeWithText("Rohan Mehta").assertExists() }
     @Test fun homeLight() { shoot("home-light", false) { HomeLayout(home, on, {}, {}, {}, {}, {}) } }
+    @Test fun homePausesAndResumesInPlace() {
+        val asked = mutableListOf<Boolean>()
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { var s by remember { mutableStateOf(home) }; HomeLayout(s, on, { asked += it; s = s.copy(settings = s.settings.copy(paused = it)) }, {}, {}, {}, {}) } }
+        rule.onNodeWithText("Help me in chats").performClick(); rule.waitForIdle(); save("home-paused")
+        rule.onNodeWithText("Help me in chats").performClick()
+        assertEquals(listOf(true, false), asked)
+    }
+    @Test fun panelFindsTheToneInUse() { rule.setContent { WingmanTheme(ThemeMode.LIGHT) { Panel(panel.copy(tone = Tone.PROFESSIONAL)) } }; rule.waitForIdle(); rule.onNodeWithText("Professional").assertIsDisplayed(); save("panel-tone") }
     @Test fun homeNoAccess() { shoot("home-off", false) { HomeLayout(home.copy(recent = emptyList()), Access(false, false, false), {}, {}, {}, {}, {}) }; rule.onNodeWithText("Turn it on").assertIsDisplayed() }
 
     @Test fun onboarding0() = shoot("onboarding-0", true, 2) { OnboardingLayout(0, Settings(), on, {}, { _, _ -> }, {}) }

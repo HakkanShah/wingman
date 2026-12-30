@@ -27,6 +27,14 @@ Easier
 - Swipe the slide-up suggestion away.
 - Smoother animations: the app is no longer built as debuggable.
 
+Looks and feel
+- One switch on the home screen turns Wingman's help on and off, in place of a loose Pause link. It also says which AI is writing.
+- The tone in use is marked in the strip and scrolled into sight. Rows that scroll sideways fade where there is more.
+- Buttons and replies give a little when pressed. Replies cast a soft shadow in the light theme.
+- Red now means the main action, something on, or something that needs care. Ordinary values in settings are grey, with an arrow for what opens.
+- AI providers are numbered in the order they are asked. Moving one skips those that are not set up.
+- Chat lists show the time beside the name. The number of messages kept moved into the chat.
+
 ## 1.1.0
 
 - Replies are now three slanted cards just above the message box. The chat stays visible and usable. One tap puts a reply in the message box.

@@ -66,8 +66,9 @@ class SecurityAndCaptureTest {
         assertTrue(files.isNotEmpty())
         assertTrue(files.none { it.readBytes().decodeToString().contains("gsk_topsecret") })
 
+        // Nothing else is set up, so there is nothing to move past.
         store.move(ProviderId.GROQ, up = false)
-        assertEquals(ProviderId.GROQ, store.current()[1].id)
+        assertEquals(ProviderId.GROQ, store.current()[0].id)
         store.remove(ProviderId.GROQ)
         assertEquals("", store.current().first { it.id == ProviderId.GROQ }.apiKey)
         assertFalse(secrets.contains("provider_groq"))

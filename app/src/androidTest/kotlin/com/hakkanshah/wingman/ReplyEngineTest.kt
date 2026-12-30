@@ -25,6 +25,7 @@ import com.hakkanshah.wingman.data.security.SecretStore
 import com.hakkanshah.wingman.engine.ReplyEngine
 import com.hakkanshah.wingman.engine.ReplyOptions
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -72,6 +73,15 @@ class ReplyEngineTest {
     private suspend fun chat(vararg texts: String): Long = (repo.ingestScreen(
         ScreenReading(Platform.WHATSAPP, "com.whatsapp", "Rohan", false, texts.map { ObservedMessage(it, Direction.INCOMING) }, null, true),
     ) as Located.Found).id
+
+    @Test fun movingAProviderSkipsTheOnesNotSetUp() = runBlocking<Unit> {
+        listOf(ProviderId.GROQ, ProviderId.CUSTOM).forEach { providers.save(ProviderConfig(it, enabled = true, apiKey = "k", baseUrl = "https://example.com/v1", model = "m", consented = true)) }
+        suspend fun order() = providers.providers.first().filter { it.usable }.map { it.id }
+        assertEquals(listOf(ProviderId.GROQ, ProviderId.CUSTOM), order())
+        providers.move(ProviderId.CUSTOM, up = true); assertEquals(listOf(ProviderId.CUSTOM, ProviderId.GROQ), order())
+        providers.move(ProviderId.CUSTOM, up = true); assertEquals(listOf(ProviderId.CUSTOM, ProviderId.GROQ), order())
+        providers.move(ProviderId.CUSTOM, up = false); assertEquals(listOf(ProviderId.GROQ, ProviderId.CUSTOM), order())
+    }
 
     private suspend fun ready() = providers.save(ProviderConfig(ProviderId.GROQ, enabled = true, apiKey = "k", consented = true))
 
