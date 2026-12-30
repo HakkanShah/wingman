@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,9 +80,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -101,26 +106,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.context.Twist
+import com.hakkanshah.wingman.core.reply.Problem
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
-import com.hakkanshah.wingman.ui.components.PrimaryButton
-import com.hakkanshah.wingman.ui.components.TextAction
+import com.hakkanshah.wingman.ui.components.gives
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
 import com.hakkanshah.wingman.ui.theme.Soft
+import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val LANGUAGES = listOf("English", "Hindi", "Hinglish", "Bengali", "Banglish", "Urdu", "Marathi", "Tamil", "Telugu", "Spanish", "Arabic")
@@ -131,7 +139,7 @@ enum class Place {
     BUTTON,
     /** Centred on the floating button, for the wheel. */
     WHEEL,
-    /** Nearly full width, just above the message box or the keyboard. */
+    /** Nearly full width, just above the keyboard. */
     ABOVE,
 }
 
@@ -166,7 +174,7 @@ class LineActions(
 @Composable
 fun LineLayout(s: PanelState, a: LineActions, right: Boolean = true, thumb: Thumb? = null, shown: (Place) -> Boolean = { true }, blurred: Boolean = false, animate: Boolean = true) {
     val place = when {
-        s.typing || !s.modes && s.problem != null -> Place.ABOVE
+        s.typing -> Place.ABOVE
         s.modes || s.held != null -> Place.WHEEL
         else -> Place.BUTTON
     }
@@ -176,7 +184,6 @@ fun LineLayout(s: PanelState, a: LineActions, right: Boolean = true, thumb: Thum
             when {
                 s.typing -> SayLine(s.instruction, a)
                 s.modes || s.held != null -> key(s.held, s.mode == Mode.TRANSLATE) { Wheel(s, a, right, thumb, animate) }
-                s.problem != null -> ProblemCard(s.problem, a)
                 else -> ButtonLine(s, a, right, animate)
             }
         }
@@ -343,7 +350,7 @@ private fun Modifier.drop(drop: Drop, right: Boolean, animate: Boolean, up: Bool
     }
 }
 
-/** The button stretched to hold a reply. */
+/** The button stretched to hold a reply, or the reason why there is none. */
 @Composable
 private fun ButtonLine(s: PanelState, a: LineActions, right: Boolean, animate: Boolean) {
     val c = LocalWing.current
@@ -351,8 +358,9 @@ private fun ButtonLine(s: PanelState, a: LineActions, right: Boolean, animate: B
     val pull = remember { Animatable(0f) }
     val drop = rememberDrop(a, animate)
     val lean = with(LocalDensity.current) { 60.dp.toPx() }
-    Column(Modifier.widthIn(max = 324.dp).drop(drop, right, animate) { aside.value * .4f + pull.value / lean }.semantics { liveRegion = LiveRegionMode.Polite }) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.widthIn(max = if (s.problem != null) 340.dp else 324.dp).drop(drop, right, animate) { aside.value * .4f + pull.value / lean }.semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (s.problem != null) ProblemLine(s.problem, a, Modifier.graphicsLayer { alpha = drop.words() })
+        else Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!right) Mark(a)
             val now = s.now
             Box(Modifier.weight(1f, fill = false).graphicsLayer { alpha = drop.words() }.padding(start = if (right) 14.dp else 0.dp, end = if (right) 0.dp else 14.dp)) {
@@ -370,7 +378,7 @@ private fun ButtonLine(s: PanelState, a: LineActions, right: Boolean, animate: B
             if (right) Mark(a)
         }
         // The only explanation there is. It is shown once in the life of the app.
-        if (s.tip && s.now != null && !s.stale) Text("Tap to use it. Swipe up for another. Hold the W to change the mode.", Modifier.graphicsLayer { alpha = drop.words() }.padding(start = 22.dp, end = 18.dp, bottom = 12.dp), style = Type.small, color = c.text.copy(alpha = .82f))
+        if (s.tip && s.now != null && !s.stale && s.problem == null) Text("Tap to use it. Swipe up for another. Hold the W to change the mode.", Modifier.graphicsLayer { alpha = drop.words() }.padding(start = 22.dp, end = 18.dp, bottom = 12.dp), style = Type.small, color = c.text.copy(alpha = .82f))
     }
 }
 
@@ -471,8 +479,23 @@ private fun Dots(s: PanelState) {
 }
 
 @Composable
-private fun Fresh(a: LineActions, modifier: Modifier = Modifier) = Box(modifier.clickable(role = Role.Button, onClick = a.refresh).heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 11.dp), Alignment.CenterStart) {
-    Text("New message. Tap for fresh replies", style = Type.label, color = LocalWing.current.accentText)
+private fun Fresh(a: LineActions) = Row(Modifier.clip(Soft.pill).clickable(role = Role.Button, onClick = a.refresh).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Sign(Icons.Refresh, start = 0.dp)
+    Says("New message", "Tap for fresh replies")
+}
+
+/** The icon that carries the meaning of a line, so that the words only have to confirm it. */
+@Composable
+private fun Sign(icon: ImageVector, start: Dp = 17.dp) = Icon(icon, null, Modifier.padding(start = start, end = 10.dp).size(24.dp), tint = LocalWing.current.accentText)
+
+/** A few words to take in at once, and a quiet line under them. */
+@Composable
+private fun Says(title: String, detail: String?, modifier: Modifier = Modifier) {
+    val c = LocalWing.current
+    Column(modifier.padding(top = 7.dp, bottom = 7.dp, end = 10.dp)) {
+        Text(title, style = Type.strong, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (detail != null) Text(detail, style = Type.small, color = c.text.copy(alpha = .75f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Says which mode is being written, with a light running through its dots. */
@@ -591,8 +614,7 @@ private fun Wheel(s: PanelState, a: LineActions, right: Boolean, thumb: Thumb?, 
                     Modifier.fillMaxWidth().padding(start = 8.dp).height(WHEEL_ROW).graphicsLayer {
                         val between = abs(turn.value - turn.value.roundToInt())
                         scaleX = 1f - between * .16f; scaleY = 1f + between * .26f
-                    }.clip(Soft.pill).background(Brush.verticalGradient(0f to c.text.copy(alpha = .2f), .5f to c.text.copy(alpha = .07f), 1f to c.text.copy(alpha = .16f)))
-                        .border(1.dp, Brush.linearGradient(0f to c.text.copy(alpha = .7f), .4f to c.text.copy(alpha = .12f), 1f to c.text.copy(alpha = .4f)), Soft.pill),
+                    }.lens(c.text),
                 )
                 all.forEachIndexed { i, o ->
                     val near = turn.value.roundToInt().mod(count) == i
@@ -620,21 +642,67 @@ private fun Wheel(s: PanelState, a: LineActions, right: Boolean, thumb: Thumb?, 
     }
 }
 
+/** The clear bead that marks what can be picked: the line under the thumb on the wheel, and the button of a problem. */
+private fun Modifier.lens(light: Color) = clip(Soft.pill).background(Brush.verticalGradient(0f to light.copy(alpha = .2f), .5f to light.copy(alpha = .07f), 1f to light.copy(alpha = .16f)))
+    .border(1.dp, Brush.linearGradient(0f to light.copy(alpha = .7f), .4f to light.copy(alpha = .12f), 1f to light.copy(alpha = .4f)), Soft.pill)
+
+/** Lets a test hold the countdown still. */
+internal val LocalClock = staticCompositionLocalOf<() -> Long> { System::currentTimeMillis }
+
+/** Why there is no reply: a sign, a few words, and at most one thing to do. */
 @Composable
-private fun ProblemCard(p: Problem, a: LineActions) {
-    LaunchedEffect(Unit) { a.settled(true) }
-    Box(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(ROUND)).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp)) {
-            Text(p.text, style = Type.body)
-            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-                when (p.fix) {
-                    Fix.RETRY -> PrimaryButton("Try again", onClick = a.retry)
-                    Fix.PROVIDERS -> PrimaryButton("Set up providers", onClick = a.providers)
-                    Fix.NONE -> Unit
-                }
-                TextAction("Close", onClick = a.close)
-            }
-        }
+private fun ProblemLine(p: Problem, a: LineActions, modifier: Modifier = Modifier) {
+    val clock = LocalClock.current
+    var now by remember(p) { mutableLongStateOf(clock()) }
+    LaunchedEffect(p) { while (p.waiting(now)) { delay(p.tick(now)); now = clock() } }
+    // Said once. The numbers that change afterwards are only for the eye.
+    val spoken = remember(p) { p.spoken(now) }
+    Row(modifier.heightIn(min = 56.dp).padding(end = Space.hair), verticalAlignment = Alignment.CenterVertically) {
+        // While Wingman is about to try again the ring stays, so that nothing jumps in between.
+        if (p.counting(now) || p.auto) Countdown(p, now) else Sign(sign(p.kind))
+        Says(p.title, p.detail(now), Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = spoken })
+        p.action(now)?.let { LineButton(it, if (p.fix(now) == Problem.Fix.PROVIDERS) a.providers else a.retry) }
+        IconAction(Icons.Close, "Close", a.close)
+    }
+}
+
+private fun sign(kind: Problem.Kind): ImageVector = when (kind) {
+    Problem.Kind.BUSY, Problem.Kind.LIMIT, Problem.Kind.DAILY -> Icons.Clock
+    Problem.Kind.NO_PROVIDER -> Icons.Add
+    Problem.Kind.KEY -> Icons.Key
+    Problem.Kind.SETUP -> Icons.Settings
+    Problem.Kind.OFFLINE -> Icons.Offline
+    Problem.Kind.FAILED -> Icons.Alert
+    Problem.Kind.MEMORY_OFF -> Icons.Hidden
+    Problem.Kind.SAME_NAME -> Icons.People
+}
+
+/** The seconds that are left, in a ring that runs out with them. It moves once a second. */
+@Composable
+private fun Countdown(p: Problem, now: Long) {
+    val c = LocalWing.current
+    val left by animateFloatAsState(p.left(now), tween(Motion.QUICK), label = "left")
+    // The ring does not grow with the phone's text size, so the number in it must not either.
+    val fixed = with(LocalDensity.current) { 14.dp.toSp() }
+    Box(
+        Modifier.padding(start = 10.dp, end = 10.dp).size(36.dp).clearAndSetSemantics {}.drawBehind {
+            val line = 3.dp.toPx()
+            val at = Offset(line / 2, line / 2)
+            val round = Size(size.width - line, size.height - line)
+            drawArc(c.text.copy(alpha = .18f), 0f, 360f, false, at, round, style = Stroke(line))
+            if (left > 0f) drawArc(c.accent, -90f, 360f * left, false, at, round, style = Stroke(line, cap = StrokeCap.Round))
+        },
+        Alignment.Center,
+    ) { Text("${p.seconds(now)}", style = Type.label.copy(fontSize = fixed, lineHeight = fixed), color = c.text, maxLines = 1) }
+}
+
+/** The one thing to do about a problem. As high as the lines of the wheel, with room around it for a finger. */
+@Composable
+private fun LineButton(label: String, onClick: () -> Unit) {
+    val c = LocalWing.current
+    val source = remember { MutableInteractionSource() }
+    Box(Modifier.gives(source).clickable(source, null, role = Role.Button, onClick = onClick).widthIn(min = 48.dp).heightIn(min = 48.dp), Alignment.Center) {
+        Box(Modifier.heightIn(min = 36.dp).lens(c.text).padding(horizontal = 14.dp), Alignment.Center) { Text(label, style = Type.label, color = c.text, maxLines = 1) }
     }
 }
 

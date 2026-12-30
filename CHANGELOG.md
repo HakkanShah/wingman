@@ -32,6 +32,12 @@ Sound and touch
 - Picking a mode can be felt more clearly than turning past one.
 - They stay silent when your phone is on silent, on vibrate or in Do Not Disturb, and never pause your music.
 
+When there is no reply
+- Problems no longer fill a card with text. They fit on the same slim line as a reply: an icon, a few words and one button at most.
+- When your AI provider is busy for up to a minute and a half, a ring counts down the seconds and Wingman tries again by itself, once. You don't have to tap anything.
+- For longer waits it says when your provider is back, such as "Back in 14 minutes". A rejected key, no connection and your own daily limit each have their own short message.
+- The "New message" line has the same look.
+
 ## 1.5.1
 
 - The Updates page is centred under the logo, and a tick shows when you're up to date.

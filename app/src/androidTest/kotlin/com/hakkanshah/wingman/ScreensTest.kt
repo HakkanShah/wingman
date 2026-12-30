@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hakkanshah.wingman.core.ai.Attempt
+import com.hakkanshah.wingman.core.ai.LlmError
+import com.hakkanshah.wingman.core.ai.NoProviderException
 import com.hakkanshah.wingman.core.ai.ProviderConfig
 import com.hakkanshah.wingman.core.ai.ProviderHealth
 import com.hakkanshah.wingman.core.ai.ProviderId
@@ -56,6 +59,7 @@ import com.hakkanshah.wingman.core.model.HistoryCoverage
 import com.hakkanshah.wingman.core.model.MemoryKind
 import com.hakkanshah.wingman.core.model.MessageSource
 import com.hakkanshah.wingman.core.model.Platform
+import com.hakkanshah.wingman.core.reply.Problem
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.ThemeMode
@@ -63,13 +67,12 @@ import com.hakkanshah.wingman.data.db.ConversationEntity
 import com.hakkanshah.wingman.data.db.ConversationRow
 import com.hakkanshah.wingman.data.db.MemoryEntity
 import com.hakkanshah.wingman.data.db.MessageEntity
-import com.hakkanshah.wingman.overlay.Fix
 import com.hakkanshah.wingman.overlay.LineActions
 import com.hakkanshah.wingman.overlay.LineLayout
 import com.hakkanshah.wingman.overlay.PanelState
 import com.hakkanshah.wingman.overlay.Thumb
 import com.hakkanshah.wingman.overlay.click
-import com.hakkanshah.wingman.overlay.Problem
+import com.hakkanshah.wingman.overlay.LocalClock
 import com.hakkanshah.wingman.ui.Access
 import com.hakkanshah.wingman.ui.brand.introFrame
 import com.hakkanshah.wingman.ui.chats.ChatDetailLayout
@@ -148,7 +151,7 @@ class ScreensTest {
         Column(Modifier.fillMaxSize().padding(12.dp), Arrangement.spacedBy(8.dp)) {
             repeat(9) { i -> Text(if (i % 2 == 0) "the match is at 7 and everyone is coming over" else "nice, who is bringing the food this time?", Modifier.align(if (i % 2 == 0) Alignment.Start else Alignment.End).background(if (night) (if (i % 2 == 0) Color(0xFF202C33) else Color(0xFF005C4B)) else if (i % 2 == 0) Color.White else Color(0xFFD9FDD3), RoundedCornerShape(14.dp)).padding(12.dp), color = if (night) Color.White else Color(0xFF111B21)) }
         }
-        Box(Modifier.align(if (s.typing || s.problem != null) Alignment.BottomCenter else Alignment.CenterEnd).padding(8.dp)) { LineLayout(s, a, thumb = thumb, animate = false) }
+        Box(Modifier.align(if (s.typing) Alignment.BottomCenter else Alignment.CenterEnd).padding(8.dp)) { LineLayout(s, a, thumb = thumb, animate = false) }
     }
     private val short = panel.copy(suggestions = panel.suggestions.take(2) + Suggestion("alternative", "could we do 8:30?"))
     /** A line that moves between its replies like the real one. */
@@ -255,11 +258,46 @@ class ScreensTest {
         shoot("line-writing", true) { Line(short.copy(working = true, suggestions = emptyList(), tone = Tone.SARCASTIC)) }
         rule.onNodeWithText("Sarcastic", useUnmergedTree = true).assertExists()
     }
+    private fun trouble(kind: NoProviderException.Kind, reason: LlmError? = null, inMs: Long? = null, again: Boolean = false) =
+        Problem.of(NoProviderException(kind, listOfNotNull(reason?.let { Attempt(ProviderId.GROQ, it.message.orEmpty()) }), inMs?.let { now + it }), now, again)
+    private fun stuck(p: Problem) = panel.copy(suggestions = emptyList(), problem = p)
+
+    @Test fun everyProblemIsOneShortLine() {
+        val all = NoProviderException.Kind.ALL_FAILED
+        val kinds = listOf(
+            "busy" to trouble(all, LlmError.RateLimited(null), 12_000), "still-busy" to trouble(all, LlmError.RateLimited(null), 12_000, again = true),
+            "limit" to trouble(all, LlmError.RateLimited(null), 14 * 60_000L), "daily" to trouble(NoProviderException.Kind.DAILY_LIMIT),
+            "provider" to trouble(NoProviderException.Kind.NOT_CONFIGURED), "key" to trouble(all, LlmError.InvalidKey()), "model" to trouble(all, LlmError.ModelUnavailable("x")),
+            "offline" to trouble(all, LlmError.Network()), "failed" to trouble(all, LlmError.Timeout()),
+            "memory" to Problem.memoryOff, "same-name" to Problem.sameName,
+        )
+        var p by mutableStateOf(kinds[0].second); var large by mutableStateOf(false)
+        rule.setContent { CompositionLocalProvider(LocalClock provides { now }) { WingmanTheme(ThemeMode.DARK) { if (large) SmallPhoneLargeText { Line(stuck(p)) } else Line(stuck(p)) } } }
+        for ((name, problem) in kinds) {
+            rule.runOnIdle { p = problem }; rule.waitForIdle()
+            save("line-problem-$name")
+            rule.onNodeWithContentDescription(problem.spoken(now)).assertIsDisplayed(); rule.onNodeWithContentDescription("Close").assertIsDisplayed()
+        }
+        rule.runOnIdle { large = true; p = kinds.first { it.first == "failed" }.second }; rule.waitForIdle()
+        save("line-problem-large")
+        rule.onNodeWithText("Retry").assertIsDisplayed(); rule.onNodeWithContentDescription("Close").assertIsDisplayed()
+    }
     @Test fun aProblemSaysWhatToDo() {
-        var opened = false
-        shoot("line-problem", true) { Line(panel.copy(suggestions = emptyList(), problem = Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)), LineActions(providers = { opened = true })) }
-        rule.onNodeWithText("Set up providers").performClick()
-        assertTrue(opened)
+        var opened = false; var closed = false
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { Line(stuck(trouble(NoProviderException.Kind.NOT_CONFIGURED)), LineActions(providers = { opened = true }, close = { closed = true })) } }
+        rule.onNodeWithText("Set up").performClick(); rule.onNodeWithContentDescription("Close").performClick()
+        assertTrue(opened); assertTrue(closed)
+    }
+    @Test fun aWaitThatIsOverOffersARetry() {
+        var time = now; var n = 0
+        val p = trouble(NoProviderException.Kind.COOLING_DOWN, inMs = 12_000, again = true)
+        rule.setContent { CompositionLocalProvider(LocalClock provides { time }) { WingmanTheme(ThemeMode.DARK) { Line(stuck(p), LineActions(retry = { n++ })) } } }
+        rule.onNodeWithText("Retry").assertDoesNotExist()
+        rule.runOnIdle { time += 12_000 }
+        rule.mainClock.advanceTimeBy(1_100); rule.waitForIdle()
+        rule.onNodeWithText("Retry").performClick(); assertEquals(1, n)
+        // What TalkBack reads out stays as it was.
+        rule.onNodeWithContentDescription(p.spoken(now)).assertIsDisplayed()
     }
     @Test fun lineTyping() { shoot("line-typing", true) { Line(short.copy(typing = true, instruction = "say I'll be late")) }; rule.onNodeWithContentDescription("Write it").assertIsDisplayed() }
 

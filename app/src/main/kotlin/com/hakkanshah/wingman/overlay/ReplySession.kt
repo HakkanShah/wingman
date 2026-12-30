@@ -8,15 +8,16 @@ import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.context.Twist
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.reply.InsertionTicket
+import com.hakkanshah.wingman.core.reply.Problem
 import com.hakkanshah.wingman.core.reply.ReplyNeed
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.db.WingmanDatabase
 import com.hakkanshah.wingman.engine.ReplyEngine
 import com.hakkanshah.wingman.engine.ReplyOptions
-import kotlin.math.ceil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -60,9 +61,6 @@ data class PanelState(
     val blank: Boolean get() = suggestions.isEmpty() && !working && problem == null
 }
 
-data class Problem(val text: String, val fix: Fix)
-enum class Fix { RETRY, PROVIDERS, NONE }
-
 /** One opening of the replies. Bound to a single chat for its whole life. */
 class ReplySession(
     private val chat: ActiveChat,
@@ -81,6 +79,10 @@ class ReplySession(
         PanelState(title = chat.reading.title, draft = chat.reading.draft, tone = defaultTone, working = !modesFirst, tip = tip, modes = modesFirst),
     )
     private var job: Job? = null
+    /** Waits for a busy provider, to try again without being asked. */
+    private var waiting: Job? = null
+    /** Wingman has tried again by itself since the user last asked for something. Once is enough. */
+    private var retried = false
     private val shown = mutableListOf<String>()
     private var change: ReplyTask.Change? = null
     /** The newest message the replies on screen take into account. */
@@ -91,15 +93,13 @@ class ReplySession(
         scope.launch {
             val id = ticket?.conversationId
             if (id == null) {
-                val why = if (chat.ambiguous) "You have more than one contact called ${chat.reading.title}, and Wingman can't tell which one this is yet. Scroll up a little so it can recognise the chat."
-                else "Wingman couldn't open its memory for this chat."
-                state.update { it.copy(working = false, modes = false, problem = Problem(why, Fix.NONE)) }
+                state.update { it.copy(working = false, modes = false, problem = if (chat.ambiguous) Problem.sameName else Problem.noMemory) }
                 return@launch
             }
             val c = db.conversations().get(id)
             c?.tone?.let { saved -> Tone.entries.firstOrNull { it.name == saved } }?.let { t -> state.update { it.copy(tone = t) } }
             val count = db.messages().observeCount(id).first()
-            if (!chat.captureEnabled && count == 0) state.update { it.copy(working = false, modes = false, problem = Problem("Memory is off for this chat, so there is nothing to base a reply on. Turn it on from Wingman's chat list.", Fix.NONE)) }
+            if (!chat.captureEnabled && count == 0) state.update { it.copy(working = false, modes = false, problem = Problem.memoryOff) }
             else if (!restore(id) && !modesFirst) generate()
         }
     }
@@ -160,10 +160,14 @@ class ReplySession(
     fun refresh() { change = null; generate() }
     fun write() { change = null; state.update { it.copy(typing = false, mode = Mode.REPLY) }; generate() }
     fun regenerate() = generate(fresh = true)
+    /** The same request once more, after a problem. */
+    fun retry() = generate(again = true)
 
-    fun generate(fresh: Boolean = false, settle: Boolean = false) {
+    private fun generate(fresh: Boolean = false, settle: Boolean = false, again: Boolean = false, alone: Boolean = false) {
         val id = ticket?.conversationId ?: return
         job?.cancel()
+        waiting?.cancel()
+        retried = alone
         val s = state.value
         val draft = s.draft.orEmpty()
         fun task(last: Direction?) = when (s.mode) {
@@ -173,7 +177,7 @@ class ReplySession(
             Mode.GRAMMAR -> ReplyTask.FixGrammar(draft)
             Mode.TRANSLATE -> ReplyTask.Translate(draft, s.language)
         }
-        if (fresh) shown += s.suggestions.map { it.text } else shown.clear()
+        if (fresh) shown += s.suggestions.map { it.text } else if (!again) shown.clear()
         state.update { it.copy(working = true, problem = null, suggestions = emptyList(), at = 0, forward = true, held = null, stale = false, modes = false, set = it.set + 1, ready = false) }
         job = scope.launch {
             try {
@@ -187,31 +191,27 @@ class ReplySession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NoProviderException) {
-                state.update { it.copy(working = false, suggestions = emptyList(), problem = explain(e)) }
+                stop(Problem.of(e, System.currentTimeMillis(), again = retried))
             } catch (e: Exception) {
-                state.update { it.copy(working = false, suggestions = emptyList(), problem = Problem("Something went wrong while writing replies.", Fix.RETRY)) }
+                stop(Problem.failed)
             }
         }
     }
 
-    private fun explain(e: NoProviderException): Problem {
-        val last = e.attempts.lastOrNull()
-        return when (e.kind) {
-            NoProviderException.Kind.NOT_CONFIGURED -> Problem("Add an AI provider to get replies. Groq and Gemini both have free keys.", Fix.PROVIDERS)
-            NoProviderException.Kind.DAILY_LIMIT -> Problem("You've reached the daily limit you set. You can raise it in Providers.", Fix.PROVIDERS)
-            NoProviderException.Kind.COOLING_DOWN -> {
-                val seconds = e.retryAt?.let { ceil((it - System.currentTimeMillis()) / 1000.0).toInt().coerceAtLeast(1) }
-                val wait = when { seconds == null -> "shortly"; seconds < 90 -> "in $seconds seconds"; seconds < 5400 -> "in ${(seconds + 30) / 60} minutes"; else -> "in ${(seconds + 1800) / 3600} hours" }
-                Problem("Your providers are at their limit. Try again $wait.", Fix.RETRY)
-            }
-            NoProviderException.Kind.ALL_FAILED -> {
-                val key = e.attempts.any { it.reason.contains("API key") || it.reason.contains("address") || it.reason.contains("model \"") }
-                Problem(listOfNotNull(last?.provider?.label, last?.reason).joinToString(": "), if (key) Fix.PROVIDERS else Fix.RETRY)
-            }
+    private fun stop(p: Problem) {
+        state.update { it.copy(working = false, suggestions = emptyList(), problem = p) }
+        val at = p.retryAt
+        if (!p.auto || at == null) return
+        waiting = scope.launch {
+            // A moment late, because a provider that is asked too early starts its rest again.
+            delay((at - System.currentTimeMillis()).coerceAtLeast(0) + 300)
+            // Someone who is choosing a mode or saying what they want is about to ask for something else.
+            state.first { !it.typing && !it.modes }
+            generate(again = true, alone = true)
         }
     }
 
     fun rememberUse(used: String) { ticket?.let { engine.used(it.conversationId, used) } }
 
-    fun close() { job?.cancel() }
+    fun close() { job?.cancel(); waiting?.cancel() }
 }

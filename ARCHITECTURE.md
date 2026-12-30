@@ -64,13 +64,15 @@ To add a messaging app: implement `PlatformAdapter`, register it in `AdapterRegi
 
 ## Overlay
 
-The button is a plain `View` because it stays up for hours. The replies are Compose in a window of their own with their own lifecycle owner. `LineLayout` decides where that window belongs (`Place`): grown from the button, centred on it for the wheel, or full width for an instruction or an error. `settle` moves it there and keeps it there when the chat moves. The window takes no focus, so the chat and its keyboard keep working. It becomes focusable only while the user types an instruction. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
+The button is a plain `View` because it stays up for hours. The replies are Compose in a window of their own with their own lifecycle owner. `LineLayout` decides where that window belongs (`Place`): grown from the button, centred on it for the wheel, or full width for an instruction. `settle` moves it there and keeps it there when the chat moves. The window takes no focus, so the chat and its keyboard keep working. It becomes focusable only while the user types an instruction. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
 
 The glass has three parts. `Drop` is the movement: a spring that takes the shape from the button to its full size, and from one size to the next. `GLASS` is a small shader (Android 13 and later; older versions get a tint with a bright rim) that lights the edge. The blur behind it comes from the system: the window belongs to a `Dialog`, because only that lets an app ask for `setBackgroundBlurRadius`. Blur follows the window and not the shape, so `frost` switches it on only when the drop is at rest. Wingman never sees the blurred pixels.
 
 Holding the button opens the wheel under a finger that is still down. The button's view keeps receiving that finger, invisibly, and passes it on as `Thumb`; removing the view would end the gesture.
 
 Tapping the button reads the screen again before anything is written (`OverlayHost.current`), because the last reading can be from the previous chat. While replies are open, `ReplySession.chatMoved` watches for a message that is really newer: replies still being written start over, finished ones get a "New message" line, and a message the user sent, or starts to type, closes them.
+
+When no reply can be written, `Problem` in `core/reply` turns the failure into a title, a short line and at most one button, and `ProblemLine` shows them in the same glass as a reply. If a provider is back within 90 seconds, `ReplySession.stop` waits and asks again by itself. It does so once: a second failure waits for the user. The wait ends with the panel, and holds while the user types an instruction or has the wheel open. TalkBack hears the sentence once, not each second.
 
 Inserting: the service waits for the messaging app to be in front, reads the screen again, and `InsertionGuard` compares app, chat and draft. Only then is the text set, and the field is read back to confirm. If any step fails the reply goes to the clipboard, or nothing happens when the chat is wrong.
 

@@ -422,7 +422,7 @@ class OverlayController @Inject constructor(
             close = { closePanel(onPurpose = true) }, use = { use(h, session, it) }, copy = { copy(session, it) }, providers = ::openProviders,
             tone = { picked(root); session.setTone(it) }, mode = { picked(root); session.setMode(it) }, language = { picked(root); session.setLanguage(it) },
             typing = ::setTyping, instruction = session::setInstruction, write = { focusable(false); session.write() },
-            retry = { session.generate() }, others = session::regenerate, refresh = session::refresh,
+            retry = session::retry, others = session::regenerate, refresh = session::refresh,
             hold = { t -> if (t != null) tick(root, HapticFeedbackConstants.LONG_PRESS); session.hold(t) }, twist = { picked(root); session.change(it) },
             step = { by -> tick(root, HapticFeedbackConstants.CLOCK_TICK); session.step(by) }, modes = session::setModes,
             tick = { tick(root, HapticFeedbackConstants.CLOCK_TICK); sound(Sound.TICK) },
