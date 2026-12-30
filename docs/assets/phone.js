@@ -157,7 +157,7 @@
       this.seen = { w, h, cy };
       const l = EDGE - w, top = cy - h / 2, neck = small && this.to.kind !== 'button' ? Math.sin(Math.PI * on) * .17 : 0;
       const d = outline(l, top, w, h, neck);
-      for (const x of this.paths) x.setAttribute('d', d);
+      if (d !== this.drawn) { this.drawn = d; for (const x of this.paths) x.setAttribute('d', d); }
       const wheelLean = this.kind === 'wheel' ? (this.turn() - this.turnFrom) * .05 : 0;
       e.glint.setAttribute('cx', l + w * (lerp(small ? 1 : .24, .24, on) + wheelLean)); e.glint.setAttribute('cy', top); e.glint.setAttribute('rx', w * .16 + 12);
       const words = clamp((p - .4) / .5), gone = 1 - clamp((t - this.t0) / .12);

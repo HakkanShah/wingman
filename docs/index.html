@@ -16,8 +16,10 @@
 <meta name="theme-color" content="#e8e8eb">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/archivo-semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/archivo-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/phone.css">
 <link rel="stylesheet" href="assets/site.css">
+<script defer src="assets/phone.js"></script><script defer src="assets/panes.js"></script><script defer src="assets/site.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -30,27 +32,27 @@
 <main id="main">
   <section class="hero">
     <div class="words">
-      <h1>Stuck on a reply? Tap the&nbsp;<span class="w"><span class="sr">W</span><svg viewBox="0 0 118.3 88" aria-hidden="true"></svg></span></h1>
+      <h1>Stuck on a reply? Tap the&nbsp;<span class="w"><span class="sr">W</span><svg viewBox="0 0 118.3 88" aria-hidden="true"><path class="lead" d="M36.45,50.48 Q33.24,58.67 31.01,50.16 L24.72,26.11 Q22.49,17.60 13.98,19.82 L8.51,21.25 Q0.00,23.47 2.55,31.89 L17.01,79.58 Q19.56,88.00 28.36,88.00 L34.22,88.00 Q43.02,88.00 46.13,79.77 L50.56,68.07 Q53.67,59.84 51.12,51.42 L47.11,38.18 Q44.56,29.76 41.35,37.95 Z"/><path class="wing" d="M47.53,24.06 Q44.98,15.64 53.50,13.42 L58.95,12.00 Q67.47,9.78 69.70,18.29 L75.99,42.33 Q78.22,50.84 81.43,42.65 L92.61,14.06 Q95.82,5.87 104.33,3.65 L109.80,2.22 Q118.31,0.00 115.20,8.23 L91.11,71.95 Q88.00,80.18 79.20,80.18 L73.33,80.18 Q64.53,80.18 61.98,71.76 Z"/></svg></span></h1>
       <p class="lead">Wingman reads the chat you have open and hands you a reply that sounds like you. Pick one, change it if you like, and press send yourself.</p>
       <div class="act">
         <a class="get" data-download href="https://github.com/HakkanShah/wingman/releases/latest">Download for Android</a>
-        <p class="fine"><span data-version>Latest version</span><br>Android 10 or later</p>
+        <p class="fine"><span data-version>Latest version</span><br><span>Android 10 or later</span></p>
       </div>
       <ul class="apps" aria-label="Works in">
         <li><img src="assets/whatsapp.svg" alt="" width="30" height="30">WhatsApp</li>
-        <li><img src="assets/business.svg" alt="" width="30" height="30">WhatsApp Business</li>
+        <li><img src="assets/business.svg" alt="" width="30" height="30">WA Business</li>
         <li><img src="assets/telegram.svg" alt="" width="30" height="30">Telegram</li>
       </ul>
     </div>
     <div class="try">
-      <div id="demo"></div>
+      <div id="demo" class="phone"></div>
       <p id="hint" aria-live="polite">Go on, tap the W</p>
     </div>
   </section>
 
   <section class="film" id="film">
     <h2>Half a minute with Wingman</h2>
-    <div class="reel"><video id="reel" controls playsinline preload="none" poster="assets/film-wide.jpg" width="1920" height="1080" aria-label="Wingman product film, 32 seconds, music only"><source src="assets/wingman-wide.mp4" type="video/mp4"></video><button id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.2 1.3-1.9 2.3-1.3l9.6 6.3c1 .6 1 2 0 2.6l-9.6 6.3c-1 .7-2.3 0-2.3-1.2z"/></svg>Play film</button></div>
+    <div class="reel"><video id="reel" playsinline preload="none" aria-label="Wingman product film, 32 seconds, music only"></video><button id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.2 1.3-1.9 2.3-1.3l9.6 6.3c1 .6 1 2 0 2.6l-9.6 6.3c-1 .7-2.3 0-2.3-1.2z"/></svg>Play film</button></div>
   </section>
 
   <section class="modes" id="modes">
@@ -63,7 +65,7 @@
   </section>
 
   <section class="real">
-    <div class="shots" id="know" role="img" aria-label="What Wingman remembers about one chat: she is vegetarian, you owe her for the movie tickets, she likes a window seat"></div>
+    <div class="shots" id="know" role="img" aria-label="What Wingman remembers about one chat: she is vegetarian, you owe her for the movie tickets, she likes a window seat"><div class="phone"></div></div>
     <div class="notes">
       <h2>It learns how you talk</h2>
       <dl>
@@ -106,9 +108,8 @@
 
 <footer>
   <p class="made">Made with <svg viewBox="0 0 24 24" role="img" aria-label="love"><path d="M12 21S3 15.2 3 8.8A4.8 4.8 0 0 1 12 6.5 4.8 4.8 0 0 1 21 8.8C21 15.2 12 21 12 21z"/></svg> by <a href="https://hakkan.is-a.dev">Hakkan</a></p>
-  <p><a href="https://github.com/HakkanShah/wingman">GitHub</a><a href="https://github.com/HakkanShah/wingman/releases">All versions</a><a href="https://github.com/HakkanShah/wingman/issues">Report a problem</a></p>
+  <p class="links"><a href="https://github.com/HakkanShah/wingman">GitHub</a><a href="https://github.com/HakkanShah/wingman/releases">All versions</a><a href="https://github.com/HakkanShah/wingman/issues">Report a problem</a></p>
   <p class="legal">Replies shown on this page are samples. WhatsApp and Telegram are trademarks of their owners, who have nothing to do with this app.</p>
 </footer>
-<script src="assets/phone.js"></script><script src="assets/panes.js"></script><script src="assets/site.js"></script>
 </body>
 </html>

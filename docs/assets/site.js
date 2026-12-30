@@ -1,17 +1,20 @@
 (() => {
   const $ = s => document.querySelector(s), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $('h1 .w svg').innerHTML = WingmanMark;
+  /** Runs once, a little before the element comes into sight. */
+  const near = (el, fn, rootMargin = '1400px 0px') => new IntersectionObserver((x, o) => { if (x.some(y => y.isIntersecting)) { o.disconnect(); fn(); } }, { rootMargin }).observe(el);
 
   /* The download buttons lead to the newest release. When GitHub answers, they start the download itself. */
-  fetch('https://api.github.com/repos/HakkanShah/wingman/releases/latest').then(r => r.ok ? r.json() : Promise.reject()).then(r => {
+  const newest = () => fetch('https://api.github.com/repos/HakkanShah/wingman/releases/latest').then(r => r.ok ? r.json() : Promise.reject()).then(r => {
     const apk = r.assets.find(a => a.name.endsWith('.apk')); if (!apk || !apk.browser_download_url.startsWith('https://github.com/HakkanShah/wingman/')) return;
     document.querySelectorAll('[data-download]').forEach(a => { a.href = apk.browser_download_url; });
     document.querySelectorAll('[data-version]').forEach(p => { p.textContent = `Version ${r.tag_name.replace(/^v/, '')}, ${(apk.size / 1e6).toFixed(1)} MB`; });
   }).catch(() => {});
+  if (document.readyState === 'complete') newest(); else addEventListener('load', newest);
 
   /* The chat you can try */
-  const fit = () => { if (innerWidth > 900) $('#demo').style.setProperty('--scale', Math.max(.7, Math.min(.94, (innerHeight - 170) / 804)).toFixed(3)); else $('#demo').style.removeProperty('--scale'); };
-  fit(); addEventListener('resize', fit);
+  const room = el => el.parentNode.clientWidth / 384;
+  const fit = () => { const k = Math.min(.94, innerWidth > 900 ? Math.max(.7, (innerHeight - 170) / 804) : 1); $('#demo').style.setProperty('--scale', Math.min(k, room($('#demo'))).toFixed(3)); };
+  fit(); let wide = innerWidth; addEventListener('resize', () => { if (innerWidth > 900 || innerWidth !== wide) { wide = innerWidth; fit(); } });
   const phone = new Phone($('#demo')), e = phone.el, hint = t => { if ($('#hint').textContent !== t) $('#hint').textContent = t; };
   const QUESTION = 'dinner at 8 tonight? that new place', now = () => performance.now() / 1000;
   let done = false, visible = true, touched = false;
@@ -60,16 +63,19 @@
   /* Draws only while something moves and the chat is in sight. */
   let running = false, until = 0;
   const frame = () => { const t = now(); phone.tick(t); if (visible && (t < until || phone.queue.length || phone.kind === 'writing')) requestAnimationFrame(frame); else running = false; };
-  function wake() { until = now() + 2.6; if (!running) { running = true; requestAnimationFrame(frame); } }
+  function wake(s = 2.6) { until = Math.max(until, now() + s); if (!running) { running = true; requestAnimationFrame(frame); } }
   new IntersectionObserver(([x]) => { visible = x.isIntersecting; if (visible) wake(); }).observe(phone.root);
   document.fonts.ready.then(() => { phone.now = now(); start(); wake(); });
   // Until someone touches it, the W gives a small nudge now and then.
-  if (!still) setInterval(() => { if (!touched && visible && !document.hidden) { phone.tick(now()); phone.press(); wake(); } }, 4000);
+  let nudges = 0;
+  if (!still) { const nudge = setInterval(() => { if (touched || nudges > 5) return clearInterval(nudge); if (visible && !document.hidden) { nudges++; phone.tick(now()); phone.press(); wake(.7); } }, 4000); }
 
-  /* What it remembers, on a second phone. It fills in when you get there. */
-  const know = document.createElement('div'); $('#know').append(know); know.style.setProperty('--scale', innerWidth < 900 ? .84 : .9);
-  const second = new Phone(know, { deep: 10 }), page = wingmanPanes(second); know.inert = true; second.tick(0); page(0, still ? 9 : 0);
-  new IntersectionObserver(([x], o) => { if (!x.isIntersecting) return; o.disconnect(); $('#know').classList.add('in'); if (still) return; const t0 = now(), run = () => { page(0, now() - t0); if (now() - t0 < 3) requestAnimationFrame(run); }; run(); }, { threshold: .35 }).observe(know);
+  /* What it remembers, on a second phone. It is made when you get close and fills in when you get there. */
+  near($('#know'), () => {
+    const el = $('#know .phone'); el.style.setProperty('--scale', Math.min(.9, $('.notes').clientWidth / 384).toFixed(3));
+    const second = new Phone(el), page = wingmanPanes(second); el.inert = true; second.tick(0); page(0, still ? 9 : 0); if (still) return;
+    near(el, () => { const t0 = now(), run = () => { const t = now() - t0; page(0, t); if (t < 2.4) requestAnimationFrame(run); }; run(); }, '-30% 0px');
+  });
 
   /* One message, nine answers */
   const answer = $('#answer'), list = $('#list');
@@ -78,9 +84,8 @@
   choose(3);
 
   /* The film: upright on phones, wide elsewhere */
-  const reel = $('#reel');
-  if (matchMedia('(max-width: 600px)').matches) { reel.parentNode.classList.add('tall'); reel.width = 1080; reel.height = 1920; reel.poster = 'assets/film-tall.jpg'; reel.querySelector('source').src = 'assets/wingman-tall.mp4'; reel.load(); }
-  reel.controls = false;
+  const reel = $('#reel'), film = matchMedia('(max-width: 600px)').matches ? 'tall' : 'wide';
+  near(reel, () => { reel.poster = `assets/film-${film}.webp`; }); reel.src = `assets/wingman-${film}.mp4`;
   $('#play').addEventListener('click', () => reel.play());
   reel.addEventListener('play', () => { reel.controls = true; reel.parentNode.classList.add('playing'); });
   reel.addEventListener('ended', () => { reel.controls = false; reel.parentNode.classList.remove('playing'); reel.load(); });
