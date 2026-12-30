@@ -25,6 +25,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -224,7 +226,36 @@ fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null
     }
 }
 
-/** Shows the current choice on one line and opens to all of them, wrapped so that none are cut off. */
+/**
+ * Up to three things in a row, all of the same width, so that they line up with each other and with both sides of the
+ * card. One that needs more room, such as "Same as phone", gets a row to itself. What is left over at the end shares its row.
+ */
+@Composable
+private fun Even(modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { all, space ->
+    val gap = Space.tight.roundToPx()
+    val full = space.maxWidth
+    fun cell(n: Int) = (full - gap * (n - 1)) / n
+    val wants = all.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+    val columns = (3 downTo 1).first { n -> n == 1 || wants.count { it > cell(n) } <= 1 }
+    val rows = mutableListOf<MutableList<Int>>()
+    var alone = true
+    all.indices.forEach { i ->
+        val wide = wants[i] > cell(columns)
+        if (alone || wide || rows.last().size == columns) rows += mutableListOf(i) else rows.last() += i
+        alone = wide
+    }
+    val placed = rows.map { row ->
+        val w = cell(row.size)
+        val h = row.maxOf { all[it].minIntrinsicHeight(w) }
+        row.map { all[it].measure(Constraints.fixed(w, h)) }
+    }
+    layout(full, placed.sumOf { it[0].height } + gap * (placed.size - 1).coerceAtLeast(0)) {
+        var y = 0
+        placed.forEach { row -> row.forEachIndexed { i, p -> p.placeRelative(i * (p.width + gap), y) }; y += row[0].height + gap }
+    }
+}
+
+/** Shows the current choice on one line and opens to all of them. */
 @Composable
 fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, detail: String? = null, startOpen: Boolean = false, onSelect: (T) -> Unit) {
     val c = LocalWing.current
@@ -239,12 +270,12 @@ fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, deta
         AnimatedVisibility(open, enter = expandVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeIn(tween(Motion.QUICK)), exit = shrinkVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeOut(tween(Motion.QUICK))) {
             Column(Modifier.inset().padding(bottom = 14.dp)) {
                 if (detail != null) Text(detail, Modifier.padding(bottom = Space.snug), style = Type.small, color = c.muted)
-                FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.tight), Arrangement.spacedBy(Space.tight)) {
+                Even(Modifier.fillMaxWidth()) {
                     items.forEach { (key, label) ->
                         val on = key == selected
                         val source = remember { MutableInteractionSource() }
-                        Box(Modifier.gives(source).clip(Soft.pill).background(if (on) c.accent else c.well).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = Space.inset), Alignment.Center) {
-                            Text(label, style = Type.label, color = if (on) c.onAccent else c.text)
+                        Box(Modifier.gives(source).clip(Soft.pill).background(if (on) c.accent else c.well).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 46.dp).padding(horizontal = 7.dp), Alignment.Center) {
+                            Text(label, style = Type.choice, textAlign = TextAlign.Center, color = if (on) c.onAccent else c.text)
                         }
                     }
                 }

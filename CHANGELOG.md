@@ -6,6 +6,7 @@
 - A notification tells you when a new version is out, or that it has been installed, and what changed.
 - New Updates page: one button that fills up while it downloads, the notes of the version, and a switch for automatic updates. Wingman opens again by itself after an update you started.
 - Home shows when a new version is waiting.
+- The buttons of a choice, such as how replies sound, stand in an even grid.
 - A line at the bottom of Home says who made Wingman, with a link.
 
 ## 1.4.0

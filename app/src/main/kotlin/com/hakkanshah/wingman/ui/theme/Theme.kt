@@ -70,6 +70,8 @@ object Type {
     val body = TextStyle(fontFamily = Body, fontSize = 16.sp, lineHeight = 23.sp)
     val strong = body.copy(fontWeight = FontWeight.SemiBold)
     val small = TextStyle(fontFamily = Body, fontSize = 13.5.sp, lineHeight = 19.sp)
+    /** On the small buttons of a choice, three of which share a row. */
+    val choice = TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp)
     val label = TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp)
 }
 

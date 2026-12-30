@@ -14,6 +14,7 @@ import androidx.compose.ui.test.swipeUp
 import android.content.Context
 import com.hakkanshah.wingman.ui.settings.MoreSettingsLayout
 import com.hakkanshah.wingman.ui.components.ChoiceRow
+import com.hakkanshah.wingman.core.context.Spice
 import com.hakkanshah.wingman.core.context.Tone
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
@@ -343,6 +344,15 @@ class ScreensTest {
     @Test fun updateNews() = shoot("update-news", false) { HomeLayout(home, on, {}, {}, {}, {}, {}) { UpdateCardLayout(UpdateState(Stage.READY, news), UpdateAccess(true, true), {}, {}, {}) } }
 
     @Test fun more() = shoot("more", false) { MoreSettingsLayout(Settings(), on, {}, {}, {}, {}) }
+    @Test fun choices() = shoot("choices", true) {
+        Column(Modifier.background(Color(0xFF0B0B0C)).padding(20.dp)) {
+            ChoiceRow("Slang and swearing", Spice.entries.map { it to it.label }, Spice.FITS, startOpen = true) {}
+            ChoiceRow("Language", listOf("Follow the chat", "English", "Hindi", "Hinglish", "Bengali", "Banglish").map { it to it }, "Follow the chat", startOpen = true) {}
+            ChoiceRow("Theme", listOf("Same as phone", "Light", "Dark").map { it to it }, "Dark", startOpen = true) {}
+            ChoiceRow("Forget messages after", listOf("30 days", "3 months", "6 months", "1 year", "Never").map { it to it }, "6 months", startOpen = true) {}
+        }
+    }
+
     @Test fun choice() {
         var tone = Tone.NATURAL
         shoot("choice", true) { Column(Modifier.background(Color(0xFF0B0B0C)).padding(22.dp)) { ChoiceRow("How replies sound", Tone.entries.map { it to it.label }, tone, startOpen = true) { tone = it } } }
