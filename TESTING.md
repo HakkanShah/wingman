@@ -24,6 +24,10 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 
 `CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest`, `ProviderTest` and `UpdateTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
 
+## Checked for 1.5.1
+
+Layout only, so the pages it touches were drawn again: Updates, Settings, More settings, Home and AI providers. The updater itself is the one checked for 1.5.0.
+
 ## Checked for 1.5.0
 
 On the same emulator, with optimised builds of 1.5.0 and a made-up 1.5.1 on a stand-in for GitHub (`-Pfeed`). All three ways to update ended in the new version, with the chat, the settings and the accessibility service still there:

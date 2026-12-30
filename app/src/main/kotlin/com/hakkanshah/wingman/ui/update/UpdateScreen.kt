@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -17,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +45,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -49,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -60,6 +65,7 @@ import com.hakkanshah.wingman.ui.SystemAccess
 import com.hakkanshah.wingman.ui.brand.Mark
 import com.hakkanshah.wingman.ui.components.ButtonPair
 import com.hakkanshah.wingman.ui.components.Group
+import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.components.LinkRow
 import com.hakkanshah.wingman.ui.components.Page
 import com.hakkanshah.wingman.ui.components.PrimaryButton
@@ -134,26 +140,26 @@ fun UpdateLayout(
     val c = LocalWing.current
     val version = s.release?.version.orEmpty()
     Page {
-        Emblem(s, Modifier.padding(vertical = Space.wide).align(Alignment.CenterHorizontally))
+        Emblem(s, Modifier.padding(top = Space.edge, bottom = Space.wide).align(Alignment.CenterHorizontally))
         val headline = if (s.stage == Stage.CURRENT) "You're up to date" else "Wingman $version"
         val detail = when (s.stage) {
-            Stage.CURRENT -> "Version ${BuildConfig.VERSION_NAME}. " + if (s.checking) "Looking for a newer one." else checked(s.checkedAt)
+            Stage.CURRENT -> "Version ${BuildConfig.VERSION_NAME}  ·  " + if (s.checking) "Looking for a newer one" else checked(s.checkedAt)
             Stage.AVAILABLE -> "A new version is here. Your chats and keys stay."
             Stage.DOWNLOADING -> "Getting it now. You can leave this page."
             Stage.READY -> if (access.install) "Downloaded and ready. Your chats and keys stay." else "Downloaded. Android asks you once to let Wingman install its own updates."
             Stage.INSTALLING -> "Installing. Wingman closes for a moment and opens again."
         }
         AnimatedContent(headline to detail, transitionSpec = { fadeIn(tween(Motion.STANDARD)) togetherWith fadeOut(tween(Motion.QUICK)) }, label = "words") { (h, d) ->
-            Column(Modifier.fillMaxWidth().heightIn(min = 132.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(h, Modifier.semantics { heading() }, style = Type.hero)
-                Text(d, Modifier.padding(top = Space.snug), style = Type.body, color = c.muted)
+            Column(Modifier.fillMaxWidth().heightIn(min = 116.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(h, Modifier.semantics { heading() }, style = Type.hero, textAlign = TextAlign.Center)
+                Text(d, Modifier.padding(top = Space.tight), style = Type.body, color = c.muted, textAlign = TextAlign.Center)
             }
         }
         FillingButton(s, access.install, if (s.stage == Stage.CURRENT) onCheck else onUpdate)
         // The line under the button is always there, so nothing below it moves.
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = Space.hair), contentAlignment = Alignment.Center) {
             when {
-                s.problem != null -> Text(s.problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small, color = c.accentText)
+                s.problem != null -> Text(s.problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small, color = c.accentText, textAlign = TextAlign.Center)
                 s.stage == Stage.DOWNLOADING -> TextAction("Cancel", onClick = onCancel)
                 s.release != null && s.stage != Stage.CURRENT -> Text("%.1f MB".format(s.release.size / 1e6), style = Type.small, color = c.muted)
             }
@@ -166,7 +172,7 @@ fun UpdateLayout(
                 Column(Modifier.inset().padding(vertical = Space.base), Arrangement.spacedBy(Space.snug)) {
                     notes.forEach { note ->
                         Row {
-                            Box(Modifier.padding(top = 9.dp, end = Space.snug).size(6.dp).drawBehind { drawCircle(c.accent) })
+                            Box(Modifier.padding(top = 7.dp, end = Space.snug).size(6.dp).drawBehind { drawCircle(c.accent) })
                             Text(note, style = Type.body)
                         }
                     }
@@ -187,12 +193,12 @@ fun UpdateLayout(
 private fun checked(at: Long): String {
     val minutes = (System.currentTimeMillis() - at) / 60_000
     return when {
-        at == 0L -> "Not checked yet."
-        minutes < 2 -> "Checked just now."
-        minutes < 60 -> "Checked $minutes minutes ago."
-        minutes < 120 -> "Checked an hour ago."
-        minutes < 48 * 60 -> "Checked ${minutes / 60} hours ago."
-        else -> "Checked ${minutes / 1440} days ago."
+        at == 0L -> "Not checked yet"
+        minutes < 2 -> "Checked just now"
+        minutes < 60 -> "Checked $minutes minutes ago"
+        minutes < 120 -> "Checked an hour ago"
+        minutes < 48 * 60 -> "Checked ${minutes / 60} hours ago"
+        else -> "Checked ${minutes / 1440} days ago"
     }
 }
 
@@ -202,7 +208,7 @@ private fun Emblem(s: UpdateState, modifier: Modifier = Modifier) {
     val c = LocalWing.current
     val turning = s.checking || s.stage == Stage.INSTALLING
     val filled by animateFloatAsState(when (s.stage) { Stage.CURRENT, Stage.READY -> 1f; Stage.DOWNLOADING -> s.progress; else -> 0f }, tween(Motion.STANDARD, easing = Motion.level), label = "ring")
-    val color by animateColorAsState(if (s.stage == Stage.CURRENT) c.text.copy(alpha = .22f) else c.accent, tween(Motion.STANDARD), label = "ring color")
+    val color by animateColorAsState(if (s.stage == Stage.CURRENT) c.text.copy(alpha = .14f) else c.accent, tween(Motion.STANDARD), label = "ring color")
     val round = if (turning) clock(1300, .2f) else null
     val breath = if (s.stage == Stage.AVAILABLE) clock(2600, .5f) else null
     Box(
@@ -218,6 +224,14 @@ private fun Emblem(s: UpdateState, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(118.dp).pane(CircleShape), contentAlignment = Alignment.Center) { Mark(60.dp) }
+        // A tick on the rim says at a glance that there is nothing to do.
+        val done = s.stage == Stage.CURRENT && !s.checking && s.problem == null
+        val tick by animateFloatAsState(if (done) 1f else 0f, if (done) spring(dampingRatio = .6f, stiffness = 420f) else tween(Motion.QUICK), label = "tick")
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(6.dp).graphicsLayer { scaleX = tick; scaleY = tick; alpha = tick.coerceIn(0f, 1f) }
+                .size(38.dp).background(c.ground, CircleShape).padding(4.dp).background(c.accent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Check, null, Modifier.size(17.dp), tint = c.onAccent) }
     }
 }
 

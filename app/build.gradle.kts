@@ -17,8 +17,8 @@ android {
         applicationId = "com.hakkanshah.wingman"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.5.0"
+        versionCode = 8
+        versionName = "1.5.1"
         // Where new versions are published. Pass -Pfeed=http://... to try the updater against a server of your own.
         buildConfigField("String", "RELEASES", "\"${project.findProperty("feed") ?: "https://api.github.com/repos/HakkanShah/wingman"}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

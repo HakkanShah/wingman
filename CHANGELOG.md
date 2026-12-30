@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1
+
+- The Updates page is centred under the logo, and a tick shows when you're up to date.
+- More room between titles and the small text under them, so settings are easier to read.
+
 ## 1.5.0
 
 - Wingman keeps itself up to date. It looks for a new version every hour, downloads it on Wi-Fi and installs it while you are not using it. Android asks for your OK once.

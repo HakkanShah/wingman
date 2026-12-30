@@ -201,13 +201,13 @@ fun SoftSwitch(on: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
     Row(
-        modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 11.dp),
+        modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) Box(Modifier.padding(end = 14.dp)) { leading() }
         Column(Modifier.weight(1f).padding(end = Space.base)) {
             Text(title, style = Type.body)
-            if (detail != null) Text(detail, Modifier.padding(top = 2.dp), style = Type.small, color = LocalWing.current.muted)
+            if (detail != null) Text(detail, Modifier.padding(top = Space.hair), style = Type.small, color = LocalWing.current.muted)
         }
         SoftSwitch(on)
     }
@@ -216,10 +216,10 @@ fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail:
 @Composable
 fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null, value: String? = null, danger: Boolean = false, onClick: () -> Unit) {
     val c = LocalWing.current
-    Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = Space.base)) {
             Text(title, style = Type.body, color = if (danger) c.accentText else c.text)
-            if (detail != null) Text(detail, Modifier.padding(top = 2.dp), style = Type.small, color = c.muted)
+            if (detail != null) Text(detail, Modifier.padding(top = Space.hair), style = Type.small, color = c.muted)
         }
         if (value != null) Text(value, style = Type.label, color = c.muted)
         if (!danger) Icon(Icons.Next, null, Modifier.padding(start = Space.tight).size(16.dp), tint = c.muted)
@@ -262,7 +262,7 @@ fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, deta
     var open by rememberSaveable { mutableStateOf(startOpen) }
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(Motion.STANDARD, easing = Motion.level), label = "turn")
     Column {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).padding(end = Space.base), style = Type.body)
             Text(items.firstOrNull { it.first == selected }?.second.orEmpty(), style = Type.label, color = c.muted)
             Icon(Icons.Fold, null, Modifier.padding(start = Space.tight).size(16.dp).graphicsLayer { rotationZ = turn }, tint = c.muted)
