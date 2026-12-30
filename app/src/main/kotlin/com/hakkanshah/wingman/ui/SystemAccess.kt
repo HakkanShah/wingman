@@ -42,6 +42,11 @@ object SystemAccess {
     }
 
     fun openOverlay(c: Context) = open(c, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${c.packageName}".toUri()), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+    /** Whether Android accepts an app file from Wingman, which it needs to update itself. */
+    fun mayInstall(c: Context) = c.packageManager.canRequestPackageInstalls()
+    fun mayNotify(c: Context) = NotificationManagerCompat.from(c).areNotificationsEnabled()
+    fun openInstalls(c: Context) = open(c, Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${c.packageName}".toUri()), Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+    fun openOwnNotifications(c: Context) = open(c, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))
     fun openAppInfo(c: Context) = open(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${c.packageName}".toUri()))
     fun openBattery(c: Context) = open(c, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), Intent(Settings.ACTION_SETTINGS))
     fun openWeb(c: Context, url: String) = open(c, Intent(Intent.ACTION_VIEW, url.toUri()))

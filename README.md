@@ -8,7 +8,7 @@ An Android app that helps you answer messages. It remembers your chats on your p
 
 ## Install
 
-1. Copy the APK to the phone and open it. Allow your browser or file manager to install unknown apps if asked. Play Protect may warn about an app it does not know.
+1. Download the APK from [Releases](https://github.com/HakkanShah/wingman/releases/latest) on the phone and open it. Allow your browser or file manager to install unknown apps if asked. Play Protect may warn about an app it does not know.
 2. Open Wingman and choose your apps.
 3. Turn on the accessibility service. Android 13 and later block this for apps installed from a file: open **App info**, tap the three dots, choose **Allow restricted settings**, then turn on **Wingman reply assistant** under Accessibility.
 4. Allow notification access (optional) and display over other apps (recommended).
@@ -18,6 +18,10 @@ An Android app that helps you answer messages. It remembers your chats on your p
 The setup screens show each of these steps as a short animation.
 
 On Realme, Oppo and other phones that stop background apps, also allow auto-launch and unrestricted battery use for Wingman.
+
+## Updates
+
+Wingman looks for new versions on this repository's Releases page. Allow it to install apps once and it updates itself while you are not using it (Android 12 or later). Otherwise it tells you and one tap installs. **Settings > Updates** has the switch and what's new.
 
 ## Build
 

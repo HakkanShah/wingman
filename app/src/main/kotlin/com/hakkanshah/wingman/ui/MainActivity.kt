@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hakkanshah.wingman.data.SettingsStore
+import com.hakkanshah.wingman.update.Updater
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.ui.brand.Intro
 import com.hakkanshah.wingman.ui.theme.Ink
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var store: SettingsStore
+    @Inject lateinit var updater: Updater
     private val destination = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,6 +64,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() { super.onStart(); updater.shown() }
+
+    override fun onStop() { super.onStop(); updater.hidden() }
 
     /** Many phones keep apps they do not know at 60 frames a second unless they ask for more. */
     private fun runAtFullSpeed() {

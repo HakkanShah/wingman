@@ -15,7 +15,20 @@ import androidx.compose.foundation.layout.WindowInsets
 import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.components.Group
 import com.hakkanshah.wingman.ui.components.SwitchRow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +68,7 @@ import com.hakkanshah.wingman.ui.rememberAccess
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
+import com.hakkanshah.wingman.ui.update.UpdateCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -74,13 +88,13 @@ class HomeViewModel @Inject constructor(private val store: SettingsStore, provid
 }
 
 @Composable
-fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onChats: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onChats: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit, onUpdate: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
-    HomeLayout(s, rememberAccess(), vm::pause, onChats, onChat, onProviders, onSettings)
+    HomeLayout(s, rememberAccess(), vm::pause, onChats, onChat, onProviders, onSettings) { UpdateCard(onUpdate) }
 }
 
 @Composable
-fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit) {
+fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit, news: @Composable () -> Unit = {}) {
     val c = LocalWing.current
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -89,7 +103,7 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
             Spacer(Modifier.weight(1f))
             RoundAction(Icons.Settings, "Settings", onClick = onSettings)
         }
-        Arriving(s.takeIf { it.loaded }) { s -> Page {
+        Arriving(s.takeIf { it.loaded }) { s -> Page(arrangement = LastAtBottom) {
             // The headline says the one thing that matters now, and the button under it fixes it.
             val (headline, detail) = when {
                 !access.screen -> "Not flying yet" to "Wingman can't read your chats until you turn on its accessibility service."
@@ -113,6 +127,9 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
                 }
             }
 
+            // Finishing the setup comes first. After that there is room for news about Wingman itself.
+            if (access.screen && s.settings.enabledPackages.isNotEmpty()) news()
+
             if (s.recent.isEmpty()) {
                 // Until there are chats to list, show what a tap on the button looks like.
                 SectionTitle("How it looks in a chat")
@@ -123,7 +140,32 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
                 SectionTitle("Recent chats") { TextAction("See all", strong = true, onClick = onChats) }
                 Group { s.recent.forEachIndexed { i, chat -> if (i > 0) Rule(); ChatRow(chat) { onChat(chat.id) } } }
             }
+            Credit(Modifier.align(Alignment.CenterHorizontally)) { SystemAccess.openWeb(context, "https://hakkan.is-a.dev") }
         } }
+    }
+}
+
+/** Who made this. The whole line can be tapped, the name looks like the link it is. */
+@Composable
+private fun Credit(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalWing.current
+    val line = buildAnnotatedString {
+        append("Made with ")
+        withStyle(SpanStyle(color = c.accentText)) { append("\u2665\uFE0E") }
+        append(" by ")
+        withStyle(SpanStyle(color = c.text, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("Hakkan") }
+    }
+    Box(
+        modifier.padding(top = Space.edge).heightIn(min = 48.dp).clip(Soft.pill).clickable(onClickLabel = "Open Hakkan's website", role = Role.Button, onClick = onClick).padding(horizontal = Space.base),
+        contentAlignment = Alignment.Center,
+    ) { Text(line, Modifier.semantics { contentDescription = "Made with love by Hakkan" }, style = Type.small, color = c.muted) }
+}
+
+/** Everything from the top, except the last thing, which stands at the bottom of the page when there is room. */
+private val LastAtBottom = object : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        var y = 0
+        sizes.forEachIndexed { i, h -> outPositions[i] = if (i == sizes.lastIndex) maxOf(y, totalSize - h) else y; y += h }
     }
 }
 

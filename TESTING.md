@@ -15,13 +15,14 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 | `MergerTest` | Duplicates across scrolling, reopening and notifications; same-name contacts |
 | `MemoryTest` | Ranking, extraction, language, style, summaries, token budget |
 | `ReplyTest` | Prompt fences and injection, parsing broken answers, insertion checks |
+| `UpdateTest` | Version order, reading a release, refusing one without a checksum, redirects, throwing away a wrong file |
 | `ProviderTest` | Request format, streaming, errors, rate limits, fallback, limits, cancellation, against a local web server |
 | `RepositoryTest` | Real SQL: storing, search, import, retention, deletion, export |
 | `SecurityAndCaptureTest` | Encrypted secrets, keys kept out of settings files, notification parsing |
 | `ReplyEngineTest` | From a chat on screen to three replies, one request for repeats, closing early and scrolling, consent, summaries |
 | `ScreensTest` | Every screen drawn in light or dark, small phone with large text, and the main buttons |
 
-`CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest` and `ProviderTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
+`CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest`, `ProviderTest` and `UpdateTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
 
 ## Checked for 1.4.0
 

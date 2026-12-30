@@ -55,6 +55,8 @@ import com.hakkanshah.wingman.ui.rememberAccess
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
+import com.hakkanshah.wingman.update.Stage
+import com.hakkanshah.wingman.update.Updater
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -73,10 +75,12 @@ class SettingsViewModel @Inject constructor(
     private val repo: ConversationRepository,
     private val engine: ReplyEngine,
     private val db: WingmanDatabase,
+    private val updater: Updater,
     val capture: CaptureState,
 ) : ViewModel() {
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, store.latest ?: Settings())
     val provider = providers.providers.map { list -> list.firstOrNull { it.usable }?.id?.label }.stateIn(viewModelScope, SharingStarted.Eagerly, providers.latest?.firstOrNull { it.usable }?.id?.label)
+    val update = updater.state
     val notice = MutableStateFlow<String?>(null)
 
     fun update(change: (Settings) -> Settings) = viewModelScope.launch { store.update(change) }
@@ -97,6 +101,7 @@ class SettingsViewModel @Inject constructor(
         ProviderId.entries.forEach { providers.remove(it) }
         providers.clear()
         store.clear()
+        updater.clear()
         then()
     }
 }
@@ -105,14 +110,15 @@ private val RETENTION = listOf(30 to "30 days", 90 to "3 months", 180 to "6 mont
 private val LANGUAGES = listOf("" to "Follow the chat", "English" to "English", "Hindi" to "Hindi", "Hinglish" to "Hinglish", "Bengali" to "Bengali", "Banglish" to "Banglish")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onProviders: () -> Unit, onMore: () -> Unit, onErased: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onProviders: () -> Unit, onMore: () -> Unit, onUpdate: () -> Unit, onErased: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val provider by vm.provider.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) vm.export(it) }
     LaunchedEffect(notice) { notice?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); vm.notice.value = null } }
-    SettingsLayout(s, provider, onBack, vm::update, onProviders, onMore, { export.launch("wingman-export.json") }, vm::deleteChats) { vm.erase(onErased) }
+    SettingsLayout(s, provider, onBack, vm::update, onProviders, onMore, { export.launch("wingman-export.json") }, vm::deleteChats, { vm.erase(onErased) }, if (update.stage == Stage.CURRENT) BuildConfig.VERSION_NAME else "New version", onUpdate)
 }
 
 /** The few things people change. Everything set once and forgotten lives under "More settings". */
@@ -120,6 +126,7 @@ fun SettingsScreen(onBack: () -> Unit, onProviders: () -> Unit, onMore: () -> Un
 fun SettingsLayout(
     s: Settings, provider: String?, onBack: () -> Unit, update: ((Settings) -> Settings) -> Unit,
     onProviders: () -> Unit, onMore: () -> Unit, onExport: () -> Unit, onDeleteChats: () -> Unit, onErase: () -> Unit,
+    version: String = BuildConfig.VERSION_NAME, onUpdate: () -> Unit = {},
 ) = Screen("Settings", onBack) {
     val context = LocalContext.current
     var ask by remember { mutableStateOf<String?>(null) }
@@ -150,6 +157,7 @@ fun SettingsLayout(
 
         SectionTitle("Everything else")
         Group {
+            LinkRow("Updates", value = version, onClick = onUpdate); Rule()
             LinkRow("More settings", detail = "Button, theme, memory, permissions and help", onClick = onMore)
         }
     }

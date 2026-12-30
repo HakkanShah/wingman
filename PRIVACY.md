@@ -25,6 +25,8 @@ If **Keep summaries up to date** is on, a reply in a long chat is followed by on
 
 What a provider does with the text is up to that provider. In particular, Google may use free-tier Gemini content to improve its products and have people review it, and many free models on OpenRouter log or train on what they get. Each provider's screen shows this before you agree. Terms change, so check them yourself.
 
+Wingman asks GitHub every hour, and when you open the app, whether a new version is out, and downloads it from there. GitHub sees your internet address, as any website does. Nothing about you, your phone or your chats is sent along.
+
 Listing models and testing a key contact the provider without any chat content.
 
 ## Your controls

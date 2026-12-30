@@ -28,6 +28,7 @@ import com.hakkanshah.wingman.ui.settings.MoreSettingsScreen
 import com.hakkanshah.wingman.ui.settings.SettingsScreen
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
+import com.hakkanshah.wingman.ui.update.UpdateScreen
 
 @Composable
 fun AppNavigation(onboarded: Boolean, open: String?, onOpened: () -> Unit) {
@@ -50,7 +51,7 @@ fun AppNavigation(onboarded: Boolean, open: String?, onOpened: () -> Unit) {
         popExitTransition = { slideOutHorizontally(travel) { it } },
     ) {
         composable("onboarding") { OnboardingScreen { nav.navigate("home") { popUpTo("onboarding") { inclusive = true } } } }
-        composable("home") { HomeScreen(onChats = { go("chats") }, onChat = { go("chat/$it") }, onProviders = { go("providers") }, onSettings = { go("settings") }) }
+        composable("home") { HomeScreen(onChats = { go("chats") }, onChat = { go("chat/$it") }, onProviders = { go("providers") }, onSettings = { go("settings") }, onUpdate = { go("update") }) }
         composable("chats") { ChatsScreen(back) { go("chat/$it") } }
         composable("chat/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
             val id = e.arguments!!.getLong("id")
@@ -59,8 +60,9 @@ fun AppNavigation(onboarded: Boolean, open: String?, onOpened: () -> Unit) {
         composable("context/{id}", listOf(navArgument("id") { type = NavType.LongType })) { ContextScreen(back) }
         composable("providers") { ProvidersScreen(back) { go("provider/${it.id}") } }
         composable("provider/{provider}") { e -> ProviderScreen(ProviderId.fromId(e.arguments!!.getString("provider")!!)!!, back) }
-        composable("settings") { SettingsScreen(back, onProviders = { go("providers") }, onMore = { go("more") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
+        composable("settings") { SettingsScreen(back, onProviders = { go("providers") }, onMore = { go("more") }, onUpdate = { go("update") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
         composable("more") { MoreSettingsScreen(back, onDiagnostics = { go("diagnostics") }) }
+        composable("update?go={go}", listOf(navArgument("go") { type = NavType.BoolType; defaultValue = false })) { e -> UpdateScreen(e.arguments!!.getBoolean("go"), back) }
         composable("diagnostics") { DiagnosticsScreen(back) }
     }
 }

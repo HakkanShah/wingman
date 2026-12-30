@@ -86,6 +86,12 @@ import com.hakkanshah.wingman.ui.providers.ProviderRow
 import com.hakkanshah.wingman.ui.providers.ProvidersLayout
 import com.hakkanshah.wingman.ui.providers.ProvidersState
 import com.hakkanshah.wingman.ui.settings.SettingsLayout
+import com.hakkanshah.wingman.core.update.Release
+import com.hakkanshah.wingman.ui.update.UpdateAccess
+import com.hakkanshah.wingman.ui.update.UpdateCardLayout
+import com.hakkanshah.wingman.ui.update.UpdateLayout
+import com.hakkanshah.wingman.update.Stage
+import com.hakkanshah.wingman.update.UpdateState
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
@@ -327,6 +333,15 @@ class ScreensTest {
         assertEquals("•".repeat(10), shown[SemanticsProperties.EditableText].text)
     }
     @Test fun settings() = shoot("settings", true) { SettingsLayout(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", {}, {}, {}, {}, {}, {}, {}) }
+    private val news = Release("1.6.0", listOf("Replies arrive faster in long chats", "The mode wheel remembers where you left it", "Fixes a stutter when opening a chat"), "", 7_500_000, "")
+    private fun update(name: String, dark: Boolean, s: UpdateState, access: UpdateAccess = UpdateAccess(true, true)) = shoot("update-$name", dark) { UpdateLayout(s, access, {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun updateCurrent() = update("current", true, UpdateState(checkedAt = System.currentTimeMillis()))
+    @Test fun updateAvailable() = update("available", false, UpdateState(Stage.AVAILABLE, news), UpdateAccess(false, false))
+    @Test fun updateDownloading() = update("downloading", true, UpdateState(Stage.DOWNLOADING, news, .62f))
+    @Test fun updateReady() = update("ready", false, UpdateState(Stage.READY, news, problem = "Android could not install the update."))
+    @Test fun updateOffer() = shoot("update-offer", true) { HomeLayout(home, on, {}, {}, {}, {}, {}) { UpdateCardLayout(UpdateState(offered = false), UpdateAccess(false, false), {}, {}, {}) } }
+    @Test fun updateNews() = shoot("update-news", false) { HomeLayout(home, on, {}, {}, {}, {}, {}) { UpdateCardLayout(UpdateState(Stage.READY, news), UpdateAccess(true, true), {}, {}, {}) } }
+
     @Test fun more() = shoot("more", false) { MoreSettingsLayout(Settings(), on, {}, {}, {}, {}) }
     @Test fun choice() {
         var tone = Tone.NATURAL

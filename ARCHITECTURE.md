@@ -82,4 +82,14 @@ The database is encrypted with SQLCipher. Its random key and the API keys are se
 
 ## Background work
 
-One daily WorkManager job applies the retention period. There is no polling and no foreground service.
+Two WorkManager jobs: one applies the retention period once a day, one looks for a new version every hour. There is no foreground service.
+
+## Updates (`core/update`, `app/update`)
+
+`ReleaseFeed` reads the newest GitHub release and downloads its APK. `Updater` knows the whole way: found, downloaded, handed to Android, reopened. The screens only show its state.
+
+- A release counts only if it is published, newer by version number, and has an APK with a checksum. The file must match the size and checksum. Android then checks that it is signed with the same key as the installed app, which is what protects against a tampered release.
+- From Android 12 an app may replace itself without a question once the user has allowed it to install apps. The hourly job does that only while neither Wingman nor a chat it helps in is on screen, because installing closes the app. If Android asks anyway, that version is left for the user.
+- On Android 10 and 11, without that permission, or on mobile data, a notification offers the update instead. Each version is announced once.
+- `UpdateStore` writes at once, since installing ends the process. `UpdateReceiver` hears the result and runs first in the new version.
+- `release.sh` publishes. It refuses to if the signing key is not the one installed apps know. `-Pfeed=http://...` points a build at another server for trying the updater.
