@@ -81,6 +81,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.verticalScroll
@@ -337,18 +340,22 @@ fun Monogram(name: String, modifier: Modifier = Modifier) {
 fun Field(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, placeholder: String = "", singleLine: Boolean = true,
     transform: VisualTransformation = VisualTransformation.None, keyboard: KeyboardOptions = KeyboardOptions.Default, trailing: (@Composable () -> Unit)? = null,
+    /** Ready to type in as soon as the screen is there. */
+    focused: Boolean = false,
 ) {
     val c = LocalWing.current
+    val requester = remember { FocusRequester() }
+    if (focused) LaunchedEffect(Unit) { delay(Motion.TRAVEL.toLong()); runCatching { requester.requestFocus() } }
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
+    val active by source.collectIsFocusedAsState()
     Column(modifier.fillMaxWidth()) {
         if (label.isNotEmpty()) Text(label, Modifier.inset().padding(bottom = Space.tight), style = Type.label, color = c.muted)
         Row(
-            Modifier.fillMaxWidth().pane(Soft.field).border(2.dp, if (focused) c.accent else Color.Transparent, Soft.field).heightIn(min = 54.dp).padding(horizontal = Space.inset),
+            Modifier.fillMaxWidth().pane(Soft.field).border(2.dp, if (active) c.accent else Color.Transparent, Soft.field).heightIn(min = 54.dp).padding(horizontal = Space.inset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
-                value, onChange, Modifier.weight(1f).padding(vertical = 14.dp).semantics { contentDescription = label.ifEmpty { placeholder } },
+                value, onChange, Modifier.weight(1f).focusRequester(requester).padding(vertical = 14.dp).semantics { contentDescription = label.ifEmpty { placeholder } },
                 textStyle = Type.body.copy(color = c.text), cursorBrush = SolidColor(c.accent), singleLine = singleLine, maxLines = if (singleLine) 1 else 6,
                 visualTransformation = transform, keyboardOptions = keyboard, interactionSource = source,
                 decorationBox = { inner -> Box { if (value.isEmpty()) Text(placeholder, style = Type.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } },

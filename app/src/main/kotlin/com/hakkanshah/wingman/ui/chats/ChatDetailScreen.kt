@@ -87,13 +87,13 @@ class DetailActions(
 )
 
 @Composable
-fun ChatDetailScreen(onBack: () -> Unit, vm: ChatDetailViewModel = hiltViewModel(), onContext: () -> Unit) {
+fun ChatDetailScreen(onBack: () -> Unit, first: DetailTab, vm: ChatDetailViewModel = hiltViewModel(), onContext: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableStateOf(DetailTab.MESSAGES) }
+    var tab by rememberSaveable { mutableStateOf(first) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) vm.openImport(it) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) vm.export(it) }
     LaunchedEffect(notice) { notice?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); vm.notice.value = null } }

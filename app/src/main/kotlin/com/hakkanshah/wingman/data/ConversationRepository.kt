@@ -138,7 +138,7 @@ class ConversationRepository(
     suspend fun addCorrection(id: Long, text: String) = addMemories(id, listOf(MemoryItem(kind = MemoryKind.CORRECTION, text = text, createdAt = clock(), userEdited = true)))
 
     suspend fun applyRetention(days: Int) {
-        if (days <= 0) return
+        if (days <= 0) { writer.withLock { db.conversations().deleteEmpty() }; return }
         val before = clock() - days * 86_400_000L
         writer.withLock {
             db.withTransaction {

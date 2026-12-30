@@ -60,6 +60,9 @@ import com.hakkanshah.wingman.core.model.MemoryKind
 import com.hakkanshah.wingman.core.model.MessageSource
 import com.hakkanshah.wingman.core.model.Platform
 import com.hakkanshah.wingman.core.reply.Problem
+import com.hakkanshah.wingman.core.reply.Links
+import com.hakkanshah.wingman.core.ai.SavedKey
+import com.hakkanshah.wingman.ui.providers.KeyActions
 import com.hakkanshah.wingman.core.reply.Suggestion
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.ThemeMode
@@ -269,7 +272,7 @@ class ScreensTest {
             "limit" to trouble(all, LlmError.RateLimited(null), 14 * 60_000L), "daily" to trouble(NoProviderException.Kind.DAILY_LIMIT),
             "provider" to trouble(NoProviderException.Kind.NOT_CONFIGURED), "key" to trouble(all, LlmError.InvalidKey()), "model" to trouble(all, LlmError.ModelUnavailable("x")),
             "offline" to trouble(all, LlmError.Network()), "failed" to trouble(all, LlmError.Timeout()),
-            "memory" to Problem.memoryOff, "same-name" to Problem.sameName,
+            "memory" to Problem.memoryOff(1), "same-name" to Problem.sameName,
         )
         var p by mutableStateOf(kinds[0].second); var large by mutableStateOf(false)
         rule.setContent { CompositionLocalProvider(LocalClock provides { now }) { WingmanTheme(ThemeMode.DARK) { if (large) SmallPhoneLargeText { Line(stuck(p)) } else Line(stuck(p)) } } }
@@ -284,7 +287,7 @@ class ScreensTest {
     }
     @Test fun aProblemSaysWhatToDo() {
         var opened = false; var closed = false
-        rule.setContent { WingmanTheme(ThemeMode.DARK) { Line(stuck(trouble(NoProviderException.Kind.NOT_CONFIGURED)), LineActions(providers = { opened = true }, close = { closed = true })) } }
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { Line(stuck(trouble(NoProviderException.Kind.NOT_CONFIGURED)), LineActions(open = { opened = it == "providers" }, close = { closed = true })) } }
         rule.onNodeWithText("Set up").performClick(); rule.onNodeWithContentDescription("Close").performClick()
         assertTrue(opened); assertTrue(closed)
     }
@@ -365,6 +368,15 @@ class ScreensTest {
             )
         }
         rule.onNodeWithContentDescription("Move Groq down").assertExists()
+    }
+    @Test fun providerKeys() {
+        var used = ""
+        val c = ProviderConfig(ProviderId.GROQ, true, "gsk_first1111", consented = true, keys = listOf(SavedKey("Personal", "gsk_first1111"), SavedKey("Work", "gsk_second222")))
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { ProviderLayout(c, c, {}, false, null, {}, {}, {}, {}, {}, {}, Links.Field.KEY, KeyActions(use = { used = it })) } }
+        rule.waitForIdle(); save("provider-keys")
+        rule.onNodeWithText("Work").performScrollTo().performClick(); assertEquals("gsk_second222", used)
+        rule.onNodeWithText("Add another key").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Add a key").assertIsDisplayed()
     }
     @Test fun provider() { val c = ProviderConfig(ProviderId.GEMINI, true, "abcdefghij", consented = true); shoot("provider", false) { ProviderLayout(c, c, {}, false, Check(true, "Works. It answered in 1.2 seconds."), {}, {}, {}, {}, {}, {}) }
         // What other apps can read from the screen: dots, marked as a password.

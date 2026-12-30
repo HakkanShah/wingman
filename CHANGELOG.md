@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.2
+
+- The button on a problem now opens the exact place to solve it: your providers, the key or model of the one that failed, your daily limit, or the memory switch of that chat. Before, it opened Home.
+- Going back from there returns you to your chat.
+- Keep several keys for one provider and change between them with a tap. Wingman never changes keys by itself.
+- "Connecting…", "Updating…" and dates in Telegram are no longer listed as chats.
+
 ## 1.6.1
 
 Your twin

@@ -32,6 +32,8 @@ class TelegramAdapter : PlatformAdapter {
             if (parsed.sender != null) sawSender = true
             parsed.copy(dayLabel = day)
         }
+        // While a chat is still sliding in, its name is not there yet and something else is found in its place.
+        if (isPassing(header.first, messages.isEmpty())) return null
         val group = MEMBER_WORDS.any { header.second.contains(it, ignoreCase = true) }
         // Channels expose no input to subscribers, so anything here is a direct chat or a group.
         return ScreenReading(
@@ -81,6 +83,10 @@ class TelegramAdapter : PlatformAdapter {
         return ObservedMessage(body, direction, sender, minute)
     }
 
+    /** "Connecting…" and the like in any language, or the date that floats over the messages. Never the name of a chat. */
+    private fun isPassing(title: String, empty: Boolean): Boolean =
+        DATE.matches(title) || STATUS.matches(title) || empty && (title.endsWith("...") || title.endsWith("…"))
+
     private fun looksLikeDay(s: String): Boolean =
         s.equals("today", true) || s.equals("yesterday", true) || DAY.containsMatchIn(s)
 
@@ -90,6 +96,8 @@ class TelegramAdapter : PlatformAdapter {
         val MEDIA = Regex("""(?i)(photo|video|sticker|voice message|gif|music|file|location|poll)(,.*)?""", RegexOption.DOT_MATCHES_ALL)
         val LENGTH = Regex("""(?i)(\d+ (hours?|minutes?|seconds?)\s*)+|\d+:\d{2}|[\d.]+ ?[KMG]B""")
         val DAY = Regex("""(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b""")
+        val DATE = Regex("""(?i)today|yesterday|(january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}(, \d{4})?|\d{1,2} (january|february|march|april|may|june|july|august|september|october|november|december)( \d{4})?""")
+        val STATUS = Regex("""(?i)(connecting|updating|connecting to proxy|waiting for network)(\.{3}|…)""")
         val MEMBER_WORDS = listOf("members", "member", "subscribers")
     }
 }

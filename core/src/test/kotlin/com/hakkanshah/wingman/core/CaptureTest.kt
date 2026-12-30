@@ -151,4 +151,10 @@ class CaptureTest {
         assertEquals(LocalDate.of(2024, 12, 25), p.lines[0].at.toLocalDate())
         assertEquals(LocalDate.of(2025, 1, 2), p.lines[1].at.toLocalDate())
     }
+
+    @Test fun `what telegram shows while it loads is not a chat`() {
+        for (t in listOf("Updating...", "Connecting…", "September 14", "December 3, 2025", "14 September", "Today", "Обновление...")) assertNull(t, tg.read(telegram(t, cells = emptyList()), "org.telegram.messenger"))
+        for (t in listOf("April", "Asha", "May 24ers", "Saved Messages")) assertEquals(t, tg.read(telegram(t, cells = emptyList()), "org.telegram.messenger")!!.title)
+        assertEquals("Wait...", tg.read(telegram("Wait...", cells = listOf("hi\nReceived at 10:32 AM")), "org.telegram.messenger")!!.title)
+    }
 }

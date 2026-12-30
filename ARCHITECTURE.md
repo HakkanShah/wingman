@@ -56,7 +56,7 @@ Replies are cached by a stamp of what would make them wrong: the newest message,
 
 ## Providers (`core/ai`)
 
-`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, and merges identical requests. `HealthTracker` honours `Retry-After`. One key per provider: there is no key rotation, and no switching to another model to get past a limit.
+`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, and merges identical requests. `HealthTracker` honours `Retry-After`. Several keys can be kept per provider (`Keys`), but one is in use and only the user changes which. There is no key rotation, and no switching to another model to get past a limit.
 
 Free plans count tokens per minute. On Groq that is 8,000 for the default model, and the answer's token limit appears to be reserved up front, so three things keep requests apart:
 
@@ -71,6 +71,8 @@ To add a provider: if it speaks the OpenAI format, add a `ProviderId` and its ba
 To add a messaging app: implement `PlatformAdapter`, register it in `AdapterRegistry`, and add its package to `accessibility_service.xml`, the manifest `<queries>` and `SUPPORTED_APPS`. Add a sanitised fixture test.
 
 ## Overlay
+
+A problem carries a link (`Links`) to the screen and field that solves it. `MainActivity` accepts only links from that list, because any app can start it. Going back from such a screen returns to the chat.
 
 The button is a plain `View` because it stays up for hours. The replies are Compose in a window of their own with their own lifecycle owner. `LineLayout` decides where that window belongs (`Place`): grown from the button, centred on it for the wheel, or full width for an instruction. `settle` moves it there and keeps it there when the chat moves. The window takes no focus, so the chat and its keyboard keep working. It becomes focusable only while the user types an instruction. Both use `TYPE_APPLICATION_OVERLAY`, or `TYPE_ACCESSIBILITY_OVERLAY` without the overlay permission. Nothing is shown on the lock screen.
 

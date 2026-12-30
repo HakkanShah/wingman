@@ -147,7 +147,7 @@ enum class Place {
 data class Thumb(val y: Float, val up: Boolean)
 
 class LineActions(
-    val close: () -> Unit = {}, val use: (String) -> Unit = {}, val copy: (String) -> Unit = {}, val providers: () -> Unit = {},
+    val close: () -> Unit = {}, val use: (String) -> Unit = {}, val copy: (String) -> Unit = {}, val open: (String) -> Unit = {},
     val tone: (Tone) -> Unit = {}, val mode: (Mode) -> Unit = {}, val language: (String) -> Unit = {},
     /** Opens or closes the line for telling Wingman what to say. The window needs the keyboard only then. */
     val typing: (Boolean) -> Unit = {}, val instruction: (String) -> Unit = {}, val write: () -> Unit = {},
@@ -661,7 +661,7 @@ private fun ProblemLine(p: Problem, a: LineActions, modifier: Modifier = Modifie
         // While Wingman is about to try again the ring stays, so that nothing jumps in between.
         if (p.counting(now) || p.auto) Countdown(p, now) else Sign(sign(p.kind))
         Says(p.title, p.detail(now), Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = spoken })
-        p.action(now)?.let { LineButton(it, if (p.fix(now) == Problem.Fix.PROVIDERS) a.providers else a.retry) }
+        p.action(now)?.let { label -> LineButton(label, if (p.fix(now) == Problem.Fix.OPEN) ({ p.link?.let(a.open) ?: Unit }) else a.retry) }
         IconAction(Icons.Close, "Close", a.close)
     }
 }
@@ -673,7 +673,7 @@ private fun sign(kind: Problem.Kind): ImageVector = when (kind) {
     Problem.Kind.SETUP -> Icons.Settings
     Problem.Kind.OFFLINE -> Icons.Offline
     Problem.Kind.FAILED -> Icons.Alert
-    Problem.Kind.MEMORY_OFF -> Icons.Hidden
+    Problem.Kind.MEMORY_OFF, Problem.Kind.MEMORY_LOST -> Icons.Hidden
     Problem.Kind.SAME_NAME -> Icons.People
 }
 

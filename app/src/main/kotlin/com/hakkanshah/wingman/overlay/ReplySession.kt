@@ -99,7 +99,7 @@ class ReplySession(
             val c = db.conversations().get(id)
             c?.tone?.let { saved -> Tone.entries.firstOrNull { it.name == saved } }?.let { t -> state.update { it.copy(tone = t) } }
             val count = db.messages().observeCount(id).first()
-            if (!chat.captureEnabled && count == 0) state.update { it.copy(working = false, modes = false, problem = Problem.memoryOff) }
+            if (!chat.captureEnabled && count == 0) state.update { it.copy(working = false, modes = false, problem = Problem.memoryOff(id)) }
             else if (!restore(id) && !modesFirst) generate()
         }
     }

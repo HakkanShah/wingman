@@ -49,6 +49,12 @@ import com.hakkanshah.wingman.core.ai.LlmRequest
 import com.hakkanshah.wingman.core.ai.ProviderConfig
 import com.hakkanshah.wingman.core.ai.ProviderHealth
 import com.hakkanshah.wingman.core.ai.ProviderId
+import com.hakkanshah.wingman.core.ai.Keys
+import com.hakkanshah.wingman.core.ai.SavedKey
+import com.hakkanshah.wingman.core.reply.Links
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import com.hakkanshah.wingman.core.context.PromptMessage
 import com.hakkanshah.wingman.core.reply.ReplyParser
 import com.hakkanshah.wingman.data.ConversationRepository
@@ -105,6 +111,9 @@ class ProvidersViewModel @Inject constructor(
     fun move(id: ProviderId, up: Boolean) = viewModelScope.launch { store.move(id, up) }
     fun setFallback(on: Boolean) = viewModelScope.launch { settings.update { it.copy(allowFallback = on) } }
     fun save(c: ProviderConfig, then: () -> Unit) = viewModelScope.launch { store.save(c); then() }
+    fun useKey(id: ProviderId, key: String, then: () -> Unit) = viewModelScope.launch { check.value = null; store.useKey(id, key); then() }
+    fun removeKey(id: ProviderId, key: String) = viewModelScope.launch { store.removeKey(id, key) }
+    fun addKey(id: ProviderId, name: String, key: String, then: (Boolean) -> Unit) = viewModelScope.launch { then(store.addKey(id, name, key)) }
     fun remove(id: ProviderId, then: () -> Unit) = viewModelScope.launch { store.remove(id); then() }
 
     /** Sends a made-up message, never the user's chats. */
@@ -191,7 +200,7 @@ private fun status(r: ProviderRow): Pair<String, Boolean> {
 private fun waitText(ms: Long): String = (ms / 1000 + 1).let { if (it < 90) "$it s" else if (it < 5400) "${it / 60} min" else "${it / 3600} h" }
 
 @Composable
-fun ProviderScreen(id: ProviderId, onBack: () -> Unit, vm: ProvidersViewModel = hiltViewModel()) {
+fun ProviderScreen(id: ProviderId, onBack: () -> Unit, at: Links.Field? = null, vm: ProvidersViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val check by vm.check.collectAsStateWithLifecycle()
@@ -200,32 +209,40 @@ fun ProviderScreen(id: ProviderId, onBack: () -> Unit, vm: ProvidersViewModel = 
     var draft by remember { mutableStateOf<ProviderConfig?>(null) }
     LaunchedEffect(saved) { if (draft == null) draft = saved }
     val d = draft ?: return Screen(id.label, onBack) {}
-    ProviderLayout(d, saved, { draft = it }, busy, check, onBack, { vm.test(d) }, { vm.loadModels(d) }, { vm.save(d.copy(enabled = true), onBack) }, { vm.remove(id, onBack) }, { on -> vm.save(d.copy(enabled = on)) { draft = d.copy(enabled = on) } })
+    ProviderLayout(d, saved, { draft = it }, busy, check, onBack, { vm.test(d) }, { vm.loadModels(d) }, { vm.save(d.copy(enabled = true), onBack) }, { vm.remove(id, onBack) }, { on -> vm.save(d.copy(enabled = on)) { draft = d.copy(enabled = on) } },
+        at, KeyActions({ k -> vm.useKey(id, k) { draft = d.copy(apiKey = k) } }, { vm.removeKey(id, it) }, { name, k, done -> vm.addKey(id, name, k, done) }))
     models?.let { ModelPicker(it, { vm.models.value = null }) { m -> draft = d.copy(model = m); vm.models.value = null } }
 }
+
+class KeyActions(val use: (String) -> Unit = {}, val remove: (String) -> Unit = {}, val add: (String, String, (Boolean) -> Unit) -> Unit = { _, _, _ -> })
 
 @Composable
 fun ProviderLayout(
     d: ProviderConfig, saved: ProviderConfig?, edit: (ProviderConfig) -> Unit, busy: Boolean, check: Check?, onBack: () -> Unit,
     onTest: () -> Unit, onModels: () -> Unit, onSave: () -> Unit, onRemove: () -> Unit, onEnabled: (Boolean) -> Unit,
+    /** What has to be changed here, when the user was sent for it. */
+    at: Links.Field? = null, keys: KeyActions = KeyActions(),
 ) = Screen(d.id.label, onBack) {
     val c = LocalWing.current
     val context = LocalContext.current
     var show by remember { mutableStateOf(false) }
     var remove by remember { mutableStateOf(false) }
     Page(arrangement = Arrangement.spacedBy(Space.base)) {
-        if (d.id == ProviderId.CUSTOM) Field(d.baseUrl, { edit(d.copy(baseUrl = it.trim())) }, "Address", placeholder = "https://example.com/v1", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        if (d.id == ProviderId.CUSTOM) Field(d.baseUrl, { edit(d.copy(baseUrl = it.trim())) }, "Address", placeholder = "https://example.com/v1", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri), focused = at == Links.Field.ADDRESS)
         if (d.id == ProviderId.CLOUDFLARE) Field(d.accountId, { edit(d.copy(accountId = it.trim())) }, "Account ID", placeholder = "Shown in your Cloudflare dashboard", keyboard = KeyboardOptions(autoCorrectEnabled = false))
         Field(
             d.apiKey, { edit(d.copy(apiKey = it.trim())) }, if (d.id == ProviderId.CLOUDFLARE) "API token" else if (d.id == ProviderId.CUSTOM) "API key, if it needs one" else "API key",
             transform = if (show) VisualTransformation.None else PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             trailing = { if (d.apiKey.isNotEmpty()) TextAction(if (show) "Hide" else "Show") { show = !show } },
+            focused = at == Links.Field.KEY,
         )
         if (d.id.keyPage.isNotEmpty()) TextAction(if (d.id == ProviderId.CLOUDFLARE) "Create a token with Workers AI access" else "Get a key from ${d.id.label}", Modifier.inset(), strong = true) { SystemAccess.openWeb(context, d.id.keyPage) }
         Text("Kept encrypted on this phone and sent only to ${if (d.id == ProviderId.CUSTOM) "this address" else d.id.label}.", Modifier.inset(), style = Type.small, color = c.muted)
+        // A Cloudflare token belongs to one account ID, so there a second one alone would not work.
+        if (saved != null && saved.apiKey.isNotEmpty() && d.id != ProviderId.CLOUDFLARE) SavedKeys(d.id, saved, keys)
         val reachable = if (d.id == ProviderId.CUSTOM) d.baseUrl.isNotBlank() else d.apiKey.isNotBlank() && (d.id != ProviderId.CLOUDFLARE || d.accountId.isNotBlank())
-        Field(d.model, { edit(d.copy(model = it.trim())) }, "Model", trailing = { TextAction("Browse", enabled = reachable && !busy, onClick = onModels) })
-        Field(if (d.dailyLimit == 0) "" else d.dailyLimit.toString(), { t -> edit(d.copy(dailyLimit = t.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, "Stop after this many requests a day", placeholder = "No limit", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
+        Field(d.model, { edit(d.copy(model = it.trim())) }, "Model", trailing = { TextAction("Browse", enabled = reachable && !busy, onClick = onModels) }, focused = at == Links.Field.MODEL)
+        Field(if (d.dailyLimit == 0) "" else d.dailyLimit.toString(), { t -> edit(d.copy(dailyLimit = t.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, "Stop after this many requests a day", placeholder = "No limit", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number), focused = at == Links.Field.LIMIT)
         Group {
             Text(d.id.dataNote, Modifier.inset().padding(vertical = Space.base), style = Type.body)
             Rule()
@@ -245,6 +262,51 @@ fun ProviderLayout(
         }
     }
     if (remove) Confirm("Remove ${d.id.label}?", "The key is deleted from this phone. It stays valid at ${d.id.label} until you revoke it there.", "Remove", { remove = false }, onRemove)
+}
+
+/** The keys the user keeps for one provider. A tap changes to another one, at once and only then. */
+@Composable
+private fun SavedKeys(id: ProviderId, saved: ProviderConfig, a: KeyActions) {
+    val c = LocalWing.current
+    var adding by remember { mutableStateOf(false) }
+    var remove by remember { mutableStateOf<SavedKey?>(null) }
+    Group {
+        if (saved.keys.size > 1) saved.keys.forEach { k ->
+            val on = k.key == saved.apiKey
+            Row(
+                Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) { if (!on) a.use(k.key) }.heightIn(min = 58.dp).padding(start = Space.inset, end = Space.tight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(vertical = 13.dp)) {
+                    Text(k.name, style = Type.body)
+                    Text(k.masked + if (on) ", in use" else "", Modifier.padding(top = Space.hair), style = Type.small, color = if (on) c.accentText else c.muted)
+                }
+                if (on) Box(Modifier.size(48.dp), Alignment.Center) { Icon(Icons.Check, null, Modifier.size(18.dp), tint = c.accentText) }
+                else IconAction(Icons.Close, "Remove ${k.name}") { remove = k }
+            }
+            Rule()
+        }
+        LinkRow("Add another key", detail = if (saved.keys.size > 1) "Tap a key to use it. Wingman never changes it by itself." else "Such as one for work and one for yourself. You choose which is used.") { adding = true }
+    }
+    if (adding) AddKey(id, saved.keys, { adding = false }, a.add)
+    remove?.let { k -> Confirm("Remove ${k.name}?", "The key is deleted from this phone. It stays valid at ${id.label} until you revoke it there.", "Remove", { remove = null }) { a.remove(k.key) } }
+}
+
+@Composable
+private fun AddKey(id: ProviderId, all: List<SavedKey>, onDismiss: () -> Unit, add: (String, String, (Boolean) -> Unit) -> Unit) {
+    val c = LocalWing.current
+    var name by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var twice by remember { mutableStateOf(false) }
+    Sheet("Add a key", onDismiss, {
+        ButtonPair(first = { QuietButton("Cancel", it, onClick = onDismiss) }, second = { PrimaryButton("Add", it, enabled = key.isNotBlank()) { add(name, key) { ok -> if (ok) onDismiss() else twice = true } } })
+    }) {
+        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(Space.base)) {
+            Field(name, { name = it.take(30) }, "Name", placeholder = Keys.freeName(all))
+            Field(key, { key = it.trim(); twice = false }, "API key", transform = PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+            Text(if (twice) "You already have this key." else "Keys of one ${id.label} account usually share one limit, so a second key does not add more. Another provider does.", Modifier.inset(), style = Type.small, color = if (twice) c.accentText else c.muted)
+        }
+    }
 }
 
 @Composable

@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.update.Updater
 import com.hakkanshah.wingman.data.ThemeMode
+import com.hakkanshah.wingman.core.reply.Links
 import com.hakkanshah.wingman.ui.brand.Intro
 import com.hakkanshah.wingman.ui.theme.Ink
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
@@ -30,11 +31,14 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 
+/** A screen that something outside the app asked for. */
+data class Destination(val link: String, val updateNow: Boolean = false, val fromChat: Boolean = false)
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var store: SettingsStore
     @Inject lateinit var updater: Updater
-    private val destination = MutableStateFlow<String?>(null)
+    private val destination = MutableStateFlow<Destination?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -61,7 +65,7 @@ class MainActivity : ComponentActivity() {
                     window.setBackgroundDrawable((if (dark) DarkWing else LightWing).ground.toArgb().toDrawable())
                 }
                 val open by destination.collectAsStateWithLifecycle()
-                WingmanTheme(s.theme) { Intro(play) { AppNavigation(s.onboarded, open, updater::update) { destination.value = null } } }
+                WingmanTheme(s.theme) { Intro(play) { AppNavigation(s.onboarded, open, updater::update, { moveTaskToBack(true) }) { destination.value = null } } }
             }
         }
     }
@@ -83,12 +87,18 @@ class MainActivity : ComponentActivity() {
         destination.value = asked(intent)
     }
 
-    /** Any app can start this one, so only what Wingman's own notifications ask for counts. */
-    private fun asked(intent: Intent) = intent.getStringExtra(OPEN)?.takeIf { it == UPDATES || it == UPDATE_NOW }
+    /** Any app can start this one, so only what Wingman's own buttons and notifications ask for counts. */
+    private fun asked(intent: Intent): Destination? {
+        val what = intent.getStringExtra(OPEN)
+        if (what == UPDATE_NOW) return Destination(Links.UPDATES, updateNow = true)
+        return Links.known(what)?.let { Destination(it, fromChat = intent.getBooleanExtra(FROM_CHAT, false)) }
+    }
 
     companion object {
         const val OPEN = "open"
-        const val UPDATES = "update"
+        /** Opened from the button over a chat, which is where going back leads. */
+        const val FROM_CHAT = "from-chat"
+        const val UPDATES = Links.UPDATES
         const val UPDATE_NOW = "update-now"
     }
 }

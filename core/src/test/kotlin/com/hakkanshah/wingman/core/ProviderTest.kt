@@ -247,4 +247,16 @@ class ProviderTest {
         testScheduler.advanceTimeBy(10); leader.cancel()
         assertEquals("b", follower.await())
     }
+
+    @Test fun `several keys are kept and one is in use`() {
+        val one = Keys.settle(emptyList(), "aaaa1111bbbb", "")
+        assertEquals(listOf(SavedKey("Key 1", "aaaa1111bbbb")), one)
+        val two = Keys.add(one, " Work ", " cccc2222dddd ")!!
+        assertEquals(SavedKey("Work", "cccc2222dddd"), two[1])
+        assertNull(Keys.add(two, "again", "aaaa1111bbbb")); assertNull(Keys.add(two, "empty", " "))
+        assertEquals("changing to another one keeps both", two, Keys.settle(two, "cccc2222dddd", "aaaa1111bbbb"))
+        assertEquals("typing a new one replaces the one in use", listOf("eeee3333ffff", "cccc2222dddd"), Keys.settle(two, "eeee3333ffff", "aaaa1111bbbb").map { it.key })
+        assertEquals(listOf("cccc2222dddd"), Keys.settle(two, "", "aaaa1111bbbb").map { it.key })
+        assertEquals("Key 2", Keys.freeName(two)); assertEquals("aaaa••••bbbb", one[0].masked); assertFalse("aaaa" in one[0].toString())
+    }
 }

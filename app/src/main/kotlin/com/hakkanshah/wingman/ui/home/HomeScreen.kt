@@ -80,8 +80,8 @@ data class HomeState(val settings: Settings = Settings(), val provider: String? 
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(private val store: SettingsStore, providers: ProviderStore, db: WingmanDatabase) : ViewModel() {
-    val state = combine(store.settings, providers.providers, db.conversations().list("", null, 5)) { s, p, c ->
-        HomeState(s, p.firstOrNull { it.usable }?.id?.label, c, true)
+    val state = combine(store.settings, providers.providers, db.conversations().list("", null, 30)) { s, p, c ->
+        HomeState(s, p.firstOrNull { it.usable }?.id?.label, c.filter { it.messageCount > 0 }.take(5), true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeState())
 
     fun pause(on: Boolean) = viewModelScope.launch { store.update { it.copy(paused = on) } }

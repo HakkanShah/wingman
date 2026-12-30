@@ -4,6 +4,7 @@ import com.hakkanshah.wingman.core.ai.Attempt
 import com.hakkanshah.wingman.core.ai.LlmError
 import com.hakkanshah.wingman.core.ai.NoProviderException
 import com.hakkanshah.wingman.core.ai.ProviderId
+import com.hakkanshah.wingman.core.reply.Links
 import com.hakkanshah.wingman.core.reply.Problem
 import com.hakkanshah.wingman.core.reply.Problem.Fix
 import com.hakkanshah.wingman.core.reply.Problem.Kind
@@ -38,7 +39,7 @@ class ProblemTest {
         val p = of(resting, ProviderId.GROQ to limited, inMs = 14 * 60_000L)
         assertEquals(Kind.LIMIT, p.kind); assertFalse(p.auto); assertFalse(p.counting(now))
         assertEquals("Back in 14 minutes", p.detail(now)); assertEquals("Back in 1 minute", p.detail(now + 13 * 60_000L))
-        assertEquals(Fix.PROVIDERS, p.fix(now)); assertEquals("Retry", p.action(now + 14 * 60_000L))
+        assertEquals(Fix.OPEN, p.fix(now)); assertEquals("Retry", p.action(now + 14 * 60_000L))
         assertEquals("Back in 3 hours", of(resting, inMs = 3 * 3_600_000L).detail(now))
     }
     @Test fun `ticks land on the change of the number`() {
@@ -71,7 +72,20 @@ class ProblemTest {
     }
     @Test fun `a wait that is already over can be retried at once`() = assertEquals(Fix.RETRY, of(resting, inMs = -5).fix(now))
     @Test fun `every title is short`() {
-        val some = listOf(Problem.memoryOff, Problem.sameName, Problem.noMemory, Problem.failed) + ProviderId.entries.map { of(all, it to LlmError.InvalidKey()) }
+        val some = listOf(Problem.memoryOff(1), Problem.sameName, Problem.noMemory, Problem.failed) + ProviderId.entries.map { of(all, it to LlmError.InvalidKey()) }
         some.forEach { assertTrue(it.title, it.title.length <= 23 && it.title.split(" ").size <= 4) }
+    }
+
+    @Test fun `every button leads to the screen that solves it`() {
+        val links = listOf(
+            "providers" to of(NoProviderException.Kind.NOT_CONFIGURED), "providers" to of(resting, ProviderId.GROQ to limited, inMs = 600_000),
+            "provider/gemini?at=KEY" to of(all, ProviderId.GROQ to LlmError.Network(), ProviderId.GEMINI to LlmError.InvalidKey()),
+            "provider/groq?at=MODEL" to of(all, ProviderId.GROQ to LlmError.ModelUnavailable("x")),
+            "provider/custom?at=ADDRESS" to of(all, ProviderId.CUSTOM to LlmError.BadAddress("Use an https address.")),
+            "provider/groq?at=LIMIT" to Problem.of(NoProviderException(NoProviderException.Kind.DAILY_LIMIT, listOf(Attempt(ProviderId.GROQ, "Your daily limit"))), now),
+            "chat/7?tab=OPTIONS" to Problem.memoryOff(7),
+        )
+        for ((link, p) in links) { assertEquals(link, p.link); assertEquals(Fix.OPEN, p.fix(now)); assertEquals(link, Links.known(link)); assertNotNull(p.action(now)) }
+        for (bad in listOf(null, "", "home", "provider/groq", "provider/nobody?at=KEY", "chat/7", "chat/x?tab=OPTIONS", "providers/../chat")) assertNull(Links.known(bad))
     }
 }

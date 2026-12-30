@@ -66,12 +66,23 @@ class SecurityAndCaptureTest {
         assertTrue(files.isNotEmpty())
         assertTrue(files.none { it.readBytes().decodeToString().contains("gsk_topsecret") })
 
+        // A second key waits until the user picks it, and is as secret as the first.
+        assertTrue(store.addKey(ProviderId.GROQ, "Work", "gsk_othersecret"))
+        assertFalse(store.addKey(ProviderId.GROQ, "", "gsk_topsecret"))
+        suspend fun now() = store.current().first { it.id == ProviderId.GROQ }
+        assertEquals("gsk_topsecret", now().apiKey); assertEquals(listOf("Key 1", "Work"), now().keys.map { it.name })
+        store.useKey(ProviderId.GROQ, "gsk_othersecret")
+        assertEquals("gsk_othersecret", now().apiKey); assertEquals(2, now().keys.size); assertEquals(40, now().dailyLimit)
+        store.removeKey(ProviderId.GROQ, "gsk_othersecret"); assertEquals("the key in use stays", 2, now().keys.size)
+        store.removeKey(ProviderId.GROQ, "gsk_topsecret"); assertEquals(listOf("Work"), now().keys.map { it.name })
+        assertTrue(context.filesDir.walkTopDown().filter(File::isFile).none { it.readBytes().decodeToString().contains("gsk_othersecret") })
+
         // Nothing else is set up, so there is nothing to move past.
         store.move(ProviderId.GROQ, up = false)
         assertEquals(ProviderId.GROQ, store.current()[0].id)
         store.remove(ProviderId.GROQ)
         assertEquals("", store.current().first { it.id == ProviderId.GROQ }.apiKey)
-        assertFalse(secrets.contains("provider_groq"))
+        assertFalse(secrets.contains("provider_groq")); assertFalse(secrets.contains("provider_groq_keys"))
         store.clear()
     }
 

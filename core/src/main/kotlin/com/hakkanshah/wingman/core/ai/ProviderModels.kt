@@ -53,6 +53,8 @@ data class ProviderConfig(
     val consented: Boolean = false,
     /** 0 means no limit. */
     val dailyLimit: Int = 0,
+    /** Every key the user keeps for this provider, the one in use included. */
+    val keys: List<SavedKey> = emptyList(),
 ) {
     val complete: Boolean
         get() = model.isNotBlank() && when (id) {

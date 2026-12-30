@@ -419,7 +419,7 @@ class OverlayController @Inject constructor(
         val blurred = mutableStateOf(false)
         thumb.value = if (holding) Thumb(0f, false) else null
         val actions = LineActions(
-            close = { closePanel(onPurpose = true) }, use = { use(h, session, it) }, copy = { copy(session, it) }, providers = ::openProviders,
+            close = { closePanel(onPurpose = true) }, use = { use(h, session, it) }, copy = { copy(session, it) }, open = ::openApp,
             tone = { picked(root); session.setTone(it) }, mode = { picked(root); session.setMode(it) }, language = { picked(root); session.setLanguage(it) },
             typing = ::setTyping, instruction = session::setInstruction, write = { focusable(false); session.write() },
             retry = session::retry, others = session::regenerate, refresh = session::refresh,
@@ -644,10 +644,11 @@ class OverlayController @Inject constructor(
 
     private fun dropNotice() { notice?.let { runCatching { windows.removeViewImmediate(it) } }; notice = null }
 
-    private fun openProviders() {
+    /** Straight to the screen where the problem can be solved. Going back from there leads to the chat again. */
+    private fun openApp(link: String) {
         val c: Context = context
         closePanel()
-        c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.OPEN, "providers"))
+        c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.OPEN, link).putExtra(MainActivity.FROM_CHAT, true))
     }
 
     private companion object {
