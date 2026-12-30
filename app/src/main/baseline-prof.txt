@@ -1,0 +1,4 @@
+HSPLcom/hakkanshah/wingman/ui/**->**(**)**
+HSPLcom/hakkanshah/wingman/overlay/**->**(**)**
+HSPLcom/hakkanshah/wingman/data/**->**(**)**
+Lcom/hakkanshah/wingman/**;

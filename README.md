@@ -35,4 +35,6 @@ Debug builds are not debuggable, because Android runs debuggable Compose apps mu
 
 [PRD](PRD.md) · [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Testing](TESTING.md) · [Tasks](TASKS.md) · [Changelog](CHANGELOG.md) · [Notes for coding agents](AGENTS.md)
 
+The WhatsApp and Telegram logos come from [Simple Icons](https://simpleicons.org) (CC0). They are trademarks of their owners, who have nothing to do with this app.
+
 The Archivo typeface is used under the SIL Open Font License, see `licenses/Archivo-OFL.txt`.

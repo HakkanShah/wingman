@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman.ui.components
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Brush
@@ -13,7 +14,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -39,13 +39,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -66,16 +64,48 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
 import com.hakkanshah.wingman.ui.theme.Space
 import com.hakkanshah.wingman.ui.theme.Type
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** Gives way a little under the finger, so a tap is felt before anything else happens. */
 @Composable
@@ -93,23 +123,41 @@ fun Modifier.fadingEnds(scroll: ScrollState): Modifier = graphicsLayer { composi
     if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
 }
 
+/** The one thing to do here. Red glass. */
 @Composable
 fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalWing.current
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier.gives(source).defaultMinSize(minHeight = 52.dp).clip(Soft.pill).background(if (enabled) c.accent else c.raised)
-            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 26.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, style = Type.strong, color = if (enabled) c.onAccent else c.muted) }
+    Pill(label, modifier, enabled, if (enabled) c.accent else null, if (enabled) c.onAccent else c.muted, onClick)
 }
 
-/** A plain-text action. Quiet by default; [strong] marks the one that matters most nearby. */
+/** The other thing to do, next to a [PrimaryButton] and of the same size. */
+@Composable
+fun QuietButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
+    Pill(label, modifier, enabled, null, LocalWing.current.let { if (enabled) it.text else it.muted }, onClick)
+
+@Composable
+private fun Pill(label: String, modifier: Modifier, enabled: Boolean, tint: Color?, text: Color, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier.gives(source).defaultMinSize(minHeight = 52.dp).pane(Soft.pill, tint = tint)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 22.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = Type.strong, color = text, textAlign = TextAlign.Center) }
+}
+
+/** Two buttons that share the width, or stand under each other when large text needs the room. */
+@Composable
+fun ButtonPair(modifier: Modifier = Modifier, first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    if (LocalDensity.current.fontScale > 1.3f) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(Space.tight)) { first(Modifier.fillMaxWidth()); second(Modifier.fillMaxWidth()) }
+    else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(Space.snug)) { first(Modifier.weight(1f)); second(Modifier.weight(1f)) }
+}
+
+/** A plain-text action. Quiet by default; [strong] marks the one that matters most nearby. Its words stand on the grid, the area to tap is larger. */
 @Composable
 fun TextAction(label: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalWing.current
     Box(
-        modifier.defaultMinSize(minHeight = 44.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier.bleed(12.dp).defaultMinSize(minHeight = 44.dp).clip(Soft.pill).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) { Text(label, style = Type.label, color = if (!enabled) c.muted.copy(alpha = .5f) else if (strong) c.accentText else c.text) }
 }
@@ -122,33 +170,39 @@ fun ButtonRow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.(
 )
 
 @Composable
-fun Rule(modifier: Modifier = Modifier) = Spacer(modifier.fillMaxWidth().height(1.dp).background(LocalWing.current.line))
+fun Rule(modifier: Modifier = Modifier) = Spacer(modifier.padding(horizontal = Space.inset).fillMaxWidth().height(1.dp).background(LocalWing.current.line))
 
-/** Rows that belong together, on one soft card. */
+/** Rows that belong together, on one pane of glass. Rows reach from side to side; anything else on it takes [inset]. */
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxWidth().clip(Soft.card).background(LocalWing.current.card).padding(horizontal = 18.dp, vertical = 5.dp), content = content)
+    Column(modifier.fillMaxWidth().pane(Soft.card), content = content)
+
+fun Modifier.inset() = padding(horizontal = Space.inset)
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 18.dp, top = Space.edge + 4.dp, bottom = Space.tight).semantics { heading() }, style = Type.label, color = LocalWing.current.muted)
+fun SectionTitle(text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) =
+    Row(modifier.fillMaxWidth().padding(top = Space.snug).inset().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f).semantics { heading() }, style = Type.label, color = LocalWing.current.muted)
+        action()
+    }
 
 @Composable
 fun SoftSwitch(on: Boolean, modifier: Modifier = Modifier) {
     val c = LocalWing.current
-    val track by animateColorAsState(if (on) c.accent else c.line, tween(Motion.QUICK), label = "track")
-    val x by animateDpAsState(if (on) 23.dp else 3.dp, tween(Motion.QUICK, easing = Motion.level), label = "thumb")
+    val track by animateColorAsState(if (on) c.accent else c.text.copy(alpha = .16f), tween(Motion.QUICK), label = "track")
+    val x by animateDpAsState(if (on) 23.dp else 3.dp, spring(dampingRatio = .72f, stiffness = 700f), label = "thumb")
     Box(modifier.size(48.dp, 28.dp).clip(Soft.pill).background(track)) {
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 3.dp.roundToPx()) }.size(22.dp).clip(Soft.pill).background(if (on) Color.White else c.muted))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 3.dp.roundToPx()) }.size(22.dp).clip(Soft.pill).background(Color.White))
     }
 }
 
 @Composable
-fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
     Row(
-        modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 54.dp).padding(vertical = 9.dp),
+        modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) Box(Modifier.padding(end = 14.dp)) { leading() }
         Column(Modifier.weight(1f).padding(end = Space.base)) {
             Text(title, style = Type.body)
             if (detail != null) Text(detail, Modifier.padding(top = 2.dp), style = Type.small, color = LocalWing.current.muted)
@@ -160,7 +214,7 @@ fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail:
 @Composable
 fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null, value: String? = null, danger: Boolean = false, onClick: () -> Unit) {
     val c = LocalWing.current
-    Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = Space.base)) {
             Text(title, style = Type.body, color = if (danger) c.accentText else c.text)
             if (detail != null) Text(detail, Modifier.padding(top = 2.dp), style = Type.small, color = c.muted)
@@ -176,20 +230,22 @@ fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, deta
     val c = LocalWing.current
     var open by rememberSaveable { mutableStateOf(startOpen) }
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(Motion.STANDARD, easing = Motion.level), label = "turn")
-    Column(Modifier.animateContentSize(tween(Motion.QUICK))) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 54.dp).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).padding(end = Space.base), style = Type.body)
             Text(items.firstOrNull { it.first == selected }?.second.orEmpty(), style = Type.label, color = c.muted)
             Icon(Icons.Fold, null, Modifier.padding(start = Space.tight).size(16.dp).graphicsLayer { rotationZ = turn }, tint = c.muted)
         }
-        if (open) {
-            if (detail != null) Text(detail, Modifier.padding(bottom = Space.tight), style = Type.small, color = c.muted)
-            FlowRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(8.dp)) {
-                items.forEach { (key, label) ->
-                    val on = key == selected
-                    val source = remember { MutableInteractionSource() }
-                    Box(Modifier.gives(source).clip(Soft.pill).background(if (on) c.accent else c.raised).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = 20.dp), Alignment.Center) {
-                        Text(label, style = Type.label, color = if (on) c.onAccent else c.text)
+        AnimatedVisibility(open, enter = expandVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeIn(tween(Motion.QUICK)), exit = shrinkVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeOut(tween(Motion.QUICK))) {
+            Column(Modifier.inset().padding(bottom = 14.dp)) {
+                if (detail != null) Text(detail, Modifier.padding(bottom = Space.snug), style = Type.small, color = c.muted)
+                FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.tight), Arrangement.spacedBy(Space.tight)) {
+                    items.forEach { (key, label) ->
+                        val on = key == selected
+                        val source = remember { MutableInteractionSource() }
+                        Box(Modifier.gives(source).clip(Soft.pill).background(if (on) c.accent else c.well).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 44.dp).padding(horizontal = Space.inset), Alignment.Center) {
+                            Text(label, style = Type.label, color = if (on) c.onAccent else c.text)
+                        }
                     }
                 }
             }
@@ -197,17 +253,41 @@ fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, deta
     }
 }
 
-/** Tabs where the open one sits in a pill. Used for filters and the pages of a chat. */
+/** Tabs on a strip of glass. A lens slides to the open one, which is moved while drawing and so never lays anything out again. */
 @Composable
-fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(0.dp), onSelect: (T) -> Unit) {
+fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     val c = LocalWing.current
     val scroll = rememberScrollState()
-    Row(modifier.fillMaxWidth().fadingEnds(scroll).horizontalScroll(scroll).padding(padding), Arrangement.spacedBy(4.dp)) {
-        items.forEach { (key, label) ->
-            val on = key == selected
-            val back by animateColorAsState(if (on) c.text else c.text.copy(alpha = 0f), tween(Motion.QUICK), label = "tab")
-            Box(Modifier.clip(Soft.pill).background(back).selectable(on, role = Role.Tab) { onSelect(key) }.heightIn(min = 44.dp).padding(horizontal = 16.dp), Alignment.Center) {
-                Text(label, style = if (on) Type.label else Type.label.copy(fontWeight = FontWeight.Medium), color = if (on) c.ground else c.muted, maxLines = 1)
+    val at = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val places = remember(items.size) { mutableStateListOf<Rect>().apply { repeat(items.size) { add(Rect.Zero) } } }
+    val left = remember { Animatable(-1f) }
+    val right = remember { Animatable(-1f) }
+    val place = places[at]
+    LaunchedEffect(place) {
+        if (place == Rect.Zero) return@LaunchedEffect
+        if (left.value < 0f) { left.snapTo(place.left); right.snapTo(place.right); return@LaunchedEffect }
+        // The side in front hurries and the other one follows, so the lens stretches like a drop on its way.
+        val on = place.left > left.value
+        val fast = spring<Float>(dampingRatio = .85f, stiffness = 700f)
+        val slow = spring<Float>(dampingRatio = .9f, stiffness = 380f)
+        launch { left.animateTo(place.left, if (on) slow else fast) }
+        launch { right.animateTo(place.right, if (on) fast else slow) }
+        launch { scroll.animateScrollTo((place.center.x - scroll.viewportSize / 2f).roundToInt().coerceAtLeast(0), tween(Motion.STANDARD, easing = Motion.level)) }
+    }
+    Box(modifier.padding(horizontal = Space.edge).fillMaxWidth().pane(Soft.pill)) {
+        Row(
+            Modifier.fadingEnds(scroll).horizontalScroll(scroll).drawBehind {
+                if (left.value < 0f) return@drawBehind
+                val gap = 4.dp.toPx()
+                drawRoundRect(c.text, Offset(left.value, gap), Size(right.value - left.value, size.height - 2 * gap), CornerRadius(size.height))
+            }.padding(horizontal = 4.dp),
+        ) {
+            items.forEachIndexed { i, (key, label) ->
+                val on = i == at
+                val ink by animateColorAsState(if (on) c.ground else c.muted, tween(Motion.QUICK), label = "tab")
+                Box(Modifier.onPlaced { places[i] = it.boundsInParent() }.clip(Soft.pill).selectable(on, role = Role.Tab) { onSelect(key) }.heightIn(min = 48.dp).padding(horizontal = Space.base), Alignment.Center) {
+                    Text(label, style = Type.label, color = ink, maxLines = 1)
+                }
             }
         }
     }
@@ -217,7 +297,7 @@ fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Mod
 fun Monogram(name: String, modifier: Modifier = Modifier) {
     val c = LocalWing.current
     val letter = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "#"
-    Box(modifier.size(44.dp).clip(Soft.pill).background(c.raised).semantics { contentDescription = "" }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(44.dp).clip(Soft.pill).background(c.well).semantics { contentDescription = "" }, contentAlignment = Alignment.Center) {
         Text(letter, style = Type.badge, color = c.text)
     }
 }
@@ -231,9 +311,9 @@ fun Field(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Column(modifier.fillMaxWidth()) {
-        if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), style = Type.label)
+        if (label.isNotEmpty()) Text(label, Modifier.inset().padding(bottom = Space.tight), style = Type.label, color = c.muted)
         Row(
-            Modifier.fillMaxWidth().clip(Soft.field).background(c.raised).border(2.dp, if (focused) c.accent else Color.Transparent, Soft.field).heightIn(min = 52.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().pane(Soft.field).border(2.dp, if (focused) c.accent else Color.Transparent, Soft.field).heightIn(min = 54.dp).padding(horizontal = Space.inset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
@@ -247,26 +327,55 @@ fun Field(
     }
 }
 
+/** A screen with its title. The content passes under the title and behind the navigation bar, and fades out at the top. */
 @Composable
 fun Screen(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    val c = LocalWing.current
-    Column(modifier.fillMaxSize().background(c.ground).systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (onBack != null) 8.dp else Space.edge, end = Space.edge, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onBack) { Icon(Icons.Back, "Back", tint = c.text) }
+    Column(modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) RoundAction(Icons.Back, "Back", Modifier.padding(end = Space.snug), onBack)
             Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             actions()
         }
-        content()
+        Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+    }
+}
+
+/** The part of a screen that scrolls. It keeps everything on the same two lines and clear of the keyboard and the navigation bar. */
+@Composable
+fun Page(modifier: Modifier = Modifier, arrangement: Arrangement.Vertical = Arrangement.Top, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxSize().imePadding().underTitle { scroll.value }.verticalScroll(scroll).padding(horizontal = Space.edge).navigationBarsPadding().padding(bottom = Space.wide), arrangement, content = content)
+
+/** What a list needs at its ends to match [Page]. */
+@Composable
+fun pageEnds(top: Dp = Space.snug): PaddingValues = PaddingValues(start = Space.edge, end = Space.edge, top = top, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + Space.wide)
+
+/** How far a list has moved, as far as [underTitle] cares. */
+fun LazyListState.scrolled(): Int = if (firstVisibleItemIndex > 0) Int.MAX_VALUE else firstVisibleItemScrollOffset
+
+/** Lets what scrolls dissolve before it reaches the title. Off while nothing is scrolled, because the extra layer has a price. */
+fun Modifier.underTitle(scrolled: () -> Int): Modifier = graphicsLayer { compositingStrategy = if (scrolled() > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+    drawContent()
+    val by = scrolled()
+    if (by > 0) { val h = minOf(20.dp.toPx(), by.toFloat()); drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, h), size = Size(size.width, h), blendMode = BlendMode.DstIn) }
+}
+
+/** A question or a small task over the screen, on glass that nothing shows through. */
+@Composable
+fun Sheet(title: String, onDismiss: () -> Unit, buttons: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismiss) {
+    CompositionLocalProvider(LocalContentColor provides LocalWing.current.text) {
+        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().pane(Soft.sheet, solid = true).padding(Space.edge)) {
+            Text(title, Modifier.padding(bottom = Space.snug).semantics { heading() }, style = Type.title)
+            Column(Modifier.weight(1f, fill = false), content = content)
+            Spacer(Modifier.height(Space.edge))
+            buttons()
+        }
     }
 }
 
 @Composable
-fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss, containerColor = LocalWing.current.card,
-    title = { Text(title, style = Type.title) }, text = { Text(text, style = Type.body) },
-    confirmButton = { TextAction(action, strong = true) { onDismiss(); onConfirm() } },
-    dismissButton = { TextAction("Cancel", onClick = onDismiss, modifier = Modifier.padding(end = Space.base)) },
-)
+fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = Sheet(
+    title, onDismiss, { ButtonPair(first = { QuietButton("Cancel", it, onClick = onDismiss) }, second = { PrimaryButton(action, it) { onDismiss(); onConfirm() } }) },
+) { Text(text, Modifier.verticalScroll(rememberScrollState()), style = Type.body) }
 
 @Composable
 fun Empty(title: String, text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) = Column(modifier.fillMaxWidth().padding(vertical = Space.wide)) {
@@ -277,3 +386,10 @@ fun Empty(title: String, text: String, modifier: Modifier = Modifier, action: @C
 
 @Composable
 fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) = IconButton(onClick) { Icon(icon, label, tint = LocalWing.current.text) }
+
+/** A round glass button for the top of a screen. */
+@Composable
+fun RoundAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(modifier.gives(source).size(44.dp).pane(Soft.pill).clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick), Alignment.Center) { Icon(icon, label, Modifier.size(22.dp), tint = LocalWing.current.text) }
+}

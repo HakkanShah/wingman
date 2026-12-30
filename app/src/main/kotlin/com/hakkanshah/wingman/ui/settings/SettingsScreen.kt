@@ -1,5 +1,10 @@
 package com.hakkanshah.wingman.ui.settings
 
+import com.hakkanshah.wingman.ui.onboarding.platformOf
+import com.hakkanshah.wingman.ui.brand.AppLogo
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.hakkanshah.wingman.ui.components.inset
+import com.hakkanshah.wingman.ui.components.Page
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -8,10 +13,7 @@ import com.hakkanshah.wingman.ui.components.Group
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,8 +75,8 @@ class SettingsViewModel @Inject constructor(
     private val db: WingmanDatabase,
     val capture: CaptureState,
 ) : ViewModel() {
-    val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
-    val provider = providers.providers.map { list -> list.firstOrNull { it.usable }?.id?.label }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, store.latest ?: Settings())
+    val provider = providers.providers.map { list -> list.firstOrNull { it.usable }?.id?.label }.stateIn(viewModelScope, SharingStarted.Eagerly, providers.latest?.firstOrNull { it.usable }?.id?.label)
     val notice = MutableStateFlow<String?>(null)
 
     fun update(change: (Settings) -> Settings) = viewModelScope.launch { store.update(change) }
@@ -121,7 +123,7 @@ fun SettingsLayout(
 ) = Screen("Settings", onBack) {
     val context = LocalContext.current
     var ask by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
+    Page {
         SectionTitle("Replies")
         Group {
             LinkRow("AI provider", value = provider ?: "Add one", onClick = onProviders); Rule()
@@ -132,10 +134,11 @@ fun SettingsLayout(
         }
 
         SectionTitle("Works in")
+        // Asked once. Every switch on this page redraws it, and asking Android each time would cost frames.
+        val apps = remember { SUPPORTED_APPS.filter { (_, p) -> p.any { SystemAccess.installed(context, it) } } }
         Group {
-            val apps = SUPPORTED_APPS.filter { (_, p) -> p.any { SystemAccess.installed(context, it) } }
-            if (apps.isEmpty()) Text("Install WhatsApp or Telegram to use Wingman.", style = Type.body, color = LocalWing.current.muted)
-            apps.forEachIndexed { i, (name, p) -> if (i > 0) Rule(); SwitchRow(name, s.enabledPackages.containsAll(p)) { on -> update { it.copy(enabledPackages = if (on) it.enabledPackages + p else it.enabledPackages - p) } } }
+            if (apps.isEmpty()) Text("Install WhatsApp or Telegram to use Wingman.", Modifier.inset().padding(vertical = Space.base), style = Type.body, color = LocalWing.current.muted)
+            apps.forEachIndexed { i, (name, p) -> if (i > 0) Rule(); SwitchRow(name, s.enabledPackages.containsAll(p), leading = { AppLogo(platformOf(name), 32.dp) }) { on -> update { it.copy(enabledPackages = if (on) it.enabledPackages + p else it.enabledPackages - p) } } }
         }
 
         SectionTitle("Your data")
@@ -166,8 +169,8 @@ fun MoreSettingsScreen(onBack: () -> Unit, onDiagnostics: () -> Unit, vm: Settin
 fun MoreSettingsLayout(s: Settings, access: Access, onBack: () -> Unit, update: ((Settings) -> Settings) -> Unit, onRetention: (Int) -> Unit, onDiagnostics: () -> Unit) = Screen("More settings", onBack) {
     val context = LocalContext.current
     var retention by remember { mutableStateOf<Int?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
-        SectionTitle("Look and feel", Modifier.padding(top = 0.dp))
+    Page {
+        SectionTitle("Look and feel")
         Group {
             ChoiceRow("Theme", listOf(ThemeMode.SYSTEM to "Same as phone", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"), s.theme) { m -> update { it.copy(theme = m) } }; Rule()
             SwitchRow("Show the button in chats", s.bubble) { on -> update { it.copy(bubble = on) } }; Rule()
@@ -209,6 +212,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel(
     val screen by vm.capture.accessibilityRunning.collectAsStateWithLifecycle()
     val notifications by vm.capture.notificationsRunning.collectAsStateWithLifecycle()
     val unreadable by vm.capture.unreadableSince.collectAsStateWithLifecycle()
+    val versions = remember { SUPPORTED_APPS.mapNotNull { app -> app.second.firstNotNullOfOrNull { SystemAccess.version(context, it) }?.let { app to it } } }
     val checks = buildList {
         add(when {
             screen -> Finding("Screen reading", "Running")
@@ -223,7 +227,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel(
         add(Finding("Button", if (access.overlay) "Shown over other apps" else "Shown through the accessibility service"))
         if (unreadable != null) add(Finding("Chat layout", "The last screen had a message box, but Wingman could not read the chat around it. The app may have changed its design.", true))
         if (s.paused) add(Finding("Status", "Paused", true))
-        SUPPORTED_APPS.forEach { (name, p) -> p.firstNotNullOfOrNull { SystemAccess.version(context, it) }?.let { v -> add(Finding(name, "Version $v, " + if (s.enabledPackages.containsAll(p)) "turned on" else "turned off")) } }
+        versions.forEach { (app, v) -> add(Finding(app.first, "Version $v, " + if (s.enabledPackages.containsAll(app.second)) "turned on" else "turned off")) }
         add(Finding("Phone", "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"))
         add(Finding("Wingman", BuildConfig.VERSION_NAME))
     }
@@ -235,12 +239,12 @@ data class Finding(val name: String, val text: String, val problem: Boolean = fa
 @Composable
 fun DiagnosticsLayout(checks: List<Finding>, onBack: () -> Unit) = Screen("Diagnostics", onBack) {
     val c = LocalWing.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
-        Text("This page stays on your phone. Wingman does not collect reports.", Modifier.padding(bottom = Space.base), style = Type.body, color = c.muted)
+    Page {
+        Text("This page stays on your phone. Wingman does not collect reports.", Modifier.inset().padding(top = Space.tight, bottom = Space.base), style = Type.body, color = c.muted)
         Group {
             checks.forEachIndexed { i, f ->
                 if (i > 0) Rule()
-                Column(Modifier.padding(vertical = Space.snug)) { Text(f.name, style = Type.strong); Text(f.text, Modifier.padding(top = 2.dp), style = Type.small, color = if (f.problem) c.accentText else c.muted) }
+                Column(Modifier.fillMaxWidth().inset().padding(vertical = Space.snug)) { Text(f.name, style = Type.strong); Text(f.text, Modifier.padding(top = 2.dp), style = Type.small, color = if (f.problem) c.accentText else c.muted) }
             }
         }
     }

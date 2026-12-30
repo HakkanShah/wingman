@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0
+
+The app
+- Liquid glass everywhere: cards, fields, tabs, buttons and dialogs are panes of glass over a softly lit background. In light mode nothing is plain white any more.
+- One layout for every page. Titles, cards and buttons start on one line and the words inside them on another. Buttons that decide something are as wide as the page.
+- Pages slide in one movement, without a flash or a jump, and a quick second tap no longer opens a page twice or goes back too far. Values are there when a page opens instead of a moment later.
+- Asks the phone for its highest refresh rate, and the app is optimised when it is built: it does less work, and the download is about a quarter of its former size.
+- The logos of WhatsApp and Telegram show which app a chat is from.
+
+The first steps
+- Every step has a moving picture, also when its permission is already on.
+- New films: a reply from start to finish, a chat being read, and messages being caught.
+- Title at the top, picture in the middle, and the buttons always in the same place. A bar shows how far along you are.
+- What screen reading does is said in three short lines.
+
 ## 1.3.1
 
 - The mode wheel is much smaller and goes round, so it no longer has an empty part at the top and every mode is a short slide away. Its three buttons sit beside it.

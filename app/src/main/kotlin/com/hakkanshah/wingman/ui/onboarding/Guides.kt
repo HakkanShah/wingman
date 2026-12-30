@@ -1,7 +1,20 @@
 package com.hakkanshah.wingman.ui.onboarding
 
+import com.hakkanshah.wingman.ui.components.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.animation.core.LinearEasing
+import com.hakkanshah.wingman.ui.theme.Flare
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.spring
+import kotlin.math.PI
+import kotlin.math.sin
+import androidx.compose.ui.graphics.Brush
+import com.hakkanshah.wingman.ui.brand.AppLogo
+import com.hakkanshah.wingman.core.model.Platform
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -50,7 +63,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.ui.components.SoftSwitch
@@ -73,11 +85,10 @@ data class ListShot(override val caption: String, val title: String, val rows: L
 /** The three dots in the corner of a settings page, and then the menu they open. */
 data class MenuShot(override val caption: String, val title: String, val rows: List<String>, val item: String, val open: Boolean) : Shot
 data class DialogShot(override val caption: String, val question: String, val button: String) : Shot
-/** A chat: 0 a message arrives, 1 the button is tapped, 2 the button holds a reply, 3 it is in the message box, 4 the button opens the modes. */
-data class ChatShot(override val caption: String, val stage: Int) : Shot
+/** A chat with the button beside it. */
+data class ChatShot(override val caption: String) : Shot
 
 object Guides {
-    val hello = listOf(ChatShot("A message comes in", 0), ChatShot("Tap the W", 1), ChatShot("Tap the reply, or swipe up for another", 2), ChatShot("Check it and send it yourself", 3), ChatShot("Hold the W to change the mode", 4))
     val reading = listOf(
         ListShot("Tap Downloaded apps", "Accessibility", listOf("Vision", "Hearing", "Downloaded apps"), 2),
         ListShot("Choose Wingman reply assistant", "Downloaded apps", listOf("Another app", "Wingman reply assistant"), 1),
@@ -96,7 +107,7 @@ object Guides {
     val button = listOf(
         ListShot("Find Wingman if you see a list", "Display over other apps", listOf("Another app", "Wingman"), 1),
         ListShot("Turn on the switch", "Wingman", listOf("Allow display over other apps"), 0, switch = true),
-        ChatShot("The W now sits beside your chat", 0),
+        ChatShot("The W now sits beside your chat"),
     )
 }
 
@@ -107,11 +118,11 @@ private val ROW = 44.dp
 
 /** A small phone that acts out the steps in a loop, with a finger to follow and one numbered line of text. */
 @Composable
-fun Guide(shots: List<Shot>, modifier: Modifier = Modifier) {
+fun Guide(shots: List<Shot>, modifier: Modifier = Modifier, size: Float = 1f) {
     // The whole drawing grows on roomy screens. It is laid out in fixed sizes, so scaling its density is enough.
     val d = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
-    val scale = with(d) { minOf(window.width.toDp() / 330.dp, window.height.toDp() / 640.dp) }.coerceIn(1f, 1.3f)
+    val scale = with(d) { minOf(window.width.toDp() / 330.dp, window.height.toDp() / 640.dp) }.coerceIn(1f, 1.14f) * size
     CompositionLocalProvider(LocalDensity provides Density(d.density * scale, d.fontScale / scale)) { Film(shots, modifier) }
 }
 
@@ -135,11 +146,10 @@ private fun Film(shots: List<Shot>, modifier: Modifier) {
         modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "How to do it. " + shots.mapIndexed { i, s -> "${i + 1}. ${s.caption}." }.joinToString(" ") },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(PHONE_W, PHONE_H).clip(RoundedCornerShape(26.dp)).background(c.raised).border(2.dp, c.text, RoundedCornerShape(26.dp))) {
+        Box(Modifier.size(PHONE_W, PHONE_H).clip(RoundedCornerShape(26.dp)).background(c.raised).border(1.5.dp, Brush.linearGradient(listOf(c.text.copy(alpha = .75f), c.text.copy(alpha = .22f), c.text.copy(alpha = .5f))), RoundedCornerShape(26.dp))) {
             AnimatedContent(
-                shot, Modifier.fillMaxSize().padding(2.dp),
-                // Chat shots build on each other, so only settings pages slide.
-                transitionSpec = { (if (targetState is ChatShot && initialState is ChatShot) fadeIn(tween(0)) else slideInHorizontally(tween(Motion.STANDARD, easing = Motion.level)) { it / 4 } + fadeIn(tween(Motion.QUICK))) togetherWith fadeOut(tween(if (targetState is ChatShot) 0 else Motion.QUICK)) },
+                shot, Modifier.fillMaxSize().padding(1.5.dp),
+                transitionSpec = { slideInHorizontally(tween(Motion.STANDARD, easing = Motion.level)) { it / 4 } + fadeIn(tween(Motion.QUICK)) togetherWith fadeOut(tween(Motion.QUICK)) },
                 label = "shot",
             ) { s ->
                 val live = s == shot
@@ -150,6 +160,8 @@ private fun Film(shots: List<Shot>, modifier: Modifier) {
                         if (s.open) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(Soft.field).background(if (live && tapped) c.accent else c.card).border(1.dp, c.line, Soft.field).padding(horizontal = 12.dp, vertical = 11.dp)) { Mini(s.item, if (live && tapped) c.onAccent else c.text) }
                     }
                     is DialogShot -> Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                        // The page behind the question, further back.
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = .4f }) { SettingsPage("Wingman", listOf("Allow access"), null, 0, true) }
                         Column(Modifier.fillMaxWidth().padding(12.dp).clip(Soft.reply).background(c.card).border(1.dp, c.line, Soft.reply).padding(14.dp)) {
                             Mini(s.question, c.text, Type.strong)
                             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.End, Alignment.CenterVertically) {
@@ -158,7 +170,7 @@ private fun Film(shots: List<Shot>, modifier: Modifier) {
                             }
                         }
                     }
-                    is ChatShot -> ChatPage(s.stage)
+                    is ChatShot -> ChatPage()
                 }
             }
             Finger(target(shot), tapped)
@@ -173,62 +185,72 @@ private fun Film(shots: List<Shot>, modifier: Modifier) {
 }
 
 private fun target(s: Shot): Pair<Dp, Dp>? = when (s) {
-    is ListShot -> (if (s.switch) 214.dp else 226.dp) to BAR + ROW * s.target + ROW / 2
-    is MenuShot -> if (s.open) 226.dp to 48.dp else 234.dp to 24.dp
-    is DialogShot -> 224.dp to 188.dp
-    is ChatShot -> when (s.stage) { 1 -> 230.dp to 96.dp; 2 -> 120.dp to 84.dp; 4 -> 214.dp to 104.dp; else -> null }
+    is ListShot -> (if (s.switch) 222.dp else 226.dp) to BAR + ROW * s.target + ROW / 2 + (if (s.switch) 10.dp else 0.dp)
+    is MenuShot -> if (s.open) 196.dp to 58.dp else 234.dp to 24.dp
+    is DialogShot -> 216.dp to 190.dp
+    is ChatShot -> null
 }
 
+/** The same fingertip as in the films: it glides to its place, dips, and rings run out from it. */
 @Composable
 private fun Finger(at: Pair<Dp, Dp>?, down: Boolean) {
-    val c = LocalWing.current
-    val x by animateDpAsState(at?.first ?: 150.dp, tween(650, easing = Motion.level), label = "x")
-    val y by animateDpAsState(at?.second ?: (PHONE_H + 30.dp), tween(650, easing = Motion.level), label = "y")
-    val press by animateFloatAsState(if (down && at != null) 1f else 0f, tween(Motion.QUICK), label = "press")
-    Box(Modifier.offset { IntOffset((x - 24.dp).roundToPx(), (y - 24.dp).roundToPx()) }.size(48.dp), Alignment.Center) {
-        Box(Modifier.size(46.dp).graphicsLayer { alpha = press * .35f; scaleX = .4f + press * .6f; scaleY = scaleX }.background(c.accent, CircleShape))
-        Box(Modifier.size(24.dp).graphicsLayer { scaleX = 1f - press * .2f; scaleY = scaleX }.background(c.text.copy(alpha = .8f), CircleShape).border(2.dp, c.ground, CircleShape))
+    val x by animateDpAsState(at?.first ?: 150.dp, tween(750, easing = Motion.level), label = "x")
+    val y by animateDpAsState(at?.second ?: (PHONE_H + 30.dp), tween(750, easing = Motion.level), label = "y")
+    val touch by animateFloatAsState(if (down && at != null) 1f else 0f, tween(if (down) 620 else 0, easing = LinearEasing), label = "touch")
+    Canvas(Modifier.fillMaxSize()) {
+        val at = Offset(x.toPx(), y.toPx())
+        if (touch > 0f && touch < 1f) {
+            drawCircle(Flare, (10f + 24f * touch).dp.toPx(), at, (1f - touch) * .45f)
+            drawCircle(Flare, (10f + 34f * touch).dp.toPx(), at, (1f - touch) * .7f, style = Stroke(1.5.dp.toPx()))
+        }
+        val r = (11f - 2.4f * sin(PI.toFloat() * touch)).dp.toPx()
+        drawCircle(Color.Black, r + 1.5.dp.toPx(), at + Offset(0f, 2.dp.toPx()), .22f)
+        drawCircle(Color.White, r, at)
+        drawCircle(Color.Black, r, at, .25f, style = Stroke(1.dp.toPx()))
     }
 }
 
 @Composable
 private fun SettingsPage(title: String, rows: List<String>, lit: Int?, switchAt: Int?, on: Boolean, dots: Boolean = false) {
     val c = LocalWing.current
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(BAR).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(c.ground)) {
+        Row(Modifier.fillMaxWidth().height(BAR).background(c.raised).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Mini(title, c.text, Type.strong, Modifier.weight(1f))
             if (dots) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { repeat(3) { Box(Modifier.size(4.dp).background(c.text, CircleShape)) } }
         }
         rows.forEachIndexed { i, r ->
-            Row(Modifier.fillMaxWidth().height(ROW).background(if (lit == i && switchAt == null) c.accent.copy(alpha = .22f) else c.ground).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val glow by animateFloatAsState(if (lit == i && switchAt == null) .24f else 0f, tween(Motion.STANDARD), label = "row")
+            Row(Modifier.fillMaxWidth().height(ROW).drawBehind { drawRect(c.accent, alpha = glow) }.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                if (switchAt != i) if ("Wingman" in r) AppTile(24.dp) else Box(Modifier.size(24.dp).background(c.raised, CircleShape))
                 Mini(r, if ("Wingman" in r || switchAt == i || lit == i) c.text else c.muted, modifier = Modifier.weight(1f))
                 if (switchAt == i) SoftSwitch(on)
             }
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         }
+        // The rest of such a page is a picture of the app and a few lines about it.
+        if (switchAt != null) Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            AppTile(56.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { listOf(1f, .9f, .6f).forEach { Box(Modifier.fillMaxWidth(it).height(7.dp).clip(Soft.pill).background(c.raised)) } }
+        }
+        else repeat(4 - rows.size) {
+            Row(Modifier.fillMaxWidth().height(ROW).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(24.dp).background(c.raised, CircleShape))
+                Box(Modifier.width(if (it % 2 == 0) 96.dp else 72.dp).height(7.dp).clip(Soft.pill).background(c.raised))
+            }
+        }
     }
 }
 
 @Composable
-private fun ChatPage(stage: Int) {
+private fun AppTile(size: Dp) = Box(Modifier.size(size).clip(RoundedCornerShape(size * .28f)).background(Ink), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(size * .6f)) }
+
+@Composable
+private fun ChatPage() {
     val c = LocalWing.current
-    Box(Modifier.fillMaxSize().background(c.ground).padding(10.dp)) {
+    Box(Modifier.fillMaxSize().background(c.ground).padding(12.dp)) {
         Box(Modifier.clip(Soft.pill).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp)) { Mini("Running late?", c.text) }
-        AnimatedVisibility(stage < 2 || stage == 3, Modifier.align(Alignment.TopEnd).offset(y = 62.dp), fadeIn(), fadeOut()) {
-            Box(Modifier.size(42.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(23.dp)) }
-        }
-        if (stage == 2) Row(Modifier.align(Alignment.TopEnd).offset(y = 62.dp).height(42.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill).padding(start = 16.dp, end = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Mini("5 more minutes", Color.White)
-            Image(painterResource(R.drawable.ic_mark), null, Modifier.size(23.dp))
-        }
-        if (stage == 4) Column(Modifier.align(Alignment.TopEnd).offset(y = 38.dp).width(104.dp).clip(RoundedCornerShape(20.dp)).background(Ink).border(1.dp, c.muted, RoundedCornerShape(20.dp)).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            listOf("Short", "Funny", "Sarcastic").forEachIndexed { i, t ->
-                Box(Modifier.fillMaxWidth().height(28.dp).clip(Soft.pill).background(Color.White.copy(alpha = if (i == 1) .2f else 0f)), Alignment.Center) { Mini(t, if (i == 1) c.accent else Color.White.copy(alpha = .6f)) }
-            }
-        }
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).clip(Soft.pill).background(c.raised).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (stage == 3) Mini("5 more minutes", c.text) else Mini("Message", c.muted)
-        }
+        Box(Modifier.align(Alignment.TopEnd).offset(y = 62.dp).size(46.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(25.dp)) }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).clip(Soft.pill).background(c.raised).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Mini("Message", c.muted) }
     }
 }
 
@@ -240,14 +262,23 @@ private fun Mini(text: String, color: Color, style: TextStyle = Type.body, modif
     Text(text, modifier, style = style.copy(fontSize = size, lineHeight = line), color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
-/** The supported apps side by side. Each lights up as it is switched on. */
+/** The supported apps side by side. Each comes forward and gets a tick as it is switched on. */
 @Composable
-fun AppFormation(on: List<Pair<String, Boolean>>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+fun AppFormation(on: List<Pair<Platform, Boolean>>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(vertical = Space.base).clearAndSetSemantics {}, Arrangement.spacedBy(Space.base, Alignment.CenterHorizontally), Alignment.CenterVertically) {
     val c = LocalWing.current
-    on.forEachIndexed { i, (name, lit) ->
-        val rise by animateDpAsState(if (lit) 0.dp else 18.dp, tween(Motion.STANDARD, easing = Motion.level), label = name)
-        Box(Modifier.offset { IntOffset(0, (rise - (i * 12).dp + 12.dp).roundToPx()) }.size(76.dp).clip(Soft.card).background(if (lit) c.accent else c.raised), Alignment.Center) {
-            Text(name.split(' ').joinToString("") { it.first().uppercase() }.let { if (it == "WB") "WB" else name.take(1) }, style = Type.title, color = if (lit) c.onAccent else c.muted)
+    val idle = clock(4200, .25f)
+    on.forEachIndexed { i, (app, lit) ->
+        val up by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = .6f, stiffness = 320f), label = app.id)
+        // They fly side by side, each a moment behind the one before it, and the ones that are on move more.
+        Box(Modifier.graphicsLayer {
+            val wave = sin(2 * PI.toFloat() * (idle.value - i * .16f))
+            translationY = ((1f - up) * 10f + wave * (2f + 3f * up)).dp.toPx(); rotationZ = wave * 2.2f * up
+            scaleX = .8f + .2f * up; scaleY = scaleX
+        }) {
+            AppLogo(app, 84.dp)
+            Box(Modifier.align(Alignment.BottomEnd).offset(8.dp, 8.dp).graphicsLayer { scaleX = up.coerceAtLeast(0f); scaleY = scaleX }.size(30.dp).background(c.ground, CircleShape).padding(3.dp).background(c.accent, CircleShape), Alignment.Center) {
+                Icon(Icons.Check, null, Modifier.size(15.dp), tint = c.onAccent)
+            }
         }
     }
 }

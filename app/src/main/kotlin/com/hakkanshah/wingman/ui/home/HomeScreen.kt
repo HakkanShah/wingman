@@ -1,20 +1,26 @@
 package com.hakkanshah.wingman.ui.home
 
+import com.hakkanshah.wingman.data.ThemeMode
+import com.hakkanshah.wingman.ui.theme.WingmanTheme
+import com.hakkanshah.wingman.ui.components.pane
+import com.hakkanshah.wingman.ui.components.backdrop
+import com.hakkanshah.wingman.ui.components.Arriving
+import com.hakkanshah.wingman.ui.components.RoundAction
+import com.hakkanshah.wingman.ui.components.Page
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.components.Group
-import androidx.compose.ui.draw.clip
 import com.hakkanshah.wingman.ui.components.SwitchRow
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +43,6 @@ import com.hakkanshah.wingman.ui.Access
 import com.hakkanshah.wingman.ui.SystemAccess
 import com.hakkanshah.wingman.ui.brand.Wordmark
 import com.hakkanshah.wingman.ui.chats.ChatRow
-import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.components.LinkRow
 import com.hakkanshah.wingman.ui.components.PrimaryButton
@@ -78,14 +83,13 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onChats: () -> Unit, onChat:
 fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit) {
     val c = LocalWing.current
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().background(c.ground).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = Space.edge, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically) {
             Wordmark(122.dp)
             Spacer(Modifier.weight(1f))
-            IconAction(Icons.Settings, "Settings", onSettings)
+            RoundAction(Icons.Settings, "Settings", onClick = onSettings)
         }
-        if (!s.loaded) return@Column
-        Column(Modifier.padding(horizontal = Space.edge)) {
+        Arriving(s.takeIf { it.loaded }) { s -> Page {
             // The headline says the one thing that matters now, and the button under it fixes it.
             val (headline, detail) = when {
                 !access.screen -> "Not flying yet" to "Wingman can't read your chats until you turn on its accessibility service."
@@ -94,16 +98,16 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
                 s.provider == null -> "Needs a brain" to "Add an AI provider to get replies. Groq and Gemini both have free keys."
                 else -> "On your wing" to "Open a chat in ${watching(s.settings)}, tap the W, and pick a reply."
             }
-            Text(headline, Modifier.padding(top = 36.dp).semantics { heading() }, style = Type.hero)
-            Text(detail, Modifier.padding(top = Space.snug, bottom = Space.base), style = Type.body, color = c.muted)
+            Text(headline, Modifier.padding(top = Space.edge).semantics { heading() }, style = Type.hero)
+            Text(detail, Modifier.padding(top = Space.snug, bottom = Space.edge), style = Type.body, color = c.muted)
             when {
-                !access.screen -> PrimaryButton("Turn it on") { SystemAccess.openAccessibility(context) }
-                s.settings.enabledPackages.isEmpty() -> PrimaryButton("Choose apps", onClick = onSettings)
-                s.provider == null && !s.settings.paused -> PrimaryButton("Add a provider", onClick = onProviders)
+                !access.screen -> PrimaryButton("Turn it on", Modifier.fillMaxWidth()) { SystemAccess.openAccessibility(context) }
+                s.settings.enabledPackages.isEmpty() -> PrimaryButton("Choose apps", Modifier.fillMaxWidth(), onClick = onSettings)
+                s.provider == null && !s.settings.paused -> PrimaryButton("Add a provider", Modifier.fillMaxWidth(), onClick = onProviders)
             }
             // The same switch in the same place, whether Wingman is working or resting.
             if (access.screen && s.settings.enabledPackages.isNotEmpty()) {
-                Group(Modifier.padding(top = Space.tight)) {
+                Group(if (s.provider == null && !s.settings.paused) Modifier.padding(top = Space.snug) else Modifier) {
                     SwitchRow("Help me in chats", !s.settings.paused, detail = s.provider?.let { "Replies by $it" }) { pause(!it) }
                     if (!access.notifications) { Rule(); LinkRow("Notification access is off", detail = "Messages that arrive while a chat is closed won't be remembered") { SystemAccess.openNotifications(context) } }
                 }
@@ -112,15 +116,14 @@ fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: 
             if (s.recent.isEmpty()) {
                 // Until there are chats to list, show what a tap on the button looks like.
                 SectionTitle("How it looks in a chat")
-                Text("Running late?", Modifier.padding(top = Space.tight, bottom = Space.snug).clip(Soft.reply).background(c.card).padding(horizontal = 18.dp, vertical = 12.dp), style = Type.body)
-                LineSample(listOf("5 more minutes, promise", "Start without me", "Define late"))
-            } else Row(Modifier.padding(start = 18.dp, end = 18.dp, top = Space.base), verticalAlignment = Alignment.CenterVertically) {
-                Text("Recent chats", Modifier.weight(1f).semantics { heading() }, style = Type.label, color = c.muted)
-                TextAction("See all", strong = true, onClick = onChats)
+                Text("Running late?", Modifier.padding(bottom = Space.snug).pane(Soft.reply).padding(horizontal = Space.inset, vertical = Space.snug), style = Type.body)
+                // The button is dark glass whatever the theme, so its text is too.
+                WingmanTheme(ThemeMode.DARK) { LineSample(listOf("5 more minutes, promise", "Start without me", "Define late")) }
+            } else {
+                SectionTitle("Recent chats") { TextAction("See all", strong = true, onClick = onChats) }
+                Group { s.recent.forEachIndexed { i, chat -> if (i > 0) Rule(); ChatRow(chat) { onChat(chat.id) } } }
             }
-        }
-        if (s.recent.isNotEmpty()) Column(Modifier.padding(horizontal = Space.edge).fillMaxWidth().clip(Soft.card).background(c.card).padding(5.dp)) { s.recent.forEach { ChatRow(it) { onChat(it.id) } } }
-        Spacer(Modifier.padding(Space.edge))
+        } }
     }
 }
 

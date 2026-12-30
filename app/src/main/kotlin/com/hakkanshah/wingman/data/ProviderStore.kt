@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman.data
 
+import kotlinx.coroutines.flow.onEach
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -31,7 +32,11 @@ class ProviderStore(private val context: Context, private val secrets: SecretSto
     private val key = stringPreferencesKey("list")
     private val json = Json { ignoreUnknownKeys = true }
 
-    val providers: Flow<List<ProviderConfig>> = context.providerData.data.map { p -> decode(p[key]) }.flowOn(Dispatchers.IO)
+    val providers: Flow<List<ProviderConfig>> = context.providerData.data.map { p -> decode(p[key]) }.onEach { latest = it }.flowOn(Dispatchers.IO)
+
+    /** What was read last, so that a screen can open with the right values. */
+    @Volatile var latest: List<ProviderConfig>? = null
+        private set
 
     suspend fun current(): List<ProviderConfig> = providers.first()
 

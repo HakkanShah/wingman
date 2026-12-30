@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman.data
 
+import kotlinx.coroutines.flow.onEach
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -69,7 +70,11 @@ class SettingsStore(private val context: Context) {
         val language = stringPreferencesKey("language")
     }
 
-    val settings: Flow<Settings> = context.settingsData.data.map(::read).distinctUntilChanged()
+    val settings: Flow<Settings> = context.settingsData.data.map(::read).distinctUntilChanged().onEach { latest = it }
+
+    /** What was read last, so that a screen can open with the right values instead of correcting itself a moment later. */
+    @Volatile var latest: Settings? = null
+        private set
 
     suspend fun update(change: (Settings) -> Settings) {
         context.settingsData.edit { p ->

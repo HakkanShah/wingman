@@ -1,5 +1,10 @@
 package com.hakkanshah.wingman.ui
 
+import com.hakkanshah.wingman.ui.theme.LightWing
+import com.hakkanshah.wingman.ui.theme.DarkWing
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.ui.brand.Intro
@@ -37,8 +41,9 @@ class MainActivity : ComponentActivity() {
         // The film plays on a cold start from the launcher, not on rotation or when jumping to a screen.
         val play = savedInstanceState == null && destination.value == null
         enableEdgeToEdge()
+        runAtFullSpeed()
         setContent {
-            val settings by store.settings.collectAsStateWithLifecycle(null as Settings?)
+            val settings by store.settings.collectAsStateWithLifecycle(store.latest)
             val s = settings
             if (s == null) {
                 Box(Modifier.fillMaxSize().background(Ink))
@@ -50,11 +55,20 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge(style, style)
                     // Otherwise phones with navigation buttons get a white strip behind them.
                     window.isNavigationBarContrastEnforced = false
+                    window.setBackgroundDrawable((if (dark) DarkWing else LightWing).ground.toArgb().toDrawable())
                 }
                 val open by destination.collectAsStateWithLifecycle()
                 WingmanTheme(s.theme) { Intro(play) { AppNavigation(s.onboarded, open) { destination.value = null } } }
             }
         }
+    }
+
+    /** Many phones keep apps they do not know at 60 frames a second unless they ask for more. */
+    private fun runAtFullSpeed() {
+        val screen = ContextCompat.getDisplayOrDefault(this)
+        val now = screen.mode
+        val best = screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+        if (best.refreshRate > now.refreshRate + 1) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 
     override fun onNewIntent(intent: Intent) {

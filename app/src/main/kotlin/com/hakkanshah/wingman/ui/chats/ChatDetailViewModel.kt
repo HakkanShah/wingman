@@ -1,5 +1,7 @@
 package com.hakkanshah.wingman.ui.chats
 
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.flowOn
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -68,7 +70,9 @@ class ChatDetailViewModel @Inject constructor(
     val state = combine(
         db.conversations().observe(id), messages, db.messages().observeCount(id), db.memories().observe(id),
         db.messages().observeSources(id).map { HistoryCoverage.of(it.toSet()) },
-    ) { c, m, n, mem, cov -> ChatDetailState(c, m, n, mem, cov, engine.style(id), true) }
+    ) { c, m, n, mem, cov -> ChatDetailState(c, m, n, mem, cov, loaded = true) }
+        // Reading how the user writes takes a while in a long chat, so the page does not wait for it.
+        .combine(db.messages().observeCount(id).map { engine.style(id) }.flowOn(Dispatchers.Default).onStart { emit(StyleProfile()) }) { s, style -> s.copy(style = style) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ChatDetailState())
 
     fun showMore() { shown.value += 400 }

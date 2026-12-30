@@ -19,6 +19,9 @@ object Icons {
     val Add = icon("M12 5V19M5 12H19")
     val Next = icon("M9 5L16 12L9 19")
     val Fold = icon("M5 9L12 16L19 9")
+    val Check = icon("M5 12.5L10 17.5L19.5 7")
+    val Eye = icon("M2.5 12C5 7.5 8.3 5.5 12 5.5S19 7.5 21.5 12C19 16.5 15.7 18.5 12 18.5S5 16.5 2.5 12M12 9A3 3 0 1 1 12 15A3 3 0 1 1 12 9")
+    val Lock = icon("M7 10.5H17A2.5 2.5 0 0 1 19.5 13V17.5A2.5 2.5 0 0 1 17 20H7A2.5 2.5 0 0 1 4.5 17.5V13A2.5 2.5 0 0 1 7 10.5M8 10.5V7.5A4 4 0 0 1 16 7.5V10.5")
     val Down = icon("M12 4V19M5 13L12 20L19 13")
 
     private fun icon(d: String) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).addPath(

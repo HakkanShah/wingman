@@ -1,5 +1,12 @@
 package com.hakkanshah.wingman.ui.providers
 
+import androidx.compose.ui.semantics.Role
+import com.hakkanshah.wingman.ui.components.QuietButton
+import com.hakkanshah.wingman.ui.components.ButtonPair
+import com.hakkanshah.wingman.ui.components.Sheet
+import com.hakkanshah.wingman.ui.components.Arriving
+import com.hakkanshah.wingman.ui.components.inset
+import com.hakkanshah.wingman.ui.components.Page
 import com.hakkanshah.wingman.ui.theme.Soft
 import com.hakkanshah.wingman.ui.components.LinkRow
 import com.hakkanshah.wingman.ui.components.Group
@@ -12,17 +19,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +61,6 @@ import com.hakkanshah.wingman.ui.components.Confirm
 import com.hakkanshah.wingman.ui.components.Field
 import com.hakkanshah.wingman.ui.components.IconAction
 import com.hakkanshah.wingman.ui.components.Icons
-import com.hakkanshah.wingman.ui.components.ButtonRow
 import com.hakkanshah.wingman.ui.components.PrimaryButton
 import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.Screen
@@ -145,20 +146,19 @@ fun ProvidersScreen(onBack: () -> Unit, vm: ProvidersViewModel = hiltViewModel()
 @Composable
 fun ProvidersLayout(s: ProvidersState, onBack: () -> Unit, onOpen: (ProviderId) -> Unit, onMove: (ProviderId, Boolean) -> Unit, onFallback: (Boolean) -> Unit) = Screen("AI providers", onBack) {
     val c = LocalWing.current
-    if (!s.loaded) return@Screen
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.edge).padding(bottom = 48.dp)) {
-        Text("Replies are written by an AI service using your own key. Wingman tries them from the top down.", Modifier.padding(bottom = Space.edge), style = Type.body, color = c.muted)
+    Arriving(s.takeIf { it.loaded }, Modifier.weight(1f)) { s -> Page {
+        Text("Replies are written by an AI service using your own key. Wingman tries them from the top down.", Modifier.inset().padding(top = Space.tight, bottom = Space.base), style = Type.body, color = c.muted)
         // The ones that can answer come first, numbered in the order they are asked.
         val ready = s.rows.count { it.config.usable }
         Group { s.rows.sortedByDescending { it.config.usable }.forEachIndexed { i, r ->
             if (i > 0) Rule()
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(r.config.id) }.heightIn(min = 72.dp).padding(start = Space.inset, end = Space.tight), verticalAlignment = Alignment.CenterVertically) {
                 val first = i == 0 && ready > 0
-                Box(Modifier.padding(end = 14.dp).size(36.dp).clip(Soft.pill).background(if (first) c.accent else c.raised), Alignment.Center) {
+                Box(Modifier.size(44.dp).clip(Soft.pill).background(if (first) c.accent else c.well), Alignment.Center) {
                     if (r.config.usable) Text("${i + 1}", style = Type.badge, color = if (first) c.onAccent else c.text)
                     else if (!r.config.complete) Icon(Icons.Add, null, Modifier.size(16.dp), tint = c.muted)
                 }
-                Column(Modifier.weight(1f).clickable { onOpen(r.config.id) }.heightIn(min = 72.dp).padding(vertical = 13.dp), Arrangement.Center) {
+                Column(Modifier.weight(1f).padding(start = 14.dp, top = 13.dp, bottom = 13.dp), Arrangement.Center) {
                     Text(r.config.id.label, style = Type.strong)
                     val (text, alert) = status(r)
                     Text(text, Modifier.padding(top = 2.dp), style = Type.small, color = if (alert) c.accentText else c.muted)
@@ -167,10 +167,11 @@ fun ProvidersLayout(s: ProvidersState, onBack: () -> Unit, onOpen: (ProviderId) 
                     if (i > 0) IconAction(Icons.Up, "Move ${r.config.id.label} up") { onMove(r.config.id, true) }
                     if (i < ready - 1) IconAction(Icons.Down, "Move ${r.config.id.label} down") { onMove(r.config.id, false) }
                 }
+                if (!r.config.usable) Icon(Icons.Next, null, Modifier.padding(end = Space.inset - Space.tight).size(16.dp), tint = c.muted)
             }
         } }
         Group(Modifier.padding(top = Space.base)) { SwitchRow("Try the next one if one fails", s.fallback, detail = "Only moves on to providers you have set up and agreed to", onChange = onFallback) }
-    }
+    } }
 }
 
 private fun status(r: ProviderRow): Pair<String, Boolean> {
@@ -212,7 +213,7 @@ fun ProviderLayout(
     val context = LocalContext.current
     var show by remember { mutableStateOf(false) }
     var remove by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Space.edge).padding(top = Space.snug, bottom = 48.dp), Arrangement.spacedBy(Space.base)) {
+    Page(arrangement = Arrangement.spacedBy(Space.base)) {
         if (d.id == ProviderId.CUSTOM) Field(d.baseUrl, { edit(d.copy(baseUrl = it.trim())) }, "Address", placeholder = "https://example.com/v1", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
         if (d.id == ProviderId.CLOUDFLARE) Field(d.accountId, { edit(d.copy(accountId = it.trim())) }, "Account ID", placeholder = "Shown in your Cloudflare dashboard", keyboard = KeyboardOptions(autoCorrectEnabled = false))
         Field(
@@ -220,21 +221,21 @@ fun ProviderLayout(
             transform = if (show) VisualTransformation.None else PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             trailing = { if (d.apiKey.isNotEmpty()) TextAction(if (show) "Hide" else "Show") { show = !show } },
         )
-        if (d.id.keyPage.isNotEmpty()) TextAction(if (d.id == ProviderId.CLOUDFLARE) "Create a token with Workers AI access" else "Get a key from ${d.id.label}", strong = true) { SystemAccess.openWeb(context, d.id.keyPage) }
-        Text("Kept encrypted on this phone and sent only to ${if (d.id == ProviderId.CUSTOM) "this address" else d.id.label}.", style = Type.small, color = c.muted)
+        if (d.id.keyPage.isNotEmpty()) TextAction(if (d.id == ProviderId.CLOUDFLARE) "Create a token with Workers AI access" else "Get a key from ${d.id.label}", Modifier.inset(), strong = true) { SystemAccess.openWeb(context, d.id.keyPage) }
+        Text("Kept encrypted on this phone and sent only to ${if (d.id == ProviderId.CUSTOM) "this address" else d.id.label}.", Modifier.inset(), style = Type.small, color = c.muted)
         val reachable = if (d.id == ProviderId.CUSTOM) d.baseUrl.isNotBlank() else d.apiKey.isNotBlank() && (d.id != ProviderId.CLOUDFLARE || d.accountId.isNotBlank())
         Field(d.model, { edit(d.copy(model = it.trim())) }, "Model", trailing = { TextAction("Browse", enabled = reachable && !busy, onClick = onModels) })
         Field(if (d.dailyLimit == 0) "" else d.dailyLimit.toString(), { t -> edit(d.copy(dailyLimit = t.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, "Stop after this many requests a day", placeholder = "No limit", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
         Group {
-            Text(d.id.dataNote, Modifier.padding(vertical = Space.snug), style = Type.body)
+            Text(d.id.dataNote, Modifier.inset().padding(vertical = Space.base), style = Type.body)
             Rule()
             SwitchRow("Send my chat context here when I ask for replies", d.consented) { edit(d.copy(consented = it)) }
         }
-        check?.let { Text(it.text, style = Type.strong, color = if (it.ok) c.text else c.accentText) }
-        ButtonRow {
-            PrimaryButton("Save", enabled = d.complete && d.consented && !busy, onClick = onSave)
-            TextAction(if (busy) "Checking…" else "Test", enabled = d.complete && !busy, onClick = onTest)
-        }
+        check?.let { Text(it.text, Modifier.inset(), style = Type.strong, color = if (it.ok) c.text else c.accentText) }
+        ButtonPair(
+            first = { QuietButton(if (busy) "Checking…" else "Test", it, enabled = d.complete && !busy, onClick = onTest) },
+            second = { PrimaryButton("Save", it, enabled = d.complete && d.consented && !busy, onClick = onSave) },
+        )
         if (saved?.complete == true) {
             Group {
                 SwitchRow("Use ${d.id.label}", saved.enabled, enabled = saved.consented, onChange = onEnabled)
@@ -250,14 +251,8 @@ fun ProviderLayout(
 private fun ModelPicker(all: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
     val list = remember(q, all) { all.filter { it.contains(q.trim(), ignoreCase = true) } }
-    AlertDialog(
-        onDismiss, containerColor = LocalWing.current.card, title = { Text("Models", style = Type.title) },
-        text = {
-            Column {
-                Field(q, { q = it }, "", placeholder = "Search ${all.size} models")
-                LazyColumn(Modifier.heightIn(max = 360.dp)) { items(list) { m -> Text(m, Modifier.fillMaxWidth().clickable { onPick(m) }.padding(vertical = 13.dp), style = Type.body); Rule() } }
-            }
-        },
-        confirmButton = { TextAction("Cancel", onClick = onDismiss) },
-    )
+    Sheet("Models", onDismiss, { QuietButton("Cancel", Modifier.fillMaxWidth(), onClick = onDismiss) }) {
+        Field(q, { q = it }, "", placeholder = "Search ${all.size} models")
+        LazyColumn(Modifier.padding(top = Space.tight).heightIn(max = 360.dp)) { items(list) { m -> Text(m, Modifier.fillMaxWidth().clickable { onPick(m) }.inset().padding(vertical = 13.dp), style = Type.body); Rule() } }
+    }
 }

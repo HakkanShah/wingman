@@ -1,8 +1,7 @@
 package com.hakkanshah.wingman.ui
 
+import androidx.lifecycle.Lifecycle
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -36,28 +35,32 @@ fun AppNavigation(onboarded: Boolean, open: String?, onOpened: () -> Unit) {
     // Read once: finishing onboarding navigates by itself and must not rebuild the graph.
     val start = remember { if (onboarded) "home" else "onboarding" }
     LaunchedEffect(open) { if (open != null) { if (onboarded) nav.navigate(open) { launchSingleTop = true }; onOpened() } }
-    val back: () -> Unit = { nav.popBackStack() }
-    val ease = tween<IntOffset>(Motion.STANDARD, easing = Motion.level)
+    // Only the screen that has arrived may move on. A second tap during the slide would open things twice or go back too far.
+    fun settled() = nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+    val back: () -> Unit = { if (settled()) nav.popBackStack() }
+    fun go(to: String) { if (settled()) nav.navigate(to) { launchSingleTop = true } }
+    val travel = tween<IntOffset>(Motion.TRAVEL, easing = Motion.level)
 
+    // The new screen slides over the old one, which gives way a little. Both stay solid, so nothing flashes between them.
     NavHost(
         nav, start, Modifier.background(LocalWing.current.ground),
-        enterTransition = { slideInHorizontally(ease) { it / 5 } + fadeIn(tween(Motion.QUICK)) },
-        exitTransition = { fadeOut(tween(Motion.QUICK)) },
-        popEnterTransition = { fadeIn(tween(Motion.QUICK)) },
-        popExitTransition = { slideOutHorizontally(ease) { it / 5 } + fadeOut(tween(Motion.QUICK)) },
+        enterTransition = { slideInHorizontally(travel) { it } },
+        exitTransition = { slideOutHorizontally(travel) { -it / 4 } },
+        popEnterTransition = { slideInHorizontally(travel) { -it / 4 } },
+        popExitTransition = { slideOutHorizontally(travel) { it } },
     ) {
         composable("onboarding") { OnboardingScreen { nav.navigate("home") { popUpTo("onboarding") { inclusive = true } } } }
-        composable("home") { HomeScreen(onChats = { nav.navigate("chats") }, onChat = { nav.navigate("chat/$it") }, onProviders = { nav.navigate("providers") }, onSettings = { nav.navigate("settings") }) }
-        composable("chats") { ChatsScreen(back) { nav.navigate("chat/$it") } }
+        composable("home") { HomeScreen(onChats = { go("chats") }, onChat = { go("chat/$it") }, onProviders = { go("providers") }, onSettings = { go("settings") }) }
+        composable("chats") { ChatsScreen(back) { go("chat/$it") } }
         composable("chat/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
             val id = e.arguments!!.getLong("id")
-            ChatDetailScreen(back, onContext = { nav.navigate("context/$id") })
+            ChatDetailScreen(back, onContext = { go("context/$id") })
         }
         composable("context/{id}", listOf(navArgument("id") { type = NavType.LongType })) { ContextScreen(back) }
-        composable("providers") { ProvidersScreen(back) { nav.navigate("provider/${it.id}") } }
+        composable("providers") { ProvidersScreen(back) { go("provider/${it.id}") } }
         composable("provider/{provider}") { e -> ProviderScreen(ProviderId.fromId(e.arguments!!.getString("provider")!!)!!, back) }
-        composable("settings") { SettingsScreen(back, onProviders = { nav.navigate("providers") }, onMore = { nav.navigate("more") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
-        composable("more") { MoreSettingsScreen(back, onDiagnostics = { nav.navigate("diagnostics") }) }
+        composable("settings") { SettingsScreen(back, onProviders = { go("providers") }, onMore = { go("more") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
+        composable("more") { MoreSettingsScreen(back, onDiagnostics = { go("diagnostics") }) }
         composable("diagnostics") { DiagnosticsScreen(back) }
     }
 }

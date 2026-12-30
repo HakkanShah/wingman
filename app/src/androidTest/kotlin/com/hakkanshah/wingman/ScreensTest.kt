@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -37,7 +36,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.then
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -270,11 +268,22 @@ class ScreensTest {
     @Test fun onboarding2() {
         shoot("onboarding-2", false, 2) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) }
         rule.onNodeWithText("I agree, open settings").assertIsDisplayed()
-        rule.onNodeWithText("It never presses send", substring = true).assertExists()
+        rule.onNodeWithText("It never presses send", substring = true).assertIsDisplayed()
     }
     @Test fun onboardingApps() = shoot("onboarding-1", false) { OnboardingLayout(1, Settings(enabledPackages = setOf("com.whatsapp")), on, {}, { _, _ -> }, {}) }
     @Test fun onboardingNotifications() = shoot("onboarding-3", true, 1) { OnboardingLayout(3, Settings(), Access(true, false, false), {}, { _, _ -> }, {}) }
     @Test fun onboardingButton() = shoot("onboarding-4", false, 1) { OnboardingLayout(4, Settings(), Access(true, true, false), {}, { _, _ -> }, {}) }
+    @Test fun onboardingReadingOn() = shoot("onboarding-2-on", true) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), on, {}, { _, _ -> }, {}) }
+    @Test fun onboardingNotificationsOn() = shoot("onboarding-3-on", false) { OnboardingLayout(3, Settings(), on, {}, { _, _ -> }, {}) }
+    @Test fun onboardingFinish() {
+        var finished = 0
+        var step = -1
+        shoot("onboarding-4-on", true) { OnboardingLayout(4, Settings(), on, { step = it }, { _, _ -> }, { finished++ }) }
+        rule.onNodeWithContentDescription("Step 5 of 5").assertExists()
+        rule.onNodeWithText("Finish").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.runOnIdle { assertEquals(1, finished); assertEquals(3, step) }
+    }
     @Test fun onboardingRestricted() {
         rule.setContent { CompositionLocalProvider(LocalHeldShot provides 1) { WingmanTheme(ThemeMode.DARK) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) } } }
         rule.onNodeWithText("Does Android say it's restricted?").performScrollTo().performClick()

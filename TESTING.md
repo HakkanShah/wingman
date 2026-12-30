@@ -4,10 +4,10 @@
 
 ```
 ./gradlew :core:test lintDebug
-./gradlew :app:connectedDebugAndroidTest -Pemulator
+./gradlew :app:connectedDebugAndroidTest -Pemulator -Pwhole
 ```
 
-The second command needs an emulator or a spare phone (leave out `-Pemulator` for an ARM phone). Do not run it on a phone where you use Wingman: it clears the saved providers and removes the app when done.
+The second command needs an emulator or a spare phone (leave out `-Pemulator` for an ARM phone). `-Pwhole` keeps R8 from removing code that only the tests call. Do not run it on a phone where you use Wingman: it clears the saved providers and removes the app when done.
 
 | Suite | Covers |
 | --- | --- |
@@ -23,21 +23,25 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 
 `CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest` and `ProviderTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
 
-## Checked for 1.3.1
+## Checked for 1.4.0
 
-On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server, installed as an update over the version before. The wheel and the light setting were checked on 1.3.1, the rest on 1.3.0 and by the automatic tests since.
+On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server, with the optimised build that is handed out.
 
-- The W opens where it stands, and the glass blurs the chat behind it, on a light and a dark chat.
-- A tap puts exactly that reply in the message box. A sideways swipe closes.
-- Holding the W on either edge, sliding and letting go picks a mode. With the app set to light the glass stays dark. So does the wheel opened from the W beside a reply. Each new mode cost one request.
-- The explanation of the gestures appeared on the first reply and not on the next ones.
+- The first steps from start to finish: the films play, the logos react to the switches, steps show as done after coming back from the settings, and the back arrow and the buttons stay in place.
+- A chat was read and stored without its one-time code, a tap on the W brought a reply, and a tap on the reply put exactly that text in the message box.
+- Home, Settings and a chat open and close. Two quick taps on Settings and three on Back do not open anything twice and never leave an empty page.
+- Holding the W on either edge, sliding and letting go picks a mode (checked on 1.3.1, not changed since).
 
-On a real phone, version 1.0.0 read WhatsApp 2.26.49.97 and got replies from Groq. Version 1.3.0 showed the button and the wheel there, on a phone that does not blur behind windows. Not checked: 1.3.1 on a real phone; how replies read with a real AI model; and Telegram on a real phone.
+The emulator is far too slow to judge smoothness in frames per second. What was measured there is work per frame: the first film now needs less than half of what it did before it was tuned.
+
+On a real phone, version 1.0.0 read WhatsApp 2.26.49.97 and got replies from Groq. Version 1.3.0 showed the button and the wheel there, on a phone that does not blur behind windows. Not checked: 1.4.0 on a real phone, above all how smooth it is; how replies read with a real AI model; and Telegram on a real phone.
+
 ## On a phone
 
 Tick each item on Android 13. Use a chat you do not mind sending to a provider.
 
 Setup
+- [ ] Pages, films and lists move without stutter.
 - [ ] The animation on each step matches what the phone's own settings screens show.
 - [ ] Opening film plays once, and a tap skips it. The app opens within a few seconds, with no "not responding" message.
 - [ ] Accessibility: "restricted setting" appears, App info > Allow restricted settings fixes it.

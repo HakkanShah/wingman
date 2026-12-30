@@ -17,8 +17,8 @@ android {
         applicationId = "com.hakkanshah.wingman"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 6
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Real phones only. Leaving out the emulator ABIs keeps the encrypted-database library small.
         // Pass -Pemulator to add x86_64 for a desktop emulator.
@@ -33,6 +33,10 @@ android {
             // Signed with the debug key, but not debuggable: Android runs debuggable Compose apps much slower,
             // and nobody else can attach a debugger to an app that holds private chats.
             isDebuggable = project.hasProperty("debugger")
+            // Shrunk and optimised like a release, because Compose draws much faster that way.
+            // The tests reach into the app, so they need it whole: pass -Pwhole for them.
+            isMinifyEnabled = !project.hasProperty("whole") && !project.hasProperty("debugger")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         release {
             isMinifyEnabled = true

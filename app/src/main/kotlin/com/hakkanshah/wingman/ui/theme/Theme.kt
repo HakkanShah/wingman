@@ -28,7 +28,7 @@ import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.data.ThemeMode
 
 val Ink = Color(0xFF0B0B0C)
-val Paper = Color(0xFFF4F4F1)
+val Paper = Color(0xFFE8E8EB)
 val Flare = Color(0xFFFF3B1F)
 
 /** One red, one black, one paper. Everything else is a step between them. */
@@ -39,6 +39,8 @@ data class WingColors(
     val card: Color,
     /** Fields, badges and quiet buttons, on [ground] or on [card]. */
     val raised: Color,
+    /** Fields, badges and tracks set into a pane of glass. It lets the glass show. */
+    val well: Color,
     val line: Color,
     val text: Color,
     val muted: Color,
@@ -49,8 +51,8 @@ data class WingColors(
     val dark: Boolean,
 )
 
-val LightWing = WingColors(Paper, Color.White, Color(0xFFECECE8), Color(0xFFE3E3DE), Ink, Color(0xFF5C5C60), Flare, Color(0xFFC42B12), Ink, false)
-val DarkWing = WingColors(Ink, Color(0xFF1B1B1E), Color(0xFF2A2A2E), Color(0xFF323237), Color(0xFFF6F6F4), Color(0xFFA2A2A8), Flare, Color(0xFFFF6B52), Ink, true)
+val LightWing = WingColors(Paper, Color(0xFFF3F3F6), Color(0xFFDEDEE2), Ink.copy(alpha = .07f), Ink.copy(alpha = .09f), Ink, Color(0xFF55555A), Flare, Color(0xFFB92610), Ink, false)
+val DarkWing = WingColors(Ink, Color(0xFF1B1B1E), Color(0xFF2A2A2E), Color.White.copy(alpha = .09f), Color.White.copy(alpha = .10f), Color(0xFFF6F6F4), Color(0xFFA2A2A8), Flare, Color(0xFFFF6B52), Ink, true)
 
 val LocalWing = staticCompositionLocalOf { LightWing }
 
@@ -76,7 +78,10 @@ object Space {
     val tight = 8.dp
     val snug = 12.dp
     val base = 16.dp
-    val edge = 22.dp
+    /** From the side of the screen to every heading, card, field and round button. */
+    val edge = 20.dp
+    /** From the side of a card to everything on it. Section titles stand on the same line. */
+    val inset = 18.dp
     val wide = 32.dp
 }
 
@@ -86,12 +91,15 @@ object Motion {
     val climb = CubicBezierEasing(0.7f, 0f, 0.84f, 0f)
     const val QUICK = 160
     const val STANDARD = 280
+    /** One screen sliding over another. */
+    const val TRAVEL = 380
 }
 
 /** Every corner in the app is one of these. Nothing has a hard edge. */
 object Soft {
     val pill: Shape = CircleShape
     val card: Shape = RoundedCornerShape(24.dp)
+    val sheet: Shape = RoundedCornerShape(30.dp)
     val reply: Shape = RoundedCornerShape(22.dp)
     val field: Shape = RoundedCornerShape(16.dp)
 }
