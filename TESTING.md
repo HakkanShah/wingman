@@ -24,6 +24,18 @@ The second command needs an emulator or a spare phone (leave out `-Pemulator` fo
 
 `CaptureTest`, `MergerTest`, `MemoryTest`, `ReplyTest`, `ProviderTest` and `UpdateTest` run on the computer. The rest run on Android. `ScreensTest` saves a picture of each screen in the app's external files folder, under `screens`. `RepositoryTest` uses an in-memory database without encryption; the encrypted one is exercised by running the app.
 
+## Checked for 1.5.0
+
+On the same emulator, with optimised builds of 1.5.0 and a made-up 1.5.1 on a stand-in for GitHub (`-Pfeed`). All three ways to update ended in the new version, with the chat, the settings and the accessibility service still there:
+
+- Tapping Install on the Updates page: no question from Android, and Wingman opened again by itself.
+- "Update now" in the notification while installs were not allowed yet: Android's switch opened, and after going back the update went on by itself.
+- Nobody using the app: downloaded and installed in the background, then a notification said so.
+
+Also seen: the offer on Home and its two permissions, the message when there is no connection, and both notifications with icon and notes.
+
+Not checked: a real phone, whose maker may add questions of its own or Play Protect; Android 10 and 11, where Android always asks; and mobile data.
+
 ## Checked for 1.4.0
 
 On an Android 13 emulator without hardware acceleration, against a stand-in chat app and a mock AI server, with the optimised build that is handed out.
