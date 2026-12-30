@@ -24,7 +24,8 @@ No more "lol" on everything
 
 Send with one tap
 - "Send when I tap a reply" is new in Settings, and off until you switch it on. A tap then fills the message box and presses send in WhatsApp and Telegram.
-- It holds back when you had already typed something, when the reply has a gap like [time], and when the reply had only just appeared under your finger.
+- It holds back when you had already typed something, when the reply has a gap like [time] or is very long, and when it had only just appeared under your finger.
+- It checks the chat again right before pressing, presses only once, and tells you if it could not press or could not see the result.
 
 Sound and touch
 - Sounds for the W: when you turn the wheel, pick a mode, get a suggestion and use a reply. Choose Soft, Drop, Wood or Off under More settings. Tapping one plays it.
