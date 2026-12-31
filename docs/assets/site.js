@@ -13,10 +13,14 @@
 
   /* Dark or light. The choice stays in this browser. */
   const root = document.documentElement, light = () => root.dataset.theme === 'light', label = () => { $('#theme').setAttribute('aria-label', light() ? 'Switch to the dark look' : 'Switch to the light look'); $('meta[name=theme-color]').content = light() ? '#e8e8eb' : '#0b0b0c'; };
-  label(); $('#theme').addEventListener('click', () => {
-    const r = $('#theme').getBoundingClientRect(), turn = () => { if (light()) delete root.dataset.theme; else root.dataset.theme = 'light'; label(); try { localStorage.setItem('wingman-theme', light() ? 'light' : 'dark'); } catch {} };
-    root.style.setProperty('--x', r.left + r.width / 2 + 'px'); root.style.setProperty('--y', r.top + r.height / 2 + 'px');
-    if (document.startViewTransition && !still) document.startViewTransition(turn); else turn();
+  let turning = null; label(); $('#theme').addEventListener('click', () => {
+    const r = $('#theme').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), turn = () => { if (light()) delete root.dataset.theme; else root.dataset.theme = 'light'; label(); try { localStorage.setItem('wingman-theme', light() ? 'light' : 'dark'); } catch {} };
+    if (!document.startViewTransition || still) return turn();
+    // Light bursts out of the sun, and is drawn back into the moon. A glowing ring rides on its edge.
+    for (const [k, v] of [['--x', x + 'px'], ['--y', y + 'px'], ['--far', far + 'px'], ['--k', far / 160]]) root.style.setProperty(k, v);
+    root.dataset.turn = light() ? 'in' : 'out'; const ring = document.createElement('i'); ring.className = 'ring'; const mine = turning = {};
+    const change = document.startViewTransition(() => { turn(); document.querySelectorAll('.ring').forEach(o => o.remove()); document.body.append(ring); }); dispatchEvent(new Event('wingman-theme'));
+    change.ready.catch(() => {}); change.finished.finally(() => { ring.remove(); if (turning === mine) delete root.dataset.turn; });
   });
 
   /* The bar shows where you are. */

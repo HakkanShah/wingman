@@ -2,12 +2,12 @@
   color-scheme: dark; --bg: #0b0b0c; --fg: #f6f6f4; --lead: #dedada; --soft: #cbc8c8; --muted: #a9a5a6; --warm: #ff6b52; --line: #ffffff24; --hover: #ffffff1c; --shade: #000;
   --bar: linear-gradient(#2e2b2ef7, #1a191bfa); --barline: #ffffff2b; --track: #ffffff12;
   --glow1: #b8351c, #5a1c1099 42%, transparent; --glow2: #1c2660, transparent; --glow3: #5a1c10, transparent; --glow4: #18204c, transparent; --glow5: #8a2a17, transparent;
-  --panel: radial-gradient(70% 100% at 100% 0, #ffd2c8, #ffd2c800), radial-gradient(60% 100% at 0 100%, #cdd6ff, #cdd6ff00), #ececef; --onpanel: #0b0b0c; --panelsoft: #3a3a3f; }
+  --say1: #fff3ee; --say2: #ffd3c6; --sayhot: #c2280d; --panel: radial-gradient(70% 100% at 100% 0, #ffd2c8, #ffd2c800), radial-gradient(60% 100% at 0 100%, #cdd6ff, #cdd6ff00), #ececef; --onpanel: #0b0b0c; --panelsoft: #3a3a3f; }
 /* Light, chosen in the bar. Never plain white: the grey of the app with its own lights. The privacy panel turns dark here. */
 :root[data-theme=light] { color-scheme: light; --bg: #e8e8eb; --fg: #0b0b0c; --lead: #2f2b2c; --soft: #403c3e; --muted: #59545a; --warm: #b92610; --line: #0b0b0c26; --hover: #0b0b0c12; --shade: #3a1c1c73;
   --bar: linear-gradient(#f8f0eff5, #eceaf0f8); --barline: #ffffffb3; --track: #0b0b0c0f;
   --glow1: #ff8768, #ffbca9b3 42%, transparent; --glow2: #bcc6ff, transparent; --glow3: #ffc0b0, transparent; --glow4: #c6cfff, transparent; --glow5: #ff9f87, transparent;
-  --panel: radial-gradient(70% 100% at 100% 0, #7a2614, #7a261400), radial-gradient(60% 100% at 0 100%, #1e2a6b, #1e2a6b00), #0f0f11; --onpanel: #f6f6f4; --panelsoft: #cbc8c8; }
+  --say1: #43241e; --say2: #1a0f11; --sayhot: #ff8b73; --panel: radial-gradient(70% 100% at 100% 0, #7a2614, #7a261400), radial-gradient(60% 100% at 0 100%, #1e2a6b, #1e2a6b00), #0f0f11; --onpanel: #f6f6f4; --panelsoft: #cbc8c8; }
 * { box-sizing: border-box; margin: 0; }
 html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; -webkit-text-size-adjust: 100%; }
 body { font: 400 1.125rem/1.55 Archivo, system-ui, sans-serif; color: var(--fg); --g: min(68.75rem, 170vw); overflow-x: clip; -webkit-font-smoothing: antialiased;
@@ -31,17 +31,32 @@ section { padding: 0 var(--side); margin-bottom: var(--gap); }
 /* The moon shows in the dark, the sun in the light. */
 #theme { width: 2.75rem; height: 2.75rem; flex: none; display: grid; place-items: center; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; } #theme svg { grid-area: 1 / 1; width: 1.4375rem; height: 1.4375rem; transition: transform .5s cubic-bezier(.3, 1.5, .5, 1), opacity .25s; }
 #theme .sun, [data-theme=light] #theme .moon { transform: rotate(-90deg) scale(.4); opacity: 0; } [data-theme=light] #theme .sun { transform: none; opacity: 1; } #theme:hover svg { transition-duration: .35s; } #theme:hover .moon { transform: rotate(-14deg); } [data-theme=light] #theme:hover .sun { transform: rotate(45deg); } [data-theme=light] #theme:hover .moon { transform: rotate(-90deg) scale(.4); }
-/* The new light opens out of the button. */
-::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; } ::view-transition-new(root) { animation: flood .7s cubic-bezier(.4, .1, .2, 1) both; }
+/* Changing the light: it bursts out of the button, or is drawn back into it, with a glowing ring on its edge. */
+::view-transition { pointer-events: none; } ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+[data-turn=out]::view-transition-new(root) { animation: spread .95s cubic-bezier(.5, .05, .25, 1) both; }
+[data-turn=in]::view-transition-old(root) { z-index: 1; animation: spread .85s cubic-bezier(.75, 0, .5, .95) both reverse; }
+@keyframes spread { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(var(--far) at var(--x) var(--y)); } }
+.ring { position: fixed; left: calc(var(--x) - 200px); top: calc(var(--y) - 200px); width: 400px; height: 400px; pointer-events: none; view-transition-name: ring; background: radial-gradient(closest-side, #ff3b1f00 62%, #ff5a3680 74%, #ffc9a8 79.5%, #ff6a45cc 82%, #ff3b1f40 89%, #ff3b1f00 100%); }
+::view-transition-group(ring) { animation: none; z-index: 2; } ::view-transition-new(ring) { animation: ride .95s cubic-bezier(.5, .05, .25, 1) both, dim .95s both; } [data-turn=in]::view-transition-new(ring) { animation: ride .85s cubic-bezier(.75, 0, .5, .95) both reverse, dim .85s both reverse; }
+@keyframes ride { from { transform: scale(0); } to { transform: scale(var(--k)); } } @keyframes dim { 0%, 45% { opacity: 1; } 100% { opacity: 0; } }
 
 .hero { min-height: min(52.5rem, calc(100svh - 4.375rem)); display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); align-items: center; gap: 1.5rem; padding-top: 2rem; padding-bottom: 2.5rem; }
 .hero .lead { font-size: clamp(1.1875rem, 1.5vw, 1.4375rem); line-height: 1.45; max-width: 31em; margin: 1.875rem 0 2.375rem; color: var(--lead); }
 .act { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; } .hero .fine { color: var(--lead); }
 .apps { list-style: none; padding: 0; margin-top: 3.25rem; display: flex; flex-wrap: wrap; gap: .75rem 1.625rem; font-size: 1rem; font-weight: 500; } .apps li { display: flex; align-items: center; gap: .625rem; }
 .alive { display: grid; justify-items: center; gap: .375rem; } .hero, .try, .real { overflow-x: clip; }
-#alive { position: relative; width: min(100%, 38.75rem); aspect-ratio: 1 / .92; border: 0; padding: 0; background: none; cursor: grab; touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; } #alive:active { cursor: grabbing; }
-#alive img { position: absolute; left: 12%; top: 19%; width: 76%; height: auto; pointer-events: none; } #alive canvas { position: absolute; left: -8%; top: -8%; width: 116%; height: 116%; pointer-events: none; opacity: 0; } #alive.on canvas { opacity: 1; } #alive.on img { opacity: 0; }
+#alive, #bubble { grid-area: 1 / 1; position: relative; width: min(100%, 38.75rem); aspect-ratio: 1 / .92; }
+#alive { border: 0; padding: 0; background: none; cursor: grab; touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; } #alive:active { cursor: grabbing; }
+#alive img { position: absolute; left: 12%; top: 19%; width: 76%; height: auto; pointer-events: none; } #alive canvas { position: absolute; left: -22.5%; top: -22.5%; width: 145%; height: 145%; pointer-events: none; opacity: 0; } #alive.on canvas { opacity: 1; } #alive.on img { opacity: 0; }
 #mood { font-weight: 600; min-height: 1.5em; text-align: center; }
+/* What the puppy says. It floats out of its mouth: three drops, then a cloud that breathes (alive.js draws it), then word by word. */
+#bubble { pointer-events: none; z-index: 1; } #bubble i { position: absolute; left: 50%; top: 50%; width: 1.375rem; height: 1.375rem; margin: -.6875rem; border-radius: 50%; opacity: 0; background: linear-gradient(var(--say1), var(--say2)); }
+.cloud { position: absolute; left: 54%; bottom: 74%; width: max-content; max-width: min(20.5rem, 88%); opacity: 0; transform: translate(-50%, 6rem) scale(.08); transform-origin: 72% 100%; transition: transform .22s ease-in, opacity .18s; }
+.on > .cloud { opacity: 1; transform: translate(-50%, 0); transition: transform .65s cubic-bezier(.3, 1.6, .5, 1) .2s, opacity .12s .2s; }
+.cloud svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 .75rem 1rem #0000004d); } #puff stop { stop-color: var(--say1); } #puff stop + stop { stop-color: var(--say2); }
+.cloud p { position: relative; margin: 0 auto; padding: .875rem 1.375rem; color: var(--onpanel); font-weight: 600; font-size: 1.375rem; line-height: 1.22; letter-spacing: -.015em; text-align: center; text-wrap: balance; }
+.cloud span { display: inline-block; white-space: pre; animation: word .38s cubic-bezier(.3, 1.7, .5, 1) both; animation-delay: calc(var(--n) * 75ms + var(--wait, 0ms)); } .cloud b { color: var(--sayhot); }
+@keyframes word { from { opacity: 0; transform: translateY(.5em) scale(.7); } }
 
 .video h2 { text-align: center; margin-bottom: 2.75rem; }
 .reel { position: relative; border-radius: clamp(1.625rem, 3.5vw, 3rem); overflow: hidden; background: #000; box-shadow: 0 0 0 1px var(--line), 0 3.75rem 7.5rem -3.125rem #ff3b1f8c; }
@@ -90,7 +105,7 @@ footer a { font-weight: 600; text-underline-offset: .25rem; } footer .links { di
   .top nav { position: relative; display: flex; padding: .28rem; border-radius: 62.4375rem; background: var(--track); } .top nav a { position: relative; text-decoration: none; font-size: 1rem; font-weight: 500; line-height: 1; padding: .72rem 1.25rem; border-radius: 62.4375rem; transition: color .25s, background .2s; } .top nav a:hover { background: var(--hover); }
   .top nav a[aria-current] { color: var(--bg); background: none; } .top nav i { position: absolute; left: 0; top: .28rem; bottom: .28rem; width: 0; border-radius: 62.4375rem; background: var(--fg); opacity: 0; transition: transform .45s cubic-bezier(.3, 1.25, .5, 1), width .45s cubic-bezier(.3, 1.25, .5, 1), opacity .25s; }
   .side { justify-self: end; display: flex; align-items: center; gap: .5rem; }
-  .hero { min-height: calc(100svh - 5rem); padding-top: 1rem; padding-bottom: 3rem; margin-bottom: 4rem; } .hero .lead { font-size: 1.35rem; margin: 1.8rem 0 2.2rem; } .apps { margin-top: 2.8rem; } #alive { width: min(100%, 39rem); }
+  .hero { min-height: calc(100svh - 5rem); padding-top: 1rem; padding-bottom: 3rem; margin-bottom: 4rem; } .hero .lead { font-size: 1.35rem; margin: 1.8rem 0 2.2rem; } .apps { margin-top: 2.8rem; } #alive, #bubble { width: min(100%, 39rem); }
   .video h2 { margin-bottom: 2.2rem; } .reel { width: min(100%, calc((100svh - 13.5rem) * 16 / 9)); margin: 0 auto; border-radius: 2.6rem; } #play { font-size: 1.05rem; padding: .85rem 1.5rem .85rem 1.15rem; gap: .6rem; } #play svg { width: 1.25rem; } .apps img { width: 1.9rem; height: 1.9rem; }
   .styles, .privacy { margin-left: var(--edge); margin-right: var(--edge); border-radius: 3.6rem; } .styles { padding: 3.2rem calc(var(--side) - var(--edge)); } .privacy { padding: 5rem calc(var(--side) - var(--edge)); } .answer { font-size: 5rem; min-height: 3.05em; }
   .where { gap: 3.4rem; margin: 3.6rem 0 2.6rem; }
@@ -98,7 +113,7 @@ footer a { font-weight: 600; text-underline-offset: .25rem; } footer .links { di
 @media (max-width: 900px) {
   .hero, .try, .styles, .real, .install { grid-template-columns: minmax(0, 1fr); } .hero { min-height: 0; padding-top: 0; gap: 0; }
   #demo { --h: 620px; } #know .phone { --h: 590px; } .try { gap: 1.625rem; } .how > #hint { margin-top: 1.375rem; }
-  .alive { order: -1; } #alive { width: min(100%, 25rem); aspect-ratio: 1 / .84; } #mood { margin: -.875rem 0 1.875rem; font-size: 1rem; }
+  .alive { order: -1; padding-top: .75rem; } #alive, #bubble { width: min(100%, 25rem); aspect-ratio: 1 / .84; } .cloud { max-width: 17rem; } .cloud p { font-size: 1.0625rem; padding: .625rem 1.125rem; } #mood { margin: -.875rem 0 1.875rem; font-size: 1rem; }
   .hero .lead { margin: 1.5rem 0 1.875rem; } .apps { margin-top: 2.25rem; } .try, .real { gap: 2.75rem; } .notes { order: -1; } .real dl { margin-bottom: 0; } .real dd:last-child { margin-bottom: 0; }
   .where { grid-template-columns: 1fr; } .privacy, .styles { padding-left: 1.5rem; padding-right: 1.5rem; } .styles .shots { display: none; }
 }
@@ -112,4 +127,4 @@ footer a { font-weight: 600; text-underline-offset: .25rem; } footer .links { di
 /* The bar on small phones: everything in it gets a little smaller with the screen, so that all of it fits down to 280. */
 @media (max-width: 430px) { .top { gap: 0; padding-left: clamp(.8rem, 5vw, 1.375rem); } .brand img { width: clamp(5.1rem, calc(42vw - 2.25rem), 8.625rem); } .top .get.small { font-size: clamp(.875rem, 4.4vw, 1rem); padding: .875rem clamp(.75rem, 5vw, 1.375rem); } }
 @media (max-width: 350px) { #theme { width: 2.5rem; } .side { gap: 0; } h1 { font-size: 2.625rem; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
