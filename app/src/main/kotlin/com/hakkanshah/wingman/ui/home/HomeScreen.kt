@@ -34,6 +34,7 @@ import com.hakkanshah.wingman.ui.components.bleed
 import com.hakkanshah.wingman.ui.components.belowTop
 import com.hakkanshah.wingman.ui.components.pageEnds
 import com.hakkanshah.wingman.ui.theme.Motion
+import com.hakkanshah.wingman.data.SoundStyle
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
 import com.hakkanshah.wingman.ui.components.pane
@@ -166,7 +167,7 @@ private fun Top(s: HomeState, access: Access, ready: Boolean, attention: Attenti
         onDrawBehind { drawRect(c.ground); drawRect(warm, alpha = glow * (.82f + .18f * attention.joy)) }
     }) {
         // Farther away than the sheet, so it moves more slowly.
-        Emblem3D(awake, s.settings.haptics, attention, s.recent.firstOrNull()?.let { it.id to it.messageCount }, Modifier.align(Alignment.TopEnd).graphicsLayer { translationY = scrolled() * .45f }.belowTop().padding(top = 34.dp).offset(x = 20.dp))
+        Emblem3D(awake, s.settings.haptics, s.settings.sounds != SoundStyle.OFF, attention, s.recent.firstOrNull()?.let { it.id to it.messageCount }, Modifier.align(Alignment.TopEnd).graphicsLayer { translationY = scrolled() * .45f }.belowTop().padding(top = 34.dp).offset(x = 20.dp))
         Column(Modifier.fillMaxWidth().graphicsLayer { translationY = scrolled() * .3f }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = Space.edge).padding(top = Space.tight, bottom = CURVE + 22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Wordmark(132.dp)

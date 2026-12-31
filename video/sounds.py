@@ -55,3 +55,28 @@ sound('wood_tick', .05, .08, (0, wood(86, .05), 1))
 sound('wood_chosen', .30, .20, (0, wood(79), 1))
 sound('wood_ready', .46, .22, (0, wood(79), .8), (.09, wood(83), .85), (.18, wood(86), 1))
 sound('wood_used', .30, .18, (0, wood(83), .8), (.06, wood(91), .7))
+
+
+def voice(d, notes, wobble=0, rate=7, pulse=0, beat=0):
+    """The W on Home. It has no words, only a small round voice that glides through [notes], (when, which note).
+    [wobble] shakes the pitch by so many notes, [pulse] the loudness by so much of it."""
+    t = T(d); at, m = zip(*notes)
+    # Bent, not in straight lines, so that it is sung and not a siren.
+    glide = np.interp(t, np.array(at) * d, m); k = np.hanning(int(.035 * SR)); k /= k.sum()
+    glide = np.convolve(np.pad(glide, len(k), 'edge'), k, 'same')[len(k):-len(k)]
+    p = 2 * np.pi * np.cumsum(440 * 2 ** ((glide + wobble * np.sin(2 * np.pi * rate * t) - 69) / 12)) / SR
+    x = np.sin(p) + .22 * np.sin(2 * p) * np.exp(-t * 5) + .05 * np.sin(3 * p) * np.exp(-t * 9)
+    return x * (1 - pulse * (.5 + .5 * np.cos(2 * np.pi * beat * t))) * np.sin(np.pi / 2 * np.minimum(1, t / .014)) ** 2 * np.sin(np.pi / 2 * np.minimum(1, (d - t) / (d * .45))) ** 2
+
+
+# boop: poked. giggle: it plays. whirl: spun. purr: stroked. crouch: held. leap: let go. huff: had enough. dizzy: spun too much.
+sound('w_boop', .20, .20, (0, voice(.17, [(0, 76), (.35, 83), (1, 79)]), 1))
+sound('w_giggle', .52, .19, *[(i * .095, voice(.12, [(0, m), (.4, m + 4), (1, m + 1)]), g) for i, (m, g) in enumerate([(79, .8), (83, 1), (81, .85), (86, .9)])])
+sound('w_whirl', .62, .15, (0, voice(.6, [(0, 72), (.3, 84), (1, 74)], .5, 17, .45, 17), 1))
+sound('w_purr', .50, .13, (0, voice(.48, [(0, 73), (.5, 75), (1, 73)], .15, 5, .8, 25), 1))
+sound('w_crouch', 1.15, .10, (0, voice(1.12, [(0, 71), (1, 83)], .25, 14, .4, 14), 1))
+sound('w_leap', .46, .21, (0, voice(.30, [(0, 74), (.45, 88), (1, 86)]), 1), (.17, voice(.25, [(0, 86), (1, 91)]), .35))
+sound('w_huff', .44, .18, (0, voice(.14, [(0, 76), (1, 73)]), .9), (.16, voice(.27, [(0, 75), (.3, 74), (1, 66)]), 1))
+sound('w_dizzy', .95, .15, (0, voice(.92, [(0, 84), (1, 69)], 1.6, 5.5), 1))
+sound('w_wake', .50, .19, (0, voice(.17, [(0, 72), (1, 79)]), .8), (.15, voice(.30, [(0, 79), (.4, 86), (1, 84)]), 1))
+sound('w_sigh', .60, .14, (0, voice(.57, [(0, 77), (.25, 78), (1, 65)], .15, 5), 1))

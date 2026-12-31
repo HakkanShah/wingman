@@ -35,9 +35,13 @@ class Flyer {
 class Mind(private val lively: Boolean = true, private val random: Random = Random.Default) {
     enum class Mood { CALM, PLAYFUL, PURRING, SULKING, DIZZY, DOZING, OFF }
     enum class Feel { TICK, SOFT, FIRM }
+    /** In the order of the files w_*.ogg, see video/sounds.py. */
+    enum class Say { BOOP, GIGGLE, WHIRL, PURR, CROUCH, LEAP, HUFF, DIZZY, WAKE, SIGH }
 
     /** Asks for a touch of vibration. */
     var feel: (Feel) -> Unit = {}
+    /** Asks for a sound, at a pitch around 1. Only ever in answer to a touch: on its own it keeps quiet. */
+    var say: (Say, Float) -> Unit = { _, _ -> }
 
     // -- The body. Angles in radians, lengths in units of the mark, which is about 100 wide.
     val turn = Spring(26f, 5.6f, REST); val tilt = Spring(45f, 8f, TILT); val roll = Spring(60f, 7f)
@@ -75,6 +79,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
     private var strokes = 0
     private var purrUntil = -1f
     private var purrTick = 0f
+    private var purrSound = 0f
     private var half = 0
     private var leanX = 0f
     private var leanY = 0f
@@ -87,6 +92,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
             if (!lively) { life = if (on) 1f else 0f; pose(); springs.forEach(Spring::rest); return }
             touchedAt = time; sulkUntil = -1f; dizzyUntil = -1f; purrUntil = -1f; poked = 0f; later.clear()
             // Up with a stretch and a leap, down with a sigh.
+            say(if (on) Say.WAKE else Say.SIGH, 1f)
             if (on) { squash.speed += 2.2f; after(.18f) { leap(.75f) } } else { squash.speed += 1.6f; part(-3f) }
         }
 
@@ -153,9 +159,12 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         held = false
         turn.speed = turn.speed.coerceIn(-24f, 24f)
         val front = ((turn.v + turn.speed * .32f - REST) / FULL).roundToInt()
-        wound += abs(front - turns)
+        val spun = abs(front - turns)
+        wound += spun
         turns = front
-        if (awake && wound > 6f) { wound = 0f; after(1.1f) { dizzyUntil = time + 2.6f } }
+        // The harder the push, the higher it whirls.
+        if (awake && spun > 0) say(Say.WHIRL, (.85f + spun * .13f).coerceAtMost(1.5f))
+        if (awake && wound > 6f) { wound = 0f; after(1.1f) { dizzyUntil = time + 2.6f; say(Say.DIZZY, 1f) } }
         pose()
     }
 
@@ -166,16 +175,19 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         val other = if (onWing) lead else wing
         val away = if (side > 0) -1f else 1f
         // Asleep it only stirs.
-        if (!awake) { me.lean.speed += away * 1.6f; squash.speed += .7f; feel(Feel.TICK); return }
-        if (mood == Mood.DOZING) { startle(); touchedAt = time; return }
+        if (!awake) { me.lean.speed += away * 1.6f; squash.speed += .7f; feel(Feel.TICK); say(Say.BOOP, .7f); return }
+        if (mood == Mood.DOZING) { startle(); say(Say.WAKE, 1.1f); touchedAt = time; return }
         touchedAt = time
-        if (mood == Mood.SULKING) { roll.speed += away * 3f; sulkUntil = maxOf(sulkUntil, time + 1.4f); feel(Feel.TICK); return }
+        if (mood == Mood.SULKING) { roll.speed += away * 3f; sulkUntil = maxOf(sulkUntil, time + 1.4f); feel(Feel.TICK); say(Say.HUFF, .92f); return }
         poked += 1f
         if (poked > 5.5f) { sulk(); return }
         joy = (joy + .3f).coerceAtMost(1f)
         // First the one that was touched gives way, then they make a game of it.
         me.x.speed += away * 90f; me.z.speed -= 130f; me.lean.speed += away * 3f; squash.speed += 1.5f
         feel(Feel.SOFT)
+        // The red one has the higher voice, and no two sound quite the same.
+        val pitch = (if (onWing) 1.1f else .94f) + random.nextFloat() * .1f
+        say(if (trick % 3 == 1) Say.GIGGLE else Say.BOOP, pitch)
         when (trick++ % 3) {
             0 -> { flip(me, away); after(.16f) { other.y.speed += 90f; other.lean.speed -= away * 2.5f } }
             1 -> { flip(wing, 1f); wing.y.speed += 110f; after(.14f) { flip(lead, 1f); lead.y.speed += 110f } }
@@ -185,7 +197,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
     }
 
     /** The finger stays on it: it crouches, more and more eager. */
-    fun hold() { if (lively && awake && mood != Mood.SULKING) { holding = true; charge = 0f; touchedAt = time } }
+    fun hold() { if (lively && awake && mood != Mood.SULKING) { holding = true; charge = 0f; touchedAt = time; say(Say.CROUCH, 1f) } }
 
     fun letGo() {
         if (!holding) return
@@ -193,7 +205,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         val c = charge
         charge = 0f; tremble = 0f
         touchedAt = time
-        if (awake) leap(.35f + c * .85f)
+        if (awake) { leap(.35f + c * .85f); say(Say.LEAP, .85f + c * .25f) }
         joy = (joy + c * .6f).coerceAtMost(1f)
         pose()
     }
@@ -215,6 +227,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
     private fun startle() { hop.speed += 95f; squash.speed -= 2.4f; part(7f); joy = .3f; feel(Feel.SOFT) }
     private fun sulk() {
         poked = 0f; joy = 0f; later.clear()
+        say(Say.HUFF, 1f)
         // A shake of the head, then its back.
         for (i in 0..3) after(i * .11f) { turn.speed += if (i % 2 == 0) 9f else -9f; feel(Feel.TICK) }
         after(.5f) { sulkUntil = time + 3f }
@@ -282,6 +295,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         val now = mood
         if (lively && time > idleAt && !held && !holding && now == Mood.CALM && time > lookUntil) idle()
         if (now == Mood.PURRING && time > purrTick) { purrTick = time + .09f; feel(Feel.TICK) }
+        if (now == Mood.PURRING && held && time > purrSound) { purrSound = time + .42f; say(Say.PURR, .95f + joy * .15f) }
         // Small steps, so that a slow phone gets the same movement as a fast one.
         repeat(5) {
             pose()

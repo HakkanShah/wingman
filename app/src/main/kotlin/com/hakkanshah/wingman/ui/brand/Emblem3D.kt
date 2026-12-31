@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.hakkanshah.wingman.R
+import com.hakkanshah.wingman.overlay.SoundPlayer
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import kotlin.math.abs
 
@@ -71,7 +73,7 @@ private var seenAt = 0L
  * still scrolls the page. [news] is anything that changes when a message comes in.
  */
 @Composable
-fun Emblem3D(awake: Boolean, haptics: Boolean, attention: Attention, news: Any?, modifier: Modifier = Modifier) {
+fun Emblem3D(awake: Boolean, haptics: Boolean, sounds: Boolean, attention: Attention, news: Any?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val dark = LocalWing.current.dark
     val touch = LocalHapticFeedback.current
@@ -87,6 +89,14 @@ fun Emblem3D(awake: Boolean, haptics: Boolean, attention: Attention, news: Any?,
                 if (buzz) touch.performHapticFeedback(when (f) { Mind.Feel.TICK -> HapticFeedbackType.SegmentFrequentTick; Mind.Feel.SOFT -> HapticFeedbackType.ContextClick; Mind.Feel.FIRM -> HapticFeedbackType.LongPress })
             }
         }
+    }
+    // Not read into memory at all when sounds are off.
+    DisposableEffect(view, sounds) {
+        val player = if (sounds) SoundPlayer(context.applicationContext, voice) else null
+        // What it was in the middle of is cut short by what it does next, as a voice would be.
+        var last = 0
+        view.mind.say = { what, pitch -> player?.let { it.stop(last); last = it.play(what.ordinal, pitch) } }
+        onDispose { view.mind.say = { _, _ -> }; player?.release() }
     }
     LifecycleResumeEffect(view) {
         view.resume()
@@ -144,3 +154,6 @@ private suspend fun PointerInputScope.play(view: MarkView) = awaitEachGesture {
 }
 
 private const val HOLD = 320L
+
+/** In the order of [Mind.Say]. */
+private val voice = listOf(R.raw.w_boop, R.raw.w_giggle, R.raw.w_whirl, R.raw.w_purr, R.raw.w_crouch, R.raw.w_leap, R.raw.w_huff, R.raw.w_dizzy, R.raw.w_wake, R.raw.w_sigh)

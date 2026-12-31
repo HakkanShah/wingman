@@ -52,6 +52,13 @@ class MindTest {
     @Test fun holdsStillWithAnimationsOff() {
         val m = Mind(lively = false); m.tap(true, 0f); m.live(2f); assertTrue(m.still); m.awake = false; assertTrue(m.still)
     }
+    @Test fun speaksOnlyWhenSpokenTo() {
+        val said = mutableListOf<Mind.Say>()
+        val m = Mind(random = Random(1)); m.say = { what, pitch -> said += what; assertTrue("$pitch", pitch in .5f..2f) }
+        m.arrive(); m.live(60f); m.greet(); m.news(); m.live(3f); assertTrue("$said", said.isEmpty())
+        m.tap(true, .5f); m.live(2f); m.hold(); m.live(1f); m.letGo(); m.live(3f)
+        assertEquals(listOf(Mind.Say.BOOP, Mind.Say.CROUCH, Mind.Say.LEAP), said)
+    }
     /** Whatever is done to it in whatever order, it stays in one piece and in the picture. */
     @Test fun survivesAnything() {
         val r = Random(7); val m = Mind(random = Random(3)); m.arrive()
