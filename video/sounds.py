@@ -82,22 +82,10 @@ sound('w_wake', .50, .19, (0, voice(.17, [(0, 72), (1, 79)]), .8), (.15, voice(.
 sound('w_sigh', .60, .14, (0, voice(.57, [(0, 77), (.25, 78), (1, 65)], .15, 5), 1))
 
 
-def wee(d, notes):
-    """The one word it has: "weeee". The same voice, but with a mouth: every overtone is as loud as the mouth lets it
-    through, and the mouth goes from the round w to a wide e."""
-    t = T(d); at, m = zip(*notes); glide = np.interp(t, np.array(at) * d, m); k = np.hanning(int(.07 * SR)); k /= k.sum()
-    glide = np.convolve(np.pad(glide, len(k), 'edge'), k, 'same')[len(k):-len(k)]
-    f = 440 * 2 ** ((glide + .35 * np.sin(2 * np.pi * 6.5 * t) * np.minimum(1, t / .4) - 69) / 12); w = 2 * np.pi * np.cumsum(f) / SR
-    mouth = np.clip((t - .05) / .13, 0, 1); mouth = mouth * mouth * (3 - 2 * mouth); x = np.zeros(len(t))
-    second, third = 750 + 1950 * mouth, 2300 + 1000 * mouth
-    for n in range(1, 9):
-        h = n * f; through = 1 / (1 + ((h - 420) / 260) ** 2) + (.25 + .3 * mouth) / (1 + ((h - second) / 330) ** 2) + .22 * mouth / (1 + ((h - third) / 380) ** 2)
-        x += np.sin(n * w) * through * np.clip((5200 - h) / 1200, 0, 1)
-    return x * (.35 + .65 * mouth) * np.sin(np.pi / 2 * np.minimum(1, t / .03)) ** 2 * np.sin(np.pi / 2 * np.minimum(1, (d - t) / (d * .4))) ** 2
+# Swiped into a spin, "wee!": short, light and only ever upwards, with a small laugh at the end. A long glide down, or
+# one that shakes, sounds like a ghost.
+sound('w_wee', .74, .16, (0, voice(.34, [(0, 76), (.5, 86), (1, 88)]), 1), (.31, voice(.12, [(0, 84), (.4, 88), (1, 86)]), .6), (.42, voice(.12, [(0, 86), (.4, 91), (1, 88)]), .65), (.53, voice(.14, [(0, 88), (.4, 93), (1, 91)]), .5))
 
-
-# Swiped into a spin: up with joy, a while at the top, and down again as it slows.
-sound('w_wee', 1.15, .20, (0, wee(1.12, [(0, 69), (.28, 79), (.55, 80), (1, 72)]), 1))
 
 def opening():
     """The opening shot, 2.8 seconds, in stereo and in time with Opening.kt: they wind around each other and rise,

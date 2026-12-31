@@ -39,7 +39,7 @@ Debug builds are not debuggable, because Android runs debuggable Compose apps mu
 
 ## Website and video
 
-`docs/` is the website, plain files that GitHub Pages serves from the `main` branch. The download buttons always lead to the latest release. `video/` holds the product video as code: serve the repository with any local web server and open `video/scene.html` to watch it live, or run `video/render.sh` to make the two video files again, music included. That needs Node with Playwright, ffmpeg, fluidsynth, the FluidR3 soundfont (`fluid-soundfont-gm`, MIT licence, by Frank Wen) and the Python packages numpy, scipy, mido and pedalboard. The music was made for this video by `video/music.py`.
+`docs/` is the website, plain files that GitHub Pages serves from the `main` branch. The download buttons always lead to the latest release. Run `python3 stamp-site.py` before you commit a change there, so that browsers do not mix the new page with old files they kept. `video/` holds the product video as code: serve the repository with any local web server and open `video/scene.html` to watch it live, or run `video/render.sh` to make the two video files again, music included. That needs Node with Playwright, ffmpeg, fluidsynth, the FluidR3 soundfont (`fluid-soundfont-gm`, MIT licence, by Frank Wen) and the Python packages numpy, scipy, mido and pedalboard. The music was made for this video by `video/music.py`.
 
 ## Documents
 

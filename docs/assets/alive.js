@@ -8,7 +8,7 @@
   const say = t => { if (mood.textContent !== t) mood.textContent = t; };
 
   /* The sounds of the app, all in one small file. A browser lets a page make a sound only from a tap on, so the player is made then. */
-  const CUES = { boop: [0.12, 0.197], giggle: [0.437, 0.517], huff: [1.075, 0.46], whirl: [1.655, 0.617], dizzy: [2.392, 0.947], sigh: [3.459, 0.597], wee: [4.18, 1.15] }; let file = null, player = null, sounds = null, swipes = [];
+  const CUES = { boop: [0.12, 0.197], giggle: [0.437, 0.517], huff: [1.075, 0.46], whirl: [1.655, 0.617], dizzy: [2.392, 0.947], sigh: [3.459, 0.597], wee: [4.18, 0.74] }; let file = null, player = null, sounds = null, swipes = [];
   const play = (name, pitch = 1, wait = 0) => {
     if (!file) return; try { player ||= new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } if (player.state !== 'running') player.resume();
     sounds ||= file.then(b => player.decodeAudioData(b)); const asked = performance.now();
@@ -43,17 +43,17 @@
   box.addEventListener('pointerdown', e => { drag = { x: e.clientX, at: e.clientX, t: performance.now(), v: 0, moved: false }; box.setPointerCapture(e.pointerId); squash.s += 1.2; wake(); });
   box.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.at, t = performance.now(), dt = Math.max(4, t - drag.t) / 1000; drag.at = e.clientX; drag.t = t; if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true; if (drag.moved) { const turn = dx / box.clientWidth * 5; yaw.v += turn; yaw.goal = yaw.v; yaw.s = 0; drag.v = drag.v * .5 + turn / dt * .5; } });
   const letGo = () => { if (drag?.moved) { yaw.s = clamp(drag.v * 1.6, -34, 34); if (Math.abs(yaw.s) > 9) {
-    hop.s += 60; play('wee', clamp(.84 + Math.abs(yaw.s) * .009, .92, 1.15)); swipes = [...swipes.filter(t => clock - t < 5), clock];
-    if (swipes.length > 3) { swipes = []; roll.s += 5; say('Dizzy now'); play('dizzy', 1, .9); } else say('Wheee');
+    hop.s += 60; play('wee', clamp(.88 + Math.abs(yaw.s) * .005, .92, 1.05)); swipes = [...swipes.filter(t => clock - t < 5), clock];
+    if (swipes.length > 3) { swipes = []; roll.s += 5; say('Dizzy now'); play('dizzy', 1, .7); } else say('Wheee');
   } } drag = null; };
   box.addEventListener('pointerup', letGo); box.addEventListener('pointercancel', letGo);
   box.addEventListener('click', e => { const r = box.getBoundingClientRect(); if (box.swiped) { box.swiped = false; return; } poke(e.detail ? e.clientX > r.left + r.width / 2 : Math.random() > .5); wake(); });
   box.addEventListener('pointerup', () => 0); box.addEventListener('pointermove', () => { if (drag?.moved) box.swiped = true; }); box.addEventListener('pointerdown', () => { box.swiped = false; });
 
-  const start = () => fetch('assets/mark.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => {
+  const start = () => fetch('assets/mark.bin?v=4bade651').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => {
     const fit = () => { const k = Math.min(devicePixelRatio || 1, 2); mark.size(Math.round(canvas.clientWidth * k), Math.round(canvas.clientHeight * k)); wake(400); };
     mark = new Mark3D(canvas, b); addEventListener('resize', fit); fit(); yaw.v = REST - 1.6; behind.v = REST - 2.1; hop.s = 60; wake(); requestAnimationFrame(() => box.classList.add('on'));
-    if (!navigator.connection?.saveData) (window.requestIdleCallback || setTimeout)(() => { file = fetch('assets/w-sounds.mp3').then(r => r.arrayBuffer()); file.catch(() => {}); });
+    if (!navigator.connection?.saveData) (window.requestIdleCallback || setTimeout)(() => { file = fetch('assets/w-sounds.mp3?v=2a4a1785').then(r => r.arrayBuffer()); file.catch(() => {}); });
     canvas.addEventListener('webglcontextlost', () => { mark = null; box.classList.remove('on'); });
     new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) wake(); }).observe(box);
   }).catch(() => { mood.textContent = ''; });

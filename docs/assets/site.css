@@ -102,11 +102,14 @@ footer a { font-weight: 600; text-underline-offset: .25rem; } footer .links { di
   .hero .lead { margin: 1.5rem 0 1.875rem; } .apps { margin-top: 2.25rem; } .try, .real { gap: 2.75rem; } .notes { order: -1; } .real dl { margin-bottom: 0; } .real dd:last-child { margin-bottom: 0; }
   .where { grid-template-columns: 1fr; } .privacy, .styles { padding-left: 1.5rem; padding-right: 1.5rem; } .styles .shots { display: none; }
 }
+@media (min-width: 601px) and (max-width: 900px) { #play { font-size: clamp(.8125rem, 2.1vw, 1.125rem); gap: .5rem; padding: clamp(.6rem, 1.7vw, .95rem) 1.4rem clamp(.6rem, 1.7vw, .95rem) 1.05rem; } #play svg { width: 1.1rem; } }
 @media (max-width: 600px) {
   .act { gap: 1.125rem; } .act .get { width: 100%; } .links { justify-content: space-between; } .act .get, .install .get, .last .get { display: block; text-align: center; } .fine br { display: none; } .fine br + span::before { content: ". "; }
   .apps { flex-wrap: nowrap; justify-content: space-between; gap: .625rem; font-size: .9062rem; } .apps li { flex-direction: column; align-items: flex-start; gap: .5625rem; } .apps img { width: 2.125rem; height: 2.125rem; }
   .video h2 { text-align: left; margin-bottom: 1.875rem; } .reel video { aspect-ratio: 9 / 16; } #play { bottom: 1.375rem; } .list button { padding: .8125rem 1rem; font-size: 1rem; }
   ol li { grid-template-columns: 2.75rem 1fr; } ol li::before { font-size: 2.125rem; } footer { display: grid; gap: 1.375rem; }
 }
-@media (max-width: 350px) { .top { gap: 2px; padding-left: 1rem; } .top .get.small { padding: .8125rem .9375rem; } .brand img { width: 7rem; height: auto; } h1 { font-size: 2.625rem; } }
+/* The bar on small phones: everything in it gets a little smaller with the screen, so that all of it fits down to 280. */
+@media (max-width: 430px) { .top { gap: 0; padding-left: clamp(.8rem, 5vw, 1.375rem); } .brand img { width: clamp(5.1rem, calc(42vw - 2.25rem), 8.625rem); } .top .get.small { font-size: clamp(.875rem, 4.4vw, 1rem); padding: .875rem clamp(.75rem, 5vw, 1.375rem); } }
+@media (max-width: 350px) { #theme { width: 2.5rem; } .side { gap: 0; } h1 { font-size: 2.625rem; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { animation: none !important; transition: none !important; } }
