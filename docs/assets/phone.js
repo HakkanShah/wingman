@@ -1,6 +1,6 @@
 /*
  * The Wingman button in a small chat. It follows the shapes and springs of the app (ReplyLine.kt), and runs on a
- * clock that is handed to it: real time on the landing page, frame by frame in the film.
+ * clock that is handed to it: real time on the landing page, frame by frame in the video.
  */
 (() => {
   const R = 28, WIDTH = 360, ROW = 40, WHEEL = { w: 196, h: 144 }, BUTTON = { w: 56, h: 56 }, EDGE = 352;
@@ -74,13 +74,13 @@
           <div class="ph-dots"><i></i><i></i><i></i></div>
           <div class="ph-wheel"><div class="ph-lens"></div>${MODES.map(m => `<span>${m.label}</span>`).join('')}</div>
           <div class="ph-tools"><button type="button" data-do="others" aria-label="Other replies" tabindex="-1">${icon('M20 11A8 8 0 1 0 18.2 17M20 5v6h-6')}</button><button type="button" data-do="pen" aria-label="Say what you want" tabindex="-1">${icon('M5 19l1-4.2L16.5 4.3a1.5 1.5 0 0 1 2.1 0l1.1 1.1a1.5 1.5 0 0 1 0 2.1L9.2 18z')}</button><button type="button" data-do="close" aria-label="Close" tabindex="-1">${icon('M6 6l12 12M18 6L6 18')}</button></div>
-          <button class="ph-w" type="button" aria-label="Wingman, suggest a reply"><svg viewBox="0 0 118.3 88" aria-hidden="true">${MARK}</svg></button>
+          <button class="ph-w" type="button" aria-label="Wingman, suggest a reply"><i class="ph-solid"></i></button>
           <div class="ph-keys" aria-hidden="true">${['qwertyuiop', 'asdfghjkl', '<zxcvbnm>', ', .'].map((r, i) => `<div>${[...r].map(c => `<i data-c="${c}">${c === '<' ? '' : c === '>' ? '' : c}</i>`).join('')}</div>`).join('')}</div>
           <div class="ph-panes"></div><i class="ph-home"></i>
           <div class="ph-finger"></div>
         </div><div class="ph-glare"></div></div>`;
       const q = s => root.querySelector(s);
-      this.el = { chat: q('.ph-chat'), text: q('.ph-text'), hint: q('.ph-hint'), caret: q('.ph-caret'), send: q('.ph-send'), writing: q('.ph-writing'), reply: q('.ph-reply'), dots: q('.ph-dots'), wheel: q('.ph-wheel'), lens: q('.ph-lens'), tools: q('.ph-tools'), w: q('.ph-w'), finger: q('.ph-finger'), glint: q('.glint'), glass: q('.ph-glass'), box: q('.ph-box'), keys: q('.ph-keys'), panes: q('.ph-panes'), glare: q('.ph-glare'), back: q('.ph-back') };
+      this.el = { chat: q('.ph-chat'), text: q('.ph-text'), hint: q('.ph-hint'), caret: q('.ph-caret'), send: q('.ph-send'), writing: q('.ph-writing'), reply: q('.ph-reply'), dots: q('.ph-dots'), wheel: q('.ph-wheel'), lens: q('.ph-lens'), tools: q('.ph-tools'), w: q('.ph-w'), solid: q('.ph-solid'), finger: q('.ph-finger'), glint: q('.glint'), glass: q('.ph-glass'), box: q('.ph-box'), keys: q('.ph-keys'), panes: q('.ph-panes'), glare: q('.ph-glare'), back: q('.ph-back') };
       this.kb = [0, 0, -9]; this.keyAt = {};
       this.paths = [...root.querySelectorAll('.ph-glass path')]; this.words = [...this.el.reply.children];
       this.rows = [...this.el.wheel.querySelectorAll('span')]; this.dots = [...this.el.dots.children];
@@ -196,6 +196,9 @@
       // The W stays put while the glass flows out of it.
       const press = t - this.pressed, squeeze = press < .09 ? 1 - press / .09 * .1 : .9 + .1 * spring(press - .09, .4, 420);
       e.w.style.transform = `scale(${this.pressed < 0 ? 1 : squeeze})`; e.w.style.opacity = this.kind === 'wheel' ? 1 - words : this.from.kind === 'wheel' ? words : 1;
+      // It turns once around itself when tapped, picture by picture.
+      const at = this.pressed < 0 ? 0 : ((Math.round(spring(press, .5, 42) * 48) % 48) + 48) % 48;
+      if (at !== this.side) { this.side = at; e.solid.style.backgroundPosition = `${at % 8 / 7 * 100}% ${(at >> 3) / 5 * 100}%`; }
       e.w.style.pointerEvents = this.kind === 'wheel' ? 'none' : '';
 
       const up = lerp(this.kb[0], this.kb[1], ease((t - this.kb[2]) / .3));

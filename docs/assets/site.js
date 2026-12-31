@@ -13,7 +13,7 @@
 
   /* The chat you can try */
   const room = el => el.parentNode.clientWidth / 384;
-  const fit = () => { const k = Math.min(.94, innerWidth > 900 ? Math.max(.7, (innerHeight - 170) / 804) : 1); $('#demo').style.setProperty('--scale', Math.min(k, room($('#demo'))).toFixed(3)); };
+  const fit = () => { const k = Math.min(.94, innerWidth > 900 ? Math.max(.72, (innerHeight - 130) / 804) : 1); $('#demo').style.setProperty('--scale', Math.min(k, room($('#demo'))).toFixed(3)); };
   fit(); let wide = innerWidth; addEventListener('resize', () => { if (innerWidth > 900 || innerWidth !== wide) { wide = innerWidth; fit(); } });
   const phone = new Phone($('#demo')), e = phone.el, hint = t => { if ($('#hint').textContent !== t) $('#hint').textContent = t; };
   const QUESTION = 'dinner at 8 tonight? that new place', now = () => performance.now() / 1000;
@@ -70,22 +70,29 @@
   let nudges = 0;
   if (!still) { const nudge = setInterval(() => { if (touched || nudges > 5) return clearInterval(nudge); if (visible && !document.hidden) { nudges++; phone.tick(now()); phone.press(); wake(.7); } }, 4000); }
 
-  /* What it remembers, on a second phone. It is made when you get close and fills in when you get there. */
+  /* Two more phones, that only show a page of the app. They are made when you get close. */
+  const shown = (box, beside) => { const el = $(box + ' .phone'); el.style.setProperty('--scale', Math.min(.9, beside / 384).toFixed(3)); const p = new Phone(el), pages = wingmanPanes(p); el.inert = true; p.tick(0); return { el, pages }; };
   near($('#know'), () => {
-    const el = $('#know .phone'); el.style.setProperty('--scale', Math.min(.9, $('.notes').clientWidth / 384).toFixed(3));
-    const second = new Phone(el), page = wingmanPanes(second); el.inert = true; second.tick(0); page(0, still ? 9 : 0); if (still) return;
-    near(el, () => { const t0 = now(), run = () => { const t = now() - t0; page(0, t); if (t < 2.4) requestAnimationFrame(run); }; run(); }, '-30% 0px');
+    const { el, pages } = shown('#know', $('.notes').clientWidth); pages.memory(true, still ? 9 : 0); if (still) return;
+    near(el, () => { const t0 = now(), run = () => { const t = now() - t0; pages.memory(true, t); if (t < 3) requestAnimationFrame(run); }; run(); }, '-30% 0px');
   });
 
-  /* One message, nine answers */
-  const answer = $('#answer'), list = $('#list');
-  const choose = i => { [...list.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); answer.textContent = WingmanModes[i].replies[0]; answer.classList.remove('in'); void answer.offsetWidth; answer.classList.add('in'); };
-  WingmanModes.forEach((m, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = m.label; b.addEventListener('click', () => choose(i)); if (matchMedia('(hover: hover)').matches) b.addEventListener('pointerenter', () => choose(i)); list.append(b); });
-  choose(3);
+  /* Nine styles: the panel and the phone in it take the colour, as in the app. */
+  const answer = $('#answer'), list = $('#list'), panel = $('.styles'), flood = $('.flood'); let style = null, chosen = 3, at = 3, sliding = false;
+  const slide = () => { at += (chosen - at) * .2; if (Math.abs(chosen - at) < .004) at = chosen; style.style(true, at); if (at !== chosen) requestAnimationFrame(slide); else sliding = false; };
+  const choose = (i, ev) => {
+    const tone = WingmanTones[i], first = !ev, r = panel.getBoundingClientRect(); if (ev && i === chosen) return;
+    if (ev) { const b = ev.currentTarget.getBoundingClientRect(); flood.style.setProperty('--x', b.left + b.width / 2 - r.left + 'px'); flood.style.setProperty('--y', b.top + b.height / 2 - r.top + 'px'); panel.style.setProperty('--was', WingmanTones[chosen].color); }
+    chosen = i; panel.style.setProperty('--now', tone.color); panel.style.setProperty('--on', tone.ink); [...list.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); answer.textContent = tone.reply; if (first) return;
+    for (const [el, name] of [[flood, 'go'], [answer, 'in']]) { el.classList.remove(name); void el.offsetWidth; el.classList.add(name); }
+    if (style) { if (still) { at = chosen; style.style(true, at); } else if (!sliding) { sliding = true; slide(); } }
+  };
+  WingmanTones.forEach((m, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = m.name; b.addEventListener('click', ev => choose(i, ev)); list.append(b); });
+  choose(3); if (innerWidth > 900) near($('#look'), () => { style = shown('#look', $('#look').clientWidth || 384).pages; at = chosen; style.style(true, at); });
 
-  /* The film: upright on phones, wide elsewhere */
-  const reel = $('#reel'), film = matchMedia('(max-width: 600px)').matches ? 'tall' : 'wide';
-  near(reel, () => { reel.poster = `assets/film-${film}.webp`; }); reel.src = `assets/wingman-${film}.mp4`;
+  /* The video: upright on phones, wide elsewhere */
+  const reel = $('#reel'), shape = matchMedia('(max-width: 600px)').matches ? 'tall' : 'wide';
+  near(reel, () => { reel.poster = `assets/poster-${shape}.webp`; }); reel.src = `assets/video-${shape}.mp4`;
   $('#play').addEventListener('click', () => reel.play());
   reel.addEventListener('play', () => { reel.controls = true; reel.parentNode.classList.add('playing'); });
   reel.addEventListener('ended', () => { reel.controls = false; reel.parentNode.classList.remove('playing'); reel.load(); });

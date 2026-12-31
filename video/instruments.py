@@ -1,4 +1,4 @@
-"""What the film (music.py) and the app (sounds.py) are played on, so that both sound the same. Nothing but sums."""
+"""What the sounds of the app (sounds.py) are played on. Nothing but sums."""
 import numpy as np
 
 SR = 48000

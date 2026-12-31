@@ -6,7 +6,7 @@ An Android app that helps you answer messages. It remembers your chats on your p
 - Bring your own key: Groq, Google Gemini, OpenRouter, Cloudflare Workers AI, or any OpenAI-compatible server.
 - No account, no server of ours, no analytics.
 
-[Website and film](https://hakkanshah.github.io/wingman/) · [Download](https://github.com/HakkanShah/wingman/releases/latest)
+[Website and video](https://hakkanshah.github.io/wingman/) · [Download](https://github.com/HakkanShah/wingman/releases/latest)
 
 ## Install
 
@@ -37,9 +37,9 @@ The APK is written to `app/build/outputs/apk/debug/`. The app tests run on a dev
 
 Debug builds are not debuggable, because Android runs debuggable Compose apps much slower. Add `-Pdebugger` when you need to attach a debugger. They are signed with the debug key of the machine that built them. An APK from another machine will not install over it; uninstall first, which deletes Wingman's data.
 
-## Website and film
+## Website and video
 
-`docs/` is the website, plain files that GitHub Pages serves from the `main` branch. The download buttons always lead to the latest release. `video/` holds the film as code: open `video/film.html` to watch it live, or run `video/render.sh` to make the two video files again, music included.
+`docs/` is the website, plain files that GitHub Pages serves from the `main` branch. The download buttons always lead to the latest release. `video/` holds the product video as code: serve the repository with any local web server and open `video/scene.html` to watch it live, or run `video/render.sh` to make the two video files again, music included. That needs Node with Playwright, ffmpeg, fluidsynth, the FluidR3 soundfont (`fluid-soundfont-gm`, MIT licence, by Frank Wen) and the Python packages numpy, scipy, mido and pedalboard. The music was made for this video by `video/music.py`.
 
 ## Documents
 

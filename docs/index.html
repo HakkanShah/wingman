@@ -13,27 +13,28 @@
 <meta property="og:image" content="https://hakkanshah.github.io/wingman/assets/share.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#e8e8eb">
-<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="assets/icon.png" type="image/png"><link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="preload" href="assets/archivo-semibold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/archivo-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/w-night.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="stylesheet" href="assets/phone.css">
 <link rel="stylesheet" href="assets/site.css">
-<script defer src="assets/phone.js"></script><script defer src="assets/panes.js"></script><script defer src="assets/site.js"></script>
+<script defer src="assets/phone.js"></script><script defer src="assets/panes.js"></script><script defer src="assets/mark.js"></script><script defer src="assets/alive.js"></script><script defer src="assets/site.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <a href="#main" class="brand" aria-label="Wingman, back to top"><img src="assets/wordmark-dark.svg" alt="Wingman" width="138" height="18"></a>
-  <nav aria-label="Sections"><a href="#film">Film</a><a href="#modes">Modes</a><a href="#privacy">Privacy</a><a href="#install">Install</a></nav>
+  <a href="#main" class="brand" aria-label="Wingman, back to top"><img src="assets/wordmark-light.svg" alt="Wingman" width="138" height="18"></a>
+  <nav aria-label="Sections"><a href="#video">Video</a><a href="#styles">Styles</a><a href="#privacy">Privacy</a><a href="#install">Install</a></nav>
   <a class="get small" data-download href="https://github.com/HakkanShah/wingman/releases/latest">Download</a>
 </header>
 
 <main id="main">
   <section class="hero">
     <div class="words">
-      <h1>Stuck on a reply? Tap the&nbsp;<span class="w"><span class="sr">W</span><svg viewBox="0 0 118.3 88" aria-hidden="true"><path class="lead" d="M36.45,50.48 Q33.24,58.67 31.01,50.16 L24.72,26.11 Q22.49,17.60 13.98,19.82 L8.51,21.25 Q0.00,23.47 2.55,31.89 L17.01,79.58 Q19.56,88.00 28.36,88.00 L34.22,88.00 Q43.02,88.00 46.13,79.77 L50.56,68.07 Q53.67,59.84 51.12,51.42 L47.11,38.18 Q44.56,29.76 41.35,37.95 Z"/><path class="wing" d="M47.53,24.06 Q44.98,15.64 53.50,13.42 L58.95,12.00 Q67.47,9.78 69.70,18.29 L75.99,42.33 Q78.22,50.84 81.43,42.65 L92.61,14.06 Q95.82,5.87 104.33,3.65 L109.80,2.22 Q118.31,0.00 115.20,8.23 L91.11,71.95 Q88.00,80.18 79.20,80.18 L73.33,80.18 Q64.53,80.18 61.98,71.76 Z"/></svg></span></h1>
-      <p class="lead">Wingman reads the chat you have open and hands you a reply that sounds like you. Pick one, change it if you like, and press send yourself.</p>
+      <h1>Stuck on a reply? Tap the&nbsp;W</h1>
+      <p class="lead">Wingman reads the chat you have open and hands you a reply that sounds like you. Pick one, change it if you like, and press send.</p>
       <div class="act">
         <a class="get" data-download href="https://github.com/HakkanShah/wingman/releases/latest">Download for Android</a>
         <p class="fine"><span data-version>Latest version</span><br><span>Android 10 or later</span></p>
@@ -44,34 +45,42 @@
         <li><img src="assets/telegram.svg" alt="" width="30" height="30">Telegram</li>
       </ul>
     </div>
-    <div class="try">
-      <div id="demo" class="phone"></div>
+    <div class="alive"><button id="alive" type="button" aria-label="The Wingman W. Poke it or swipe it"><img src="assets/w-night.webp" alt="" width="552" height="398" fetchpriority="high"><canvas aria-hidden="true"></canvas></button><p id="mood" aria-live="polite">It's alive. Poke it</p></div>
+  </section>
+
+  <section class="video" id="video">
+    <h2>Watch it work</h2>
+    <div class="reel"><video id="reel" playsinline preload="none" aria-label="Wingman in 44 seconds, with music and no speech"></video><button id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.2 1.3-1.9 2.3-1.3l9.6 6.3c1 .6 1 2 0 2.6l-9.6 6.3c-1 .7-2.3 0-2.3-1.2z"/></svg>Play with sound</button></div>
+  </section>
+
+  <section class="try" id="try">
+    <div class="how">
+      <h2>Try it right here</h2>
+      <p>This is how it feels in a chat. Tap the W, swipe the reply for another one, or hold the W to change the style.</p>
       <p id="hint" aria-live="polite">Go on, tap the W</p>
     </div>
+    <div id="demo" class="phone"></div>
   </section>
 
-  <section class="film" id="film">
-    <h2>Half a minute with Wingman</h2>
-    <div class="reel"><video id="reel" playsinline preload="none" aria-label="Wingman product film, 32 seconds, music only"></video><button id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.2 1.3-1.9 2.3-1.3l9.6 6.3c1 .6 1 2 0 2.6l-9.6 6.3c-1 .7-2.3 0-2.3-1.2z"/></svg>Play film</button></div>
-  </section>
-
-  <section class="modes" id="modes">
-    <div class="ask">
-      <h2>One message, nine ways to answer</h2>
-      <p>Hold the W and turn the wheel. Wingman remembers the mode you like for each chat.</p>
-      <div class="talk"><p class="said">dinner at 8 tonight? that new place</p><p class="answer" id="answer" aria-live="polite"></p></div>
+  <section class="styles" id="styles">
+    <div class="flood" aria-hidden="true"></div>
+    <div class="say">
+      <h2>Nine ways to say it</h2>
+      <p class="to">To “coming over for the match tonight?”</p>
+      <p class="answer" id="answer" aria-live="polite"></p>
+      <div class="list" id="list" role="group" aria-label="Styles"></div>
     </div>
-    <div class="list" id="list" role="group" aria-label="Modes"></div>
+    <div class="shots" id="look" aria-hidden="true"><div class="phone"></div></div>
   </section>
 
   <section class="real">
-    <div class="shots" id="know" role="img" aria-label="What Wingman remembers about one chat: she is vegetarian, you owe her for the movie tickets, she likes a window seat"><div class="phone"></div></div>
+    <div class="shots" id="know" role="img" aria-label="What Wingman remembers about one chat: she is vegetarian, you owe her for the movie tickets, she likes a window seat, you two joke about being late"><div class="phone"></div></div>
     <div class="notes">
       <h2>It learns how you talk</h2>
       <dl>
         <dt>Knows the chat</dt><dd>Plans, names and running jokes stay in a memory for that person alone. Read it, change it or delete it.</dd>
         <dt>Writes your way</dt><dd>Lowercase, Hinglish, slang or full sentences. It follows how you already write to them.</dd>
-        <dt>Stays out of the way</dt><dd>One small button. Drag it anywhere, or throw it to the bottom to hide it.</dd>
+        <dt>Stays out of the way</dt><dd>One small W. Drag it anywhere, or throw it to the bottom to hide it.</dd>
         <dt>Keeps itself fresh</dt><dd>New versions come from GitHub and can install by themselves.</dd>
       </dl>
     </div>
@@ -82,7 +91,7 @@
     <div class="where">
       <div><h3>Stays on your phone</h3><p>Your chat history, memories and API keys, all encrypted. Wingman has no server, no account and no analytics.</p></div>
       <div><h3>Leaves when you want a reply</h3><p>When you ask, or if you switch on automatic suggestions, recent messages and memory from that chat go to the AI provider you chose, with your own key. The app shows you the exact text. What the provider does with it depends on their terms.</p></div>
-      <div><h3>Never happens</h3><p>Wingman never sends a message you did not tap. It skips password fields and one-time codes, and only reads the apps you switch on.</p></div>
+      <div><h3>Never happens</h3><p>Wingman never sends a message without your tap. It skips password fields and one-time codes, and only reads the apps you switch on.</p></div>
     </div>
     <a class="more" href="https://github.com/HakkanShah/wingman/blob/main/PRIVACY.md">Read the full privacy page</a>
   </section>
