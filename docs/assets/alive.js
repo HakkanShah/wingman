@@ -85,7 +85,7 @@
 
   // -- The puppy. It comes with the first touch, or as soon as it is there.
   const after = (seconds, act) => later.push({ at: clock + seconds, act });
-  const change = () => { pokes = 0; stroked = 0; for (const h of halves) for (const s of Object.values(h)) s.goal = 0; hush = 0; pup.change(); wake(4000); };
+  const change = () => { pokes = 0; stroked = 0; for (const h of halves) for (const s of Object.values(h)) s.goal = 0; hush = 0; if (!pup.on) dispatchEvent(new Event('wingman-puppy')); pup.change(); wake(4000); };
   const happens = what => { const mine = clock - touched < 3; // what it does by itself it does quietly
     if (what === 'leap') { squash.s -= pup.on ? 6 : 2; if (mine) play('whirl', 1.1); } else { squash.s += pup.on ? 4.6 : 3.4; if (!pup.on) say('Touch the W'); else tell(); if (mine) play('giggle', 1.1); } };
   const jump = by => { hop.s = Math.min(430, hop.s + by); squash.s -= 2.6; pup.flap(14); after(.42, () => { squash.s += 2.6; pup.flap(-6); }); };
