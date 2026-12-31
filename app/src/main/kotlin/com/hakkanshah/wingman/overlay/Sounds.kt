@@ -35,7 +35,7 @@ class Sounds(context: Context, val style: SoundStyle) {
  * Plays short files at once. They are system sounds: they follow that volume, and because they never ask for audio
  * focus, music goes on underneath. Use from the main thread.
  */
-class SoundPlayer(context: Context, files: List<Int>) {
+class SoundPlayer(context: Context, files: List<Int>, private val onLoaded: () -> Unit = {}) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
@@ -49,6 +49,7 @@ class SoundPlayer(context: Context, files: List<Int>) {
     init {
         pool.setOnLoadCompleteListener { _, id, status ->
             if (status == 0) loaded += id
+            if (loaded.size == files.size) onLoaded()
             early?.takeIf { it.first == id }?.let { (_, rate, at) ->
                 early = null
                 if (status == 0 && SystemClock.uptimeMillis() - at < LATE_MS) start(id, rate)

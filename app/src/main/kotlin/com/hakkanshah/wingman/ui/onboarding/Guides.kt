@@ -242,14 +242,14 @@ private fun SettingsPage(title: String, rows: List<String>, lit: Int?, switchAt:
 }
 
 @Composable
-private fun AppTile(size: Dp) = Box(Modifier.size(size).clip(RoundedCornerShape(size * .28f)).background(Ink), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(size * .6f)) }
+private fun AppTile(size: Dp) = Box(Modifier.size(size).clip(RoundedCornerShape(size * .28f)).background(Ink), Alignment.Center) { Image(painterResource(R.drawable.w_front), null, Modifier.size(size * .74f)) }
 
 @Composable
 private fun ChatPage() {
     val c = LocalWing.current
     Box(Modifier.fillMaxSize().background(c.ground).padding(12.dp)) {
         Box(Modifier.clip(Soft.pill).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp)) { Mini("Running late?", c.text) }
-        Box(Modifier.align(Alignment.TopEnd).offset(y = 62.dp).size(46.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill), Alignment.Center) { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(25.dp)) }
+        Box(Modifier.align(Alignment.TopEnd).offset(y = 62.dp).size(46.dp).clip(Soft.pill).background(Ink).border(1.dp, c.muted, Soft.pill), Alignment.Center) { Image(painterResource(R.drawable.w_front), null, Modifier.size(32.dp)) }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).clip(Soft.pill).background(c.raised).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Mini("Message", c.muted) }
     }
 }

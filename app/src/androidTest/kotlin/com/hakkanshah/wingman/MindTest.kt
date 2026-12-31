@@ -1,8 +1,10 @@
 package com.hakkanshah.wingman
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hakkanshah.wingman.ui.brand.Glow
 import com.hakkanshah.wingman.ui.brand.Mind
 import com.hakkanshah.wingman.ui.brand.Mind.Mood
+import com.hakkanshah.wingman.ui.brand.Opening
 import kotlin.math.abs
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -51,6 +53,16 @@ class MindTest {
     }
     @Test fun holdsStillWithAnimationsOff() {
         val m = Mind(lively = false); m.tap(true, 0f); m.live(2f); assertTrue(m.still); m.awake = false; assertTrue(m.still)
+    }
+    @Test fun theOpeningJoinsThemAndLeavesThemWhole() {
+        val o = Opening(Mind(random = Random(1))); val m = o.mind
+        val glow = Glow(310f)
+        assertTrue("starts far away", m.lead.z.v < -400 && m.wing.z.v < -400)
+        var before = m.turn.v
+        while (!o.over) { o.step(1 / 60f); o.shine(glow); assertTrue("${glow.pieces}", glow.pieces < Glow.MAX); assertTrue(glow.corners.all { it.isFinite() }); assertTrue("jump at ${o.time}", abs(m.turn.v - before) < .5f); before = m.turn.v; for (f in listOf(m.lead, m.wing)) assertTrue(f.z.v < 200) }
+        assertEquals(1f, o.way, .001f)
+        for (f in listOf(m.lead, m.wing)) { assertTrue("${f.x.v}", abs(f.x.v) < 14); assertTrue("${f.y.v}", abs(f.y.v) < 3) }
+        m.live(4f); assertTrue(m.front() < 1.2)
     }
     @Test fun speaksOnlyWhenSpokenTo() {
         val said = mutableListOf<Mind.Say>()

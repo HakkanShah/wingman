@@ -385,7 +385,7 @@ private fun ButtonLine(s: PanelState, a: LineActions, right: Boolean, animate: B
 /** The W inside the glass. It opens the wheel. */
 @Composable
 private fun Mark(a: LineActions) = Box(Modifier.size(48.dp).clip(Soft.pill).combinedClickable(role = Role.Button, onClickLabel = "Change the mode", onLongClick = { a.modes(true) }, onClick = { a.modes(true) }), Alignment.Center) {
-    Image(painterResource(R.drawable.ic_mark), "Modes", Modifier.size(28.dp))
+    Image(painterResource(R.drawable.w_front), "Modes", Modifier.size(35.dp))
 }
 
 /**

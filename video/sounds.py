@@ -80,3 +80,44 @@ sound('w_huff', .44, .18, (0, voice(.14, [(0, 76), (1, 73)]), .9), (.16, voice(.
 sound('w_dizzy', .95, .15, (0, voice(.92, [(0, 84), (1, 69)], 1.6, 5.5), 1))
 sound('w_wake', .50, .19, (0, voice(.17, [(0, 72), (1, 79)]), .8), (.15, voice(.30, [(0, 79), (.4, 86), (1, 84)]), 1))
 sound('w_sigh', .60, .14, (0, voice(.57, [(0, 77), (.25, 78), (1, 65)], .15, 5), 1))
+
+
+def opening():
+    """The opening shot, 2.8 seconds, in stereo and in time with Opening.kt: they wind around each other and rise,
+    strike at 1.35, and leave at 2.1. The deep part of the blow is for headphones, the chord above it for the phone."""
+    LOCK, LEAVE = 1.35, 2.1; d = 3.3; t = T(d); left = np.zeros(len(t)); right = np.zeros(len(t))
+
+    def put(at, x, gain, pan=0.):
+        """[pan] from -1 to 1, one number or one for each moment."""
+        i = int(at * SR); n = min(len(x), len(t) - i); p = (np.broadcast_to(pan, len(x))[:n] + 1) * np.pi / 4
+        left[i:i + n] += x[:n] * gain * np.cos(p); right[i:i + n] += x[:n] * gain * np.sin(p)
+
+    # Two voices circle each other as the two flyers do, faster towards the end, and climb to the strike.
+    f = T(LOCK); p = f / LOCK; a = (1 - p) ** 1.5 * 9.5
+    for side, low in ((0, 50), (np.pi, 57)):
+        m = low + 19 * p ** 2.2 + .5 * np.sin(a + side)
+        w = 2 * np.pi * np.cumsum(440 * 2 ** ((m - 69) / 12)) / SR
+        near = .55 + .45 * np.sin(a + side)
+        x = (np.sin(w) + .5 * np.sin(2.003 * w) + .28 * np.sin(3.99 * w) * p + .12 * np.sin(6.02 * w) * p) * p ** 1.6 * near * np.minimum(1, (LOCK - f) / .03)
+        put(0, x, .34, .8 * np.cos(a + side))
+    # The blow.
+    b = T(.7); put(LOCK, np.sin(2 * np.pi * np.cumsum(46 + 120 * np.exp(-b * 26)) / SR) * np.exp(-b * 7) * np.minimum(1, b / .003), .85)
+    k = T(.12); put(LOCK, np.sin(2 * np.pi * np.cumsum(300 + 1500 * np.exp(-k * 70)) / SR) * np.exp(-k * 38) * np.minimum(1, k / .002), .5)
+    for i, (m, g) in enumerate([(62, .30), (69, .28), (74, .30), (78, .24), (81, .22), (86, .16)]):
+        put(LOCK + .004 * i, tone(m, 1.6, [(1, 1, 2.6), (2, .3, 4.5), (3.01, .10, 7)], .006), g, (-1) ** i * .35)
+    # Sparks, falling all around.
+    r = np.random.default_rng(4)
+    for i in range(16):
+        put(LOCK + .05 + r.random() * .75, tone(r.choice([86, 90, 93, 98, 102]), .3, [(1, 1, 16), (2.01, .2, 30)], .002), .06 + .05 * r.random(), r.uniform(-.9, .9))
+    # Up and away to Home, and down with a small bounce.
+    put(LEAVE, voice(.6, [(0, 69), (.6, 83), (1, 86)], .4, 9), .16, np.linspace(-.2, .6, len(T(.6))))
+    put(LEAVE + .62, voice(.2, [(0, 81), (.35, 88), (1, 86)]), .22, .5)
+    # The same room for all of it.
+    for ch in (left, right):
+        for ms, g in ((37, .22), (61, .16), (97, .11), (151, .07)): n = int(ms * SR / 1000); ch[n:] += ch[:-n].copy() * g
+    x = np.tanh(np.stack([left, right], 1) * 1.1); x *= np.minimum(1, (d - t) / .5)[:, None]; x *= .34 / np.abs(x).max()
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', '2', '-i', '-', '-c:a', 'libvorbis', '-q:a', '4',
+                    '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', str(OUT / 'w_opening.ogg')], input=(x * 32767).astype('<i2').tobytes(), check=True)
+
+
+opening()

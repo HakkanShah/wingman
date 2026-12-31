@@ -22,6 +22,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hakkanshah.wingman.data.SettingsStore
 import com.hakkanshah.wingman.update.Updater
+import com.hakkanshah.wingman.data.SoundStyle
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.core.reply.Links
 import com.hakkanshah.wingman.ui.brand.Intro
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     window.setBackgroundDrawable((if (dark) DarkWing else LightWing).ground.toArgb().toDrawable())
                 }
                 val open by destination.collectAsStateWithLifecycle()
-                WingmanTheme(s.theme) { Intro(play) { AppNavigation(s.onboarded, open, updater::update, { moveTaskToBack(true) }) { destination.value = null } } }
+                WingmanTheme(s.theme) { Intro(play, s.sounds != SoundStyle.OFF, s.haptics) { AppNavigation(s.onboarded, open, updater::update, { moveTaskToBack(true) }) { destination.value = null } } }
             }
         }
     }

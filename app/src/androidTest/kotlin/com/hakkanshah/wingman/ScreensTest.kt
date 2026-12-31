@@ -82,7 +82,9 @@ import com.hakkanshah.wingman.overlay.Thumb
 import com.hakkanshah.wingman.overlay.click
 import com.hakkanshah.wingman.overlay.LocalClock
 import com.hakkanshah.wingman.ui.Access
-import com.hakkanshah.wingman.ui.brand.introFrame
+import com.hakkanshah.wingman.ui.brand.Intro
+import com.hakkanshah.wingman.ui.brand.Shot
+import com.hakkanshah.wingman.ui.brand.backdrop
 import com.hakkanshah.wingman.ui.chats.ChatDetailLayout
 import com.hakkanshah.wingman.ui.chats.ChatDetailState
 import com.hakkanshah.wingman.ui.chats.ChatsLayout
@@ -449,10 +451,14 @@ class ScreensTest {
         assertEquals(Tone.SARCASTIC, tone)
     }
 
-    @Test fun intro0() = intro(.2f)
-    @Test fun intro1() = intro(.38f)
-    @Test fun intro2() = intro(.6f)
-    @Test fun intro3() = intro(.8f)
-    @Test fun intro4() = intro(.95f)
-    private fun intro(t: Float) = shoot("intro-${(t * 100).toInt()}", false) { HomeLayout(home, on, {}, {}, {}, {}, {}); Canvas(Modifier.fillMaxSize()) { introFrame(t) } }
+    @Test fun openingBackdrop() = shoot("intro", true) { Canvas(Modifier.fillMaxSize()) { backdrop(1.75f) } }
+    @Test fun openingHandsTheMarkToHome() {
+        rule.setContent { WingmanTheme(ThemeMode.LIGHT) { Intro(true) { HomeLayout(home, on, {}, {}, {}, {}, {}) } } }
+        rule.waitUntil(20_000) { !Shot.playing }; rule.waitForIdle()
+        rule.onNodeWithContentDescription("Help me in chats").performClick(); save("intro-home")
+    }
+    @Test fun openingEndsWithoutHome() {
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { Intro(true) { Text("first page", color = Color.White) } } }
+        rule.waitUntil(20_000) { !Shot.playing }; rule.waitForIdle(); rule.onNodeWithText("first page").assertIsDisplayed()
+    }
 }

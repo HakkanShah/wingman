@@ -41,6 +41,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.hakkanshah.wingman.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -62,7 +65,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hakkanshah.wingman.BuildConfig
 import com.hakkanshah.wingman.ui.SystemAccess
-import com.hakkanshah.wingman.ui.brand.Mark
 import com.hakkanshah.wingman.ui.components.ButtonPair
 import com.hakkanshah.wingman.ui.components.Group
 import com.hakkanshah.wingman.ui.components.Icons
@@ -222,7 +224,7 @@ private fun Emblem(s: UpdateState, modifier: Modifier = Modifier) {
         },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(118.dp).pane(CircleShape), contentAlignment = Alignment.Center) { Mark(60.dp) }
+        Box(Modifier.size(118.dp).pane(CircleShape), contentAlignment = Alignment.Center) { Image(painterResource(if (LocalWing.current.dark) R.drawable.w_front else R.drawable.w_day), null, Modifier.size(78.dp)) }
         // A tick on the rim says at a glance that there is nothing to do.
         val done = s.stage == Stage.CURRENT && !s.checking && s.problem == null
         val tick by animateFloatAsState(if (done) 1f else 0f, if (done) spring(dampingRatio = .6f, stiffness = 420f) else tween(Motion.QUICK), label = "tick")

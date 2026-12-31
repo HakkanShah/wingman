@@ -25,6 +25,8 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -80,9 +82,10 @@ fun Emblem3D(awake: Boolean, haptics: Boolean, sounds: Boolean, attention: Atten
     val buzz by rememberUpdatedState(haptics)
     var broken by remember { mutableStateOf(false) }
     val view = remember {
-        MarkView(context) { broken = true }.apply {
-            mind.awake = awake
-            if (seenAt == 0L) mind.arrive()
+        // Fresh from the opening shot it is still the same one.
+        val given = Shot.mind.also { Shot.mind = null }
+        MarkView(context, given) { broken = true }.apply {
+            if (given == null) { mind.awake = awake; if (seenAt == 0L) mind.arrive() }
             finger = attention::seen
             onJoy = { attention.joy = it }
             mind.feel = { f ->
@@ -91,8 +94,9 @@ fun Emblem3D(awake: Boolean, haptics: Boolean, sounds: Boolean, attention: Atten
         }
     }
     // Not read into memory at all when sounds are off.
-    DisposableEffect(view, sounds) {
-        val player = if (sounds) SoundPlayer(context.applicationContext, voice) else null
+    val shot = Shot.playing
+    DisposableEffect(view, sounds, shot) {
+        val player = if (sounds && !shot) SoundPlayer(context.applicationContext, voice) else null
         // What it was in the middle of is cut short by what it does next, as a voice would be.
         var last = 0
         view.mind.say = { what, pitch -> player?.let { it.stop(last); last = it.play(what.ordinal, pitch) } }
@@ -106,10 +110,10 @@ fun Emblem3D(awake: Boolean, haptics: Boolean, sounds: Boolean, attention: Atten
     }
     val before = remember { arrayOf(news) }
     LaunchedEffect(news) { if (before[0] != news) { before[0] = news; view.mind.news() } }
-    Box(modifier.size(300.dp, 230.dp).onGloballyPositioned { attention.mark = it }.pointerInput(view) { play(view) }, Alignment.Center) {
+    Box(modifier.size(300.dp, 230.dp).onGloballyPositioned { attention.mark = it; if (Shot.playing) Shot.landing = it.boundsInRoot() }.graphicsLayer { alpha = if (Shot.playing) 0f else 1f }.pointerInput(view) { play(view) }, Alignment.Center) {
         // A phone whose graphics driver refuses gets the same mark as a picture.
         if (broken) Image(painterResource(if (dark) R.drawable.w_night else R.drawable.w_day), null, Modifier.fillMaxWidth(.82f), alpha = if (awake) 1f else .45f)
-        else AndroidView({ view }, Modifier.size(300.dp, 230.dp)) { it.mind.awake = awake; it.dark = dark; it.wake() }
+        else AndroidView({ view }, Modifier.size(300.dp, 230.dp)) { if (!shot) it.mind.awake = awake; it.dark = dark; it.wake() }
     }
 }
 

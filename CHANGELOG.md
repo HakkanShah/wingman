@@ -4,6 +4,8 @@
 
 - A new look: your chats in one clean list, and no more stacks of cards.
 - The W is alive. It watches your finger, spins when you swipe it, likes to be stroked, plays when you tap it, and turns its back if you poke it too much.
+- A new icon, and a new opening with sound: two lights wind out of the dark, strike together into the W, and it flies to its place on Home. A tap skips it.
+- The button in your chats is solid, too. It turns when you tap it and leans when you drag it.
 - The W has a small voice for all of that. "Sounds" in Settings turns it off together with the other sounds.
 - Chats, Style and Settings are one tap apart on a glass bar at the bottom.
 - Style gives every way of talking its own colour and an example reply. Swipe to change it.

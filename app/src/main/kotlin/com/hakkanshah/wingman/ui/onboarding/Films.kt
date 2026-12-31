@@ -52,11 +52,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import com.hakkanshah.wingman.ui.brand.BrandPaths
 import com.hakkanshah.wingman.ui.theme.Flare
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Type
 import com.hakkanshah.wingman.ui.theme.WingColors
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.imageResource
+import com.hakkanshah.wingman.R
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -84,7 +87,7 @@ private fun pop(t: Float, from: Float, length: Float = .06f): Float {
 }
 
 /** A drawing on a small phone, [W] by [H], as large as the page allows. */
-private class Scene(val on: DrawScope, val c: WingColors, val words: TextMeasurer) {
+private class Scene(val on: DrawScope, val c: WingColors, val words: TextMeasurer, val front: ImageBitmap) {
     fun text(s: String, x: Float, y: Float, color: Color, alpha: Float = 1f, bold: Boolean = false, size: Float = 13f, center: Boolean = false) {
         if (alpha <= .01f) return
         val l = words.measure(s, TextStyle(fontFamily = Type.body.fontFamily, fontSize = size.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal), maxLines = 1, softWrap = false)
@@ -112,8 +115,9 @@ private class Scene(val on: DrawScope, val c: WingColors, val words: TextMeasure
     }
     fun mark(x: Float, y: Float, wide: Float, alpha: Float = 1f) {
         if (alpha <= .01f) return
-        val s = wide / BrandPaths.MARK_WIDTH
-        on.withTransform({ translate(x - wide / 2, y - BrandPaths.HEIGHT * s / 2); scale(s, s, Offset.Zero) }) { drawPath(BrandPaths.lead, Color.White, alpha); drawPath(BrandPaths.wing, Flare, alpha) }
+        // The picture has a little air around the W.
+        val s = wide * 1.17f / front.width
+        on.withTransform({ translate(x - front.width * s / 2, y - front.height * s / 2); scale(s, s, Offset.Zero) }) { drawImage(front, alpha = alpha) }
     }
     /** A fingertip. Rings run out from it when it touches. */
     fun finger(at: Offset, down: Float, alpha: Float) {
@@ -142,12 +146,14 @@ private fun Stage(time: State<Float>, about: String, modifier: Modifier = Modifi
     val fonts = LocalFontFamilyResolver.current
     val way = LocalLayoutDirection.current
     val words = remember(fonts, way) { TextMeasurer(fonts, Density(1f, 1f), way, 32) }
+    val res = LocalResources.current
+    val front = remember(res) { ImageBitmap.imageResource(res, R.drawable.w_front) }
     val body = remember { Path().apply { addRoundRect(RoundRect(0f, 0f, W, H, CornerRadius(28f))) } }
     // A layer of its own, so that a frame of the film does not record the page around it again.
     Canvas(modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(W / H).graphicsLayer {}.clearAndSetSemantics { contentDescription = about }) {
         val k = size.width / W
         withTransform({ scale(k, k, Offset.Zero) }) {
-            clipPath(body) { drawRect(c.ground, size = Size(W, H)); Scene(this, c, words).draw(time.value) }
+            clipPath(body) { drawRect(c.ground, size = Size(W, H)); Scene(this, c, words, front).draw(time.value) }
             drawPath(body, Brush.linearGradient(listOf(c.text.copy(alpha = .7f), c.text.copy(alpha = .16f), c.text.copy(alpha = .45f)), Offset.Zero, Offset(W, H)), style = Stroke(1.6f))
         }
     }

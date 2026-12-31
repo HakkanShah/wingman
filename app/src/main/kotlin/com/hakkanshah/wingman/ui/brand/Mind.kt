@@ -120,6 +120,9 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         after(.75f) { glance(0f, 0f, 1.4f) }
     }
 
+    /** Once around, for the joy of it. */
+    internal fun twirl() { turns++; touchedAt = time; joy = .6f }
+
     /** Someone is back after a while. */
     fun greet() { if (lively && awake) { touchedAt = time; glance(0f, 0f, 1.6f); leap(.55f); joy = .6f } }
 
