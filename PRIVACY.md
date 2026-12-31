@@ -39,3 +39,11 @@ Other people's messages are personal to them too. Consider that before sending a
 ## Limits
 
 Encryption protects the files on the phone. It does not protect against someone using your unlocked phone or against a rooted or compromised device. Copied replies go through the system clipboard.
+
+## The website
+
+This is about hakkanshah.github.io/wingman only, not the app.
+
+The website tells the developer about a visit, in a private Discord channel: the city and country your internet address points to (the address itself is not passed on), kind of device and browser, language, time zone, screen size, the site you came from, how long you stayed, how far you scrolled, which parts and links you opened, how much of the video you watched, and whether you pressed Download. Your browser keeps a number of visits and the day of the last one, so that a second visit can be told from a first. There is no name, no account and no advertising.
+
+It passes through a small server on Vercel. Browsers that send "Do Not Track" or "Global Privacy Control" are not counted, and **Don't count my visits** at the bottom of the website switches it off for good on that browser.

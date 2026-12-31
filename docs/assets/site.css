@@ -64,6 +64,8 @@ ol { list-style: none; padding: 0; counter-reset: n; display: grid; gap: 34px; }
 footer { padding: 40px var(--side) 48px; display: flex; flex-wrap: wrap; gap: 14px 40px; align-items: baseline; justify-content: space-between; font-size: 16px; border-top: 1px solid #ffffff24; }
 footer a { font-weight: 600; text-underline-offset: 4px; } footer .links { display: flex; flex-wrap: wrap; gap: 10px 24px; } .links a { font-weight: 500; } .made svg { display: inline-block; width: 18px; fill: var(--flare); vertical-align: -3px; } .legal { flex-basis: 100%; font-size: 14px; color: var(--muted); }
 
+.legal button { font: inherit; color: inherit; background: none; border: 0; padding: 6px 0; margin-left: 10px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .legal button:disabled { text-decoration: none; cursor: default; }
+
 @media (max-width: 900px) {
   body { --lx: 50%; --ly: 230px; }
   .top nav { display: none; } .top .get { margin-left: auto; }
