@@ -42,12 +42,17 @@
     drops.forEach((d, i) => { const [q, size] = DROPS[i], k = clamp(out * 2.2 - i * .6, 0, 1), at = q * k, p = n => [x, y][n] * (1 - at) ** 2 + 2 * by[n] * at * (1 - at) + to[n] * at * at; d.style.opacity = Math.min(1, k * 2); d.style.transform = `translate(${p(0).toFixed(1)}px, ${(-p(1) + Math.sin(clock * 2.2 + i) * 2).toFixed(1)}px) scale(${(size * k * (1 + .5 * Math.sin(k * Math.PI))).toFixed(3)})`; });
   };
 
-  /* The sounds of the app, all in one small file. A browser lets a page make a sound only from a tap on, so the player is made then. */
-  const CUES = { boop: [0.12, 0.197], giggle: [0.437, 0.517], huff: [1.075, 0.46], whirl: [1.655, 0.617], dizzy: [2.392, 0.947], sigh: [3.459, 0.597], wee: [4.18, 0.74] }; let file = null, player = null, sounds = null, swipes = [];
+  /* The sounds of the app, all in one small file, unpacked before they are needed. If it does not arrive, the next touch asks again. */
+  const CUES = { boop: [0.12, 0.197], giggle: [0.437, 0.517], huff: [1.075, 0.46], whirl: [1.655, 0.617], dizzy: [2.392, 0.947], sigh: [3.459, 0.597], wee: [4.18, 0.74] }; let player = null, sounds = null, swipes = [];
+  const fetchSounds = () => sounds ||= fetch('assets/w-sounds.mp3?v=2a4a1785').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => { new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100).decodeAudioData(b, ok, no); })).catch(() => { sounds = null; });
+  /** A browser lets a page make a sound only from a touch on, and may put the player to sleep again, so every touch wakes it. */
+  const unlock = () => { fetchSounds(); try { player ||= new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } return player.state === 'running' ? null : player.resume().catch(() => {}); };
+  for (const what of ['pointerdown', 'pointerup', 'keydown']) addEventListener(what, unlock, { passive: true });
   const play = (name, pitch = 1, wait = 0) => {
-    if (!file) return; try { player ||= new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } if (player.state !== 'running') player.resume();
-    sounds ||= file.then(b => player.decodeAudioData(b)); const asked = performance.now();
-    sounds.then(all => { if (performance.now() - asked > 400) return; const s = player.createBufferSource(); s.buffer = all; s.playbackRate.value = pitch; s.connect(player.destination); s.start(player.currentTime + wait, ...CUES[name]); }).catch(() => {});
+    const asked = performance.now(); Promise.all([fetchSounds(), unlock()]).then(([all]) => {
+      if (!all || !player || performance.now() - asked > 900) return; // too late, it would belong to nothing
+      const s = player.createBufferSource(); s.buffer = all; s.playbackRate.value = pitch; s.connect(player.destination); s.start(player.currentTime + wait, ...CUES[name]);
+    });
   };
 
   // After a swipe it coasts: the push of .14 has to stay under the brake of the spring (5.6 / 26), or it would never stop.
@@ -108,17 +113,23 @@
   };
   addEventListener('pointermove', e => { if (e.pointerType === 'touch' && !drag || !seen) return; moved = performance.now(); const r = box.getBoundingClientRect(); look = { x: clamp((e.clientX - r.left - r.width / 2) / (innerWidth * .5), -1, 1), y: clamp((e.clientY - r.top - r.height / 2) / (innerHeight * .5), -1, 1) }; wake(); }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { look = null; });
-  box.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, at: e.clientX, up: 0, t: performance.now(), v: 0, moved: false, way: 0, strokes: 0 }; taken = first(); box.setPointerCapture(e.pointerId); if (!taken) squash.s += 1.2; wake(LONG); });
-  box.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.at, t = performance.now(), dt = Math.max(4, t - drag.t) / 1000; drag.at = e.clientX; drag.t = t; drag.up = drag.y - e.clientY; const way = Math.abs(dx) > 1 ? Math.sign(dx) : 0; if (way) { if (drag.way && way !== drag.way) drag.strokes++; drag.way = way; } if (drag.strokes > 1 && pup?.on && !pup.changing) { if (clock > stroked) tell(); stroked = clock + .9; } if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true; if (drag.moved) { const turn = dx / box.clientWidth * (clock < stroked ? 1.2 : 5); yaw.v += turn; yaw.goal = yaw.v; yaw.s = 0; drag.v = drag.v * .5 + turn / dt * .5; } });
+  box.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, at: e.clientX, up: 0, t: performance.now(), from: performance.now(), v: 0, moved: false, way: 0, strokes: 0 }; taken = first(); box.setPointerCapture(e.pointerId); if (!taken) squash.s += 1.2; wake(LONG); });
+  box.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.at, t = performance.now(), dt = Math.max(4, t - drag.t) / 1000; drag.at = e.clientX; drag.t = t; drag.up = drag.y - e.clientY; const way = Math.abs(dx) > 1 ? Math.sign(dx) : 0; if (way) { if (drag.way && way !== drag.way) drag.strokes++; drag.way = way; } if (drag.strokes > 1 && pup?.on && !pup.changing) { if (clock > stroked) { tell(); play('giggle', .95); } stroked = clock + .9; } if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true; if (drag.moved) { const turn = dx / box.clientWidth * (clock < stroked ? 1.2 : 5); yaw.v += turn; yaw.goal = yaw.v; yaw.s = 0; drag.v = drag.v * .5 + turn / dt * .5; } });
+  /** at: whether it was touched at a place, and not with a key. */
+  const tap = (e, at = true) => { const r = box.getBoundingClientRect();
+    const k = 1 / unit(), low = r.top + r.height * (.5 + LOWER); if (pup?.here) pet(at ? (e.clientX - r.left - r.width / 2) * k + aside() : 0, at ? (low - e.clientY) * k : 30); else poke(at ? e.clientX > r.left + r.width / 2 : Math.random() > .5);
+  };
   const letGo = e => { const up = drag && drag.up > (e.type === 'pointercancel' ? 6 : 36) && // the page takes a swipe over early, to scroll
     drag.up > Math.abs(drag.at - drag.x) * 1.5; if (up) { box.swiped = true; if (!taken) flick(); } else if (drag?.moved && clock > stroked) { yaw.s = clamp(drag.v * 1.6, -34, 34); if (Math.abs(yaw.s) > 9) {
     hop.s += 60; play('wee', clamp(.88 + Math.abs(yaw.s) * .005, .92, 1.05)); swipes = [...swipes.filter(t => clock - t < 5), clock];
     if (swipes.length > 3) { swipes = []; roll.s += 5; dizzy = clock + 1.8; if (pup?.on) tell(); else say('Dizzy now'); play('dizzy', 1, .7); } else if (pup?.on) tell(); else say('Wheee');
+  } else if (!taken && e.type === 'pointerup') { // a tap that slipped, or a slow turn
+    if (performance.now() - drag.from < 350) tap(e); else { if (pup?.on && !pup.changing) tell(); play('whirl', .95); }
   } } drag = null; };
   box.addEventListener('pointerup', letGo); box.addEventListener('pointercancel', letGo);
-  box.addEventListener('click', e => { const r = box.getBoundingClientRect(); if (box.swiped) { box.swiped = false; return; } if (!e.detail) taken = first(); wake(LONG);
+  box.addEventListener('click', e => { if (box.swiped) { box.swiped = false; return; } if (!e.detail) taken = first(); wake(LONG);
     if (taken) { taken = false; play('boop', 1.1); return; } // here a browser lets it make its first sound
-    const k = 1 / unit(), low = r.top + r.height * (.5 + LOWER); if (pup?.here) pet(e.detail ? (e.clientX - r.left - r.width / 2) * k + aside() : 0, e.detail ? (low - e.clientY) * k : 30); else poke(e.detail ? e.clientX > r.left + r.width / 2 : Math.random() > .5); });
+    tap(e, !!e.detail); });
   box.addEventListener('pointerup', () => 0); box.addEventListener('pointermove', () => { if (drag?.moved) box.swiped = true; }); box.addEventListener('pointerdown', () => { box.swiped = false; });
 
   /** Its shape is packed, because a server sends a file like this as it is. A browser that cannot unpack it keeps the W. */
@@ -132,7 +143,7 @@
 
   const start = () => fetch('assets/mark.bin?v=4bade651').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => {
     mark = new Mark3D(canvas, b); addEventListener('resize', () => { fit(); wake(400); }); fit(); yaw.v = REST - 1.6; behind.v = REST - 2.1; hop.s = 60; wake(); requestAnimationFrame(() => box.classList.add('on'));
-    const line = navigator.connection; if (!line?.saveData && !/2g|3g/.test(line?.effectiveType)) (window.requestIdleCallback || setTimeout)(() => { fetchPuppy(); file = fetch('assets/w-sounds.mp3?v=2a4a1785').then(r => r.arrayBuffer()); file.catch(() => {}); });
+    const line = navigator.connection; if (!line?.saveData && !/2g|3g/.test(line?.effectiveType)) setTimeout(() => { fetchSounds(); fetchPuppy(); }, 200);
     canvas.addEventListener('webglcontextlost', () => { mark = pup = null; box.classList.remove('on'); bubble.classList.remove('on'); drops.forEach(d => { d.style.opacity = 0; }); });
     new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) wake(); }).observe(box);
   }).catch(() => { mood.textContent = ''; });
