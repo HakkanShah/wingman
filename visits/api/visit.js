@@ -51,8 +51,17 @@ module.exports = async (req, res) => {
   let v; try { v = typeof req.body === 'object' && req.body ? req.body : JSON.parse(req.body); } catch { return res.status(400).end(); } if (!v || typeof v !== 'object') return res.status(400).end();
 
   const embed = card(v, h), once = (way, method, body) => fetch(HOOK() + way, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ allowed_mentions: { parse: [] }, ...body }), signal: AbortSignal.timeout(6000) });
-  // Discord asks to slow down when many are here at once: wait as long as it says, once.
-  const send = async (...all) => { const r = await once(...all); if (r.status !== 429) return r; const wait = Number(r.headers.get('retry-after')) || 1; if (wait > 4) return r; await new Promise(q => setTimeout(q, wait * 1000 + 100)); return once(...all); };
+  // The last report of a visit comes only once, so a try that fails is made again here: after the wait that Discord asks for when many
+  // are here at once, or at once when the connection was dropped while this server slept. The log tells of tries, never of visitors.
+  const send = async (...all) => {
+    for (let more = 2; ; more--) {
+      let r = null, why = ''; try { r = await once(...all); why = r.status; } catch (e) { why = e.cause?.code || e.name; }
+      console.log(all[1], v.gone ? 'left' : 'here', why); const wait = r?.status === 429 ? Number(r.headers.get('retry-after')) || 1 : .3;
+      if (r && r.status !== 429 && r.status < 500) return r;
+      if (!more || wait > 4 || (all[1] === 'POST' && why === 'TimeoutError')) return r || { ok: false }; // it may have arrived, and one card is enough
+      await new Promise(q => setTimeout(q, wait * 1000 + 50));
+    }
+  };
   try {
     // A click on Download gets a message of its own, because Discord does not notify about a changed one.
     if (v.now === 'download') await send('', 'POST', { username: 'Wingman website', content: `⬇️ **Download clicked** · ${place(h)} · ${device(h['user-agent'] || '')}` });

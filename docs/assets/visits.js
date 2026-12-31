@@ -29,7 +29,7 @@
     busy = false; if (again && !document.hidden) soon();
   };
   /** The page may be closing: this goes out at once, and nobody waits for an answer. */
-  const leave = () => { if (off) return; if (!card) { again = true; return; } const body = report({ gone: true }); if (!navigator.sendBeacon?.(RELAY, body)) post(body).catch(() => {}); };
+  let left = -Infinity; const leave = () => { if (off || performance.now() - left < 500) return; if (!card) { again = true; return; } left = performance.now(); const body = report({ gone: true }); if (!navigator.sendBeacon?.(RELAY, body)) post(body).catch(() => {}); };
   /** Soon, but not more often than every 15 seconds. */
   const soon = () => { if (!timer) timer = setTimeout(send, Math.max(1500, 15000 - (performance.now() - sent))); };
   setInterval(() => { count(); if (!document.hidden && there() && performance.now() - sent > 20000) soon(); }, 1000);
