@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.view.HapticFeedbackConstants
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -83,7 +84,7 @@ fun Intro(play: Boolean, sounds: Boolean = false, haptics: Boolean = false, cont
                     if (!struck && t >= Opening.LOCK) { struck = true; if (haptics) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
                 }
             }
-            LaunchedEffect(Shot.playing) { if (!Shot.playing) { view.finish(); if (!opening.over) player?.release(); repeat(3) { withFrameNanos { } }; up = false } }
+            LaunchedEffect(Shot.playing) { if (!Shot.playing) { view.finish(); if (!opening.over) { player?.release(); view.visibility = View.INVISIBLE }; repeat(3) { withFrameNanos { } }; up = false } }
             Box(Modifier.fillMaxSize().drawBehind { if (Shot.playing) backdrop(t) }.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip intro") { Shot.playing = false }) {
                 AndroidView({ view }, Modifier.fillMaxSize())
             }

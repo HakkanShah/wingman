@@ -153,6 +153,17 @@ class ScreensTest {
         File(folder, "$name.png").outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** The mark is drawn on its own thread, a moment after the page. Behind it is only a soft glow, so hard edges mean it is there. */
+    private fun waitForTheMark() = rule.waitUntil(20_000) {
+        val seen = try { rule.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false) } catch (e: ComposeTimeoutException) { return@waitUntil false }
+        var edges = 0
+        for (y in seen.height * 8 / 100 until seen.height * 22 / 100 step 6) for (x in seen.width / 2 until seen.width * 95 / 100 step 2) {
+            val a = seen.getPixel(x, y); val b = seen.getPixel(x + 3, y)
+            if (listOf(16, 8, 0).sumOf { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) } > 60) edges++
+        }
+        edges > 40
+    }
+
     @Composable private fun SmallPhoneLargeText(content: @Composable () -> Unit) =
         DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(1.5f), content)
 
@@ -312,7 +323,7 @@ class ScreensTest {
     @Test fun lineTyping() { shoot("line-typing", true) { Line(short.copy(typing = true, instruction = "say I'll be late")) }; rule.onNodeWithContentDescription("Write it").assertIsDisplayed() }
 
     private val home = HomeState(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", rows, true)
-    @Test fun homeDark() { shoot("home-dark", true) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } }; rule.onNodeWithText("Rohan Mehta").assertExists() }
+    @Test fun homeDark() { shoot("home-dark", true) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } }; rule.onNodeWithText("Rohan Mehta").assertExists(); waitForTheMark(); save("home-dark") }
     @Test fun homeLight() { shoot("home-light", false) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } } }
     @Test fun homePausesAndResumesInPlace() {
         val asked = mutableListOf<Boolean>()
@@ -322,13 +333,13 @@ class ScreensTest {
         assertEquals(listOf(true, false), asked)
     }
     @Test fun theWheelStartsAtTheModeInUse() { rule.setContent { WingmanTheme(ThemeMode.DARK) { Line(short.copy(tone = Tone.PROFESSIONAL, modes = true), night = false) } }; rule.waitForIdle(); rule.onNodeWithText("Professional").assertIsDisplayed().assertIsSelected(); save("line-wheel-light") }
-    @Test fun homeNoAccess() { shoot("home-off", false) { HomeLayout(home.copy(recent = emptyList()), Access(false, false, false), {}, {}, {}, {}, {}) }; rule.onNodeWithText("Turn it on").assertIsDisplayed() }
+    @Test fun homeNoAccess() { shoot("home-off", false) { HomeLayout(home.copy(recent = emptyList()), Access(false, false, false), {}, {}, {}, {}, {}) }; rule.onNodeWithText("Turn it on").assertIsDisplayed(); waitForTheMark(); save("home-off") }
 
     @Test fun onboarding0() = shoot("onboarding-0", true, 2) { OnboardingLayout(0, Settings(), on, {}, { _, _ -> }, {}) }
     @Test fun onboarding2() {
         shoot("onboarding-2", false, 2) { OnboardingLayout(2, Settings(enabledPackages = setOf("com.whatsapp")), Access(false, false, false), {}, { _, _ -> }, {}) }
         rule.onNodeWithText("I agree, open settings").assertIsDisplayed()
-        rule.onNodeWithText("It never presses send", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("You press send, unless", substring = true).assertIsDisplayed()
     }
     @Test fun onboardingApps() = shoot("onboarding-1", false) { OnboardingLayout(1, Settings(enabledPackages = setOf("com.whatsapp")), on, {}, { _, _ -> }, {}) }
     @Test fun onboardingNotifications() = shoot("onboarding-3", true, 1) { OnboardingLayout(3, Settings(), Access(true, false, false), {}, { _, _ -> }, {}) }
