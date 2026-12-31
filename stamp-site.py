@@ -16,6 +16,6 @@ def stamp(page, kinds):
 
 # What a script loads first, because that changes the script.
 stamp('assets/alive.js', 'bin|mp3|js')
-stamp('index.html', 'css|js')
+stamp('index.html', 'css|js|jpg')
 print('stamped: ' + ', '.join(old) if old else 'up to date')
 sys.exit('--check' in sys.argv and bool(old))
