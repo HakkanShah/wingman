@@ -32,7 +32,7 @@ section { padding: 0 var(--side); margin-bottom: var(--gap); }
 .video h2 { text-align: center; margin-bottom: 44px; }
 .reel { position: relative; border-radius: clamp(26px, 3.5vw, 48px); overflow: hidden; background: #000; box-shadow: 0 0 0 1px #ffffff1f, 0 60px 120px -50px #ff3b1f8c; }
 .reel video { width: 100%; height: auto; aspect-ratio: 16 / 9; }
-#play { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; font: 600 19px/1 Archivo, sans-serif; color: var(--ink); background: #fffffff0; border: 0; border-radius: 999px; padding: 20px 30px 20px 24px; white-space: nowrap; cursor: pointer; transition: transform .3s cubic-bezier(.3, 1.7, .5, 1); } #play:hover { transform: translateX(-50%) scale(1.04); }
+#play { position: absolute; left: 50%; bottom: 3.6%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; font: 600 19px/1 Archivo, sans-serif; color: var(--ink); background: #fffffff0; border: 0; border-radius: 999px; padding: 20px 30px 20px 24px; white-space: nowrap; cursor: pointer; transition: transform .3s cubic-bezier(.3, 1.7, .5, 1); } #play:hover { transform: translateX(-50%) scale(1.04); }
 #play svg { width: 24px; fill: var(--flare); } .playing #play { display: none; }
 
 .try { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--col); align-items: center; } .try .phone { justify-self: center; }
