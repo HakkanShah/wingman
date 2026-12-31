@@ -24,7 +24,7 @@ section { padding: 0 var(--side); margin-bottom: var(--gap); }
 .hero .lead { font-size: clamp(19px, 1.5vw, 23px); line-height: 1.45; max-width: 31em; margin: 30px 0 38px; color: #dedada; }
 .act { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; } .hero .fine { color: #d3c9c7; }
 .apps { list-style: none; padding: 0; margin-top: 52px; display: flex; flex-wrap: wrap; gap: 12px 26px; font-size: 16px; font-weight: 500; } .apps li { display: flex; align-items: center; gap: 10px; }
-.alive { display: grid; justify-items: center; gap: 6px; }
+.alive { display: grid; justify-items: center; gap: 6px; } .hero, .try, .real { overflow-x: clip; }
 #alive { position: relative; width: min(100%, 620px); aspect-ratio: 1 / .92; border: 0; padding: 0; background: none; cursor: grab; touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; } #alive:active { cursor: grabbing; }
 #alive img { position: absolute; left: 12%; top: 19%; width: 76%; height: auto; pointer-events: none; } #alive canvas { position: absolute; left: -8%; top: -8%; width: 116%; height: 116%; pointer-events: none; opacity: 0; } #alive.on canvas { opacity: 1; } #alive.on img { opacity: 0; }
 #mood { font-weight: 600; min-height: 1.5em; text-align: center; }
@@ -38,7 +38,7 @@ section { padding: 0 var(--side); margin-bottom: var(--gap); }
 .try { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--col); align-items: center; } .try .phone { justify-self: center; }
 .how > p { margin-top: 24px; max-width: 27em; font-size: 20px; color: var(--soft); } .how > #hint { margin-top: 34px; font-weight: 600; color: var(--warm); min-height: 1.5em; }
 /* Flat phones on the page: one picture each for the phone to draw, not a stack of 3D layers like in the video. */
-#demo, .shots .phone { --scale: .9; --h: 780px; } .try .ph-device, .shots .ph-device { transform-style: flat; transform: scale(var(--scale)); } .try .ph-device > *, .shots .ph-device > * { backface-visibility: visible; -webkit-backface-visibility: visible; }
+#demo, .shots .phone { --scale: .8; --h: 780px; } .try .ph-device, .shots .ph-device { transform-style: flat; transform: scale(var(--scale)); } .try .ph-device > *, .shots .ph-device > * { backface-visibility: visible; -webkit-backface-visibility: visible; }
 .try .ph-bezel, .shots .ph-bezel { box-shadow: inset 0 0 0 1.5px #85858d, inset 0 0 0 3px #1c1c20, 0 44px 60px -30px #000; } .try .ph-glare, .shots .ph-glare { display: none; } .shots { justify-self: center; }
 
 /* Each style floods the panel in its colour, as in the app. */
@@ -70,6 +70,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; } footer .links { displ
   body { --lx: 50%; --ly: 230px; }
   .top nav { display: none; } .top .get { margin-left: auto; }
   .hero, .try, .styles, .real, .install { grid-template-columns: minmax(0, 1fr); } .hero { min-height: 0; padding-top: 0; gap: 0; }
+  #demo { --h: 620px; } #know .phone { --h: 590px; } .try { gap: 26px; } .how > #hint { margin-top: 22px; }
   .alive { order: -1; } #alive { width: min(100%, 400px); aspect-ratio: 1 / .84; } #mood { margin: -14px 0 30px; font-size: 16px; }
   .hero .lead { margin: 24px 0 30px; } .apps { margin-top: 36px; } .try, .real { gap: 44px; } .notes { order: -1; } .real dl { margin-bottom: 0; } .real dd:last-child { margin-bottom: 0; }
   .where { grid-template-columns: 1fr; } .privacy, .styles { padding-left: 24px; padding-right: 24px; } .styles .shots { display: none; }
@@ -80,4 +81,5 @@ footer a { font-weight: 600; text-underline-offset: 4px; } footer .links { displ
   .video h2 { text-align: left; margin-bottom: 30px; } .reel video { aspect-ratio: 9 / 16; } #play { bottom: 22px; } .list button { padding: 13px 16px; font-size: 16px; }
   ol li { grid-template-columns: 44px 1fr; } ol li::before { font-size: 34px; } footer { display: grid; gap: 22px; }
 }
+@media (max-width: 350px) { .top { gap: 10px; padding-left: 16px; } .top .get.small { padding: 13px 15px; } .brand img { width: 112px; height: auto; } h1 { font-size: 42px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { animation: none !important; transition: none !important; } }

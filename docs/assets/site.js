@@ -1,7 +1,7 @@
 (() => {
   const $ = s => document.querySelector(s), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Runs once, a little before the element comes into sight. */
-  const near = (el, fn, rootMargin = '1400px 0px') => new IntersectionObserver((x, o) => { if (x.some(y => y.isIntersecting)) { o.disconnect(); fn(); } }, { rootMargin }).observe(el);
+  const near = (el, fn, rootMargin = '600px 0px') => new IntersectionObserver((x, o) => { if (x.some(y => y.isIntersecting)) { o.disconnect(); fn(); } }, { rootMargin }).observe(el);
 
   /* The download buttons lead to the newest release. When GitHub answers, they start the download itself. */
   const newest = () => fetch('https://api.github.com/repos/HakkanShah/wingman/releases/latest').then(r => r.ok ? r.json() : Promise.reject()).then(r => {
@@ -12,11 +12,20 @@
   if (document.readyState === 'complete') newest(); else addEventListener('load', newest);
 
   /* The chat you can try */
-  const room = el => el.parentNode.clientWidth / 384;
-  const fit = () => { const k = Math.min(.94, innerWidth > 900 ? Math.max(.72, (innerHeight - 130) / 804) : 1); $('#demo').style.setProperty('--scale', Math.min(k, room($('#demo'))).toFixed(3)); };
-  fit(); let wide = innerWidth; addEventListener('resize', () => { if (innerWidth > 900 || innerWidth !== wide) { wide = innerWidth; fit(); } });
-  const phone = new Phone($('#demo')), e = phone.el, hint = t => { if ($('#hint').textContent !== t) $('#hint').textContent = t; };
-  const QUESTION = 'dinner at 8 tonight? that new place', now = () => performance.now() / 1000;
+  /* Phones on the page: never wider than the column with some air beside them, and on small screens a little shorter, so that all of one is in sight below the bar. */
+  const small = () => innerWidth <= 900, height = small() ? { demo: 620, know: 590 } : { demo: 780, know: 780 };
+  const size = (el, name, beside) => {
+    const h = height[name] || 780, high = innerHeight - (small() ? 160 : 130);
+    el.style.setProperty('--h', h + 'px'); el.style.setProperty('--scale', Math.min(.94, Math.max(.66, high / (h + 24)), beside / (small() ? 400 : 384)).toFixed(3));
+  };
+  const sizes = [], sized = (el, name, beside) => { const f = () => size(el, name, beside()); f(); sizes.push(f); };
+  // The bar of a browser comes and goes while scrolling: only a new width counts then.
+  let wide = innerWidth; addEventListener('resize', () => { if (small() && innerWidth === wide) return; wide = innerWidth; sizes.forEach(f => f()); });
+  const now = () => performance.now() / 1000;
+  sized($('#demo'), 'demo', () => $('#demo').parentNode.clientWidth - 2 * parseFloat(getComputedStyle($('#demo').parentNode).paddingLeft) || 320);
+  near($('#demo'), () => {
+  const phone = new Phone($('#demo'), { height: height.demo, button: height.demo < 700 ? 392 : 470 }), e = phone.el, hint = t => { if ($('#hint').textContent !== t) $('#hint').textContent = t; };
+  const QUESTION = 'dinner at 8 tonight? that new place';
   let done = false, visible = true, touched = false;
   const act = fn => { phone.tick(now()); touched = true; fn(); wake(); };
   const start = () => { phone.clear(); done = false; phone.say('you', 'hey, reached home?'); phone.say('me', 'yes just now'); phone.after(touched ? .3 : .9, () => phone.say('you', QUESTION)); };
@@ -32,10 +41,10 @@
   phone.on.sent = () => { e.send.tabIndex = -1; done = true; hint('Sent by you, not by Wingman'); phone.after(1.3, () => { phone.say('you', 'perfect, see you there'); hint('Tap the W to start over'); }); };
 
   // The W: tap for a reply, hold for the modes, slide while holding to turn the wheel.
-  let hold, held = false, downY = 0, base = 0;
+  let hold, held = false, downY = 0, base = 0, lifted = -9;
   e.w.addEventListener('pointerdown', ev => { downY = ev.clientY; held = false; e.w.setPointerCapture(ev.pointerId); act(() => phone.press()); clearTimeout(hold); hold = setTimeout(() => { if (done) return; held = true; base = phone.mode; act(() => phone.open()); }, 420); });
   e.w.addEventListener('pointermove', ev => { if (held) act(() => { phone.dragTurn = base - (ev.clientY - downY) / 40 * 1.7; }); });
-  const letGo = ev => { clearTimeout(hold); if (held && Math.abs(ev.clientY - downY) > 13) settle(Math.round(phone.dragTurn)); };
+  const letGo = ev => { clearTimeout(hold); if (held) lifted = now(); if (held && Math.abs(ev.clientY - downY) > 13) settle(Math.round(phone.dragTurn)); };
   e.w.addEventListener('pointerup', letGo); e.w.addEventListener('pointercancel', () => clearTimeout(hold));
   e.w.addEventListener('contextmenu', ev => ev.preventDefault());
   e.w.addEventListener('click', () => { if (held) { held = false; return; } act(() => { if (done) { start(); phone.go('button', { w: 56, h: 56 }); return; } if (phone.kind === 'button') { phone.type(''); phone.write(); } else if (phone.kind === 'reply') phone.open(); }); });
@@ -58,7 +67,8 @@
     if (phone.kind === 'wheel') { const d = { ArrowUp: -1, ArrowDown: 1 }[ev.key]; if (d) { ev.preventDefault(); act(() => phone.spin(phone.turnTo + d)); } if (ev.key === 'Enter' && ev.target === e.w) { ev.preventDefault(); act(() => phone.pick()); } }
     if (ev.key === 'Escape' && phone.kind !== 'button') act(() => phone.close());
   });
-  e.tools.addEventListener('click', ev => { const what = ev.target.closest('button')?.dataset.do; if (what === 'close') act(() => phone.close()); if (what === 'others') act(() => phone.write()); });
+  // Lifting the finger that opened the wheel is no tap on the button that is now under it.
+  e.tools.addEventListener('click', ev => { if (now() - lifted < .3) return; const what = ev.target.closest('button')?.dataset.do; if (what === 'close') act(() => phone.close()); if (what === 'others') act(() => phone.write()); });
 
   /* Draws only while something moves and the chat is in sight. */
   let running = false, until = 0;
@@ -70,10 +80,12 @@
   let nudges = 0;
   if (!still) { const nudge = setInterval(() => { if (touched || nudges > 5) return clearInterval(nudge); if (visible && !document.hidden) { nudges++; phone.tick(now()); phone.press(); wake(.7); } }, 4000); }
 
+  });
+
   /* Two more phones, that only show a page of the app. They are made when you get close. */
-  const shown = (box, beside) => { const el = $(box + ' .phone'); el.style.setProperty('--scale', Math.min(.9, beside / 384).toFixed(3)); const p = new Phone(el), pages = wingmanPanes(p); el.inert = true; p.tick(0); return { el, pages }; };
+  const shown = (box, beside) => { const el = $(box + ' .phone'); sized(el, box.slice(1), beside); const p = new Phone(el, { height: height[box.slice(1)] || 780 }), pages = wingmanPanes(p); el.inert = true; p.tick(0); return { el, pages }; };
   near($('#know'), () => {
-    const { el, pages } = shown('#know', $('.notes').clientWidth); pages.memory(true, still ? 9 : 0); if (still) return;
+    const { el, pages } = shown('#know', () => $('.notes').clientWidth); pages.memory(true, still ? 9 : 0); if (still) return;
     near(el, () => { const t0 = now(), run = () => { const t = now() - t0; pages.memory(true, t); if (t < 3) requestAnimationFrame(run); }; run(); }, '-30% 0px');
   });
 
@@ -88,7 +100,7 @@
     if (style) { if (still) { at = chosen; style.style(true, at); } else if (!sliding) { sliding = true; slide(); } }
   };
   WingmanTones.forEach((m, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = m.name; b.addEventListener('click', ev => choose(i, ev)); list.append(b); });
-  choose(3); if (innerWidth > 900) near($('#look'), () => { style = shown('#look', $('#look').clientWidth || 384).pages; at = chosen; style.style(true, at); });
+  choose(3); if (innerWidth > 900) near($('#look'), () => { style = shown('#look', () => $('.say').clientWidth).pages; at = chosen; style.style(true, at); });
 
   /* The video: upright on phones, wide elsewhere */
   const reel = $('#reel'), shape = matchMedia('(max-width: 600px)').matches ? 'tall' : 'wide';
