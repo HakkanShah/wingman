@@ -38,11 +38,22 @@
   const now = () => performance.now() / 1000;
   sized($('#demo'), 'demo', () => $('#demo').parentNode.clientWidth - 2 * parseFloat(getComputedStyle($('#demo').parentNode).paddingLeft) || 320);
   near($('#demo'), () => {
-  const phone = new Phone($('#demo'), { height: height.demo, button: height.demo < 700 ? 392 : 470 }), e = phone.el, hint = t => { if ($('#hint').textContent !== t) $('#hint').textContent = t; };
-  const QUESTION = 'dinner at 8 tonight? that new place';
+  // Its own chat, another one than in the video.
+  [['yes, 12th is on. which train are we taking?', 'in! packing this weekend', "coming, but I'll reach a day late. ok?"],
+   ['yep, 12th', 'in', 'booked mine'],
+   ['yes. my sunscreen has been ready since march', 'coming. I already told my boss I have a fever', "in, if I get the window and you don't sing"],
+   ['no, I bought beach shorts for the office', 'goa? never heard of it. see you there', 'let me check with my very busy sofa'],
+   ["yes, someone has to stop you doing karaoke", "coming. you still owe me for the last trip", "obviously. you'd get lost at the station"],
+   ['yeah, all set for the 12th', "I'm in. send me the plan", 'yep, just need to pack'],
+   ["Yes, I'm really looking forward to it", 'I am, thank you. Can I bring anything?', "Yes! Let me know what I owe for the stay"],
+   ['Yes. Send me the train number', 'Coming. Book my ticket too', 'Yes, 12th to 15th. Then I have work'],
+   ["Yes, the 12th is confirmed. I'll share my booking", 'Confirmed. Please send me the itinerary', 'I will be there. Shall I arrange the cab?'],
+  ].forEach((r, i) => { WingmanModes[i].replies = r; });
+  const phone = new Phone($('#demo'), { name: 'Kabir', height: height.demo, button: height.demo < 700 ? 392 : 470 }), e = phone.el, hint = t => { if ($('#hint').textContent !== t) $('#hint').textContent = t; };
+  const QUESTION = 'you still coming to goa on the 12th?';
   let done = false, visible = true, touched = false;
   const act = fn => { phone.tick(now()); touched = true; fn(); wake(); };
-  const start = () => { phone.clear(); done = false; phone.say('you', 'hey, reached home?'); phone.say('me', 'yes just now'); phone.after(touched ? .3 : .9, () => phone.say('you', QUESTION)); };
+  const start = () => { phone.clear(); done = false; phone.say('you', 'train tickets are almost gone'); phone.say('me', 'already?'); phone.after(touched ? .3 : .9, () => phone.say('you', QUESTION)); };
   phone.root.querySelector('[data-do=pen]').hidden = true; phone.root.querySelector('[data-do=pen]').style.display = 'none';
   const keys = [e.reply, e.send, ...e.tools.children];
   phone.on.kind = k => {
@@ -52,7 +63,7 @@
     if (k === 'button' && !phone.typed) hint(done ? 'Tap the W to start over' : 'Go on, tap the W');
   };
   phone.on.used = () => { e.send.tabIndex = 0; hint('Now you press send'); };
-  phone.on.sent = () => { e.send.tabIndex = -1; done = true; hint('Sent by you, not by Wingman'); phone.after(1.3, () => { phone.say('you', 'perfect, see you there'); hint('Tap the W to start over'); }); };
+  phone.on.sent = () => { e.send.tabIndex = -1; done = true; hint('Sent by you, not by Wingman'); phone.after(1.3, () => { phone.say('you', 'booked! pack light'); hint('Tap the W to start over'); }); };
 
   // The W: tap for a reply, hold for the modes, slide while holding to turn the wheel.
   let hold, held = false, downY = 0, base = 0, lifted = -9;
@@ -97,7 +108,8 @@
   });
 
   /* Two more phones, that only show a page of the app. They are made when you get close. */
-  const shown = (box, beside) => { const el = $(box + ' .phone'); sized(el, box.slice(1), beside); const p = new Phone(el, { height: height[box.slice(1)] || 780 }), pages = wingmanPanes(p); el.inert = true; p.tick(0); return { el, pages }; };
+  const KABIR = { name: 'Kabir', story: 'You two are planning Goa for the 12th. He finds the deals, you book.', facts: [['He gets seasick', 'Told by you'], ['You owe him for the train tickets', 'Plan or promise'], ['He likes the window seat', 'From your chat'], ['You two joke about his singing', 'From your chat']] };
+  const shown = (box, beside) => { const el = $(box + ' .phone'); sized(el, box.slice(1), beside); const p = new Phone(el, { height: height[box.slice(1)] || 780 }), pages = wingmanPanes(p, 'assets/', KABIR); el.inert = true; p.tick(0); return { el, pages }; };
   near($('#know'), () => {
     const { el, pages } = shown('#know', () => $('.notes').clientWidth); pages.memory(true, still ? 9 : 0); if (still) return;
     near(el, () => { const t0 = now(), run = () => { const t = now() - t0; pages.memory(true, t); if (t < 3) requestAnimationFrame(run); }; run(); }, '-30% 0px');

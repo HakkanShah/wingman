@@ -8,17 +8,18 @@
   const say = t => { if (mood.textContent !== t) mood.textContent = t; };
 
   /* The sounds of the app, all in one small file. A browser lets a page make a sound only from a tap on, so the player is made then. */
-  const CUES = { boop: [0.12, 0.197], giggle: [0.437, 0.517], huff: [1.075, 0.46], whirl: [1.655, 0.617], dizzy: [2.392, 0.947], sigh: [3.459, 0.597] }; let file = null, player = null, sounds = null, swipes = [];
+  const CUES = { boop: [0.12, 0.197], giggle: [0.437, 0.517], huff: [1.075, 0.46], whirl: [1.655, 0.617], dizzy: [2.392, 0.947], sigh: [3.459, 0.597], wee: [4.18, 1.15] }; let file = null, player = null, sounds = null, swipes = [];
   const play = (name, pitch = 1, wait = 0) => {
     if (!file) return; try { player ||= new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } if (player.state !== 'running') player.resume();
     sounds ||= file.then(b => player.decodeAudioData(b)); const asked = performance.now();
     sounds.then(all => { if (performance.now() - asked > 400) return; const s = player.createBufferSource(); s.buffer = all; s.playbackRate.value = pitch; s.connect(player.destination); s.start(player.currentTime + wait, ...CUES[name]); }).catch(() => {});
   };
 
+  // After a swipe it coasts: the push of .14 has to stay under the brake of the spring (5.6 / 26), or it would never stop.
   const step = dt => {
     clock += dt; const sulking = clock < sulk; if (sulk && !sulking) { sulk = 0; pokes = 0; say('Friends again'); play('sigh', 1.1); }
-    rest = REST + Math.round((yaw.v - REST) / TURN) * TURN;
-    if (!drag) { yaw.goal = sulking ? rest + Math.PI * .92 : look && Math.abs(yaw.s) < 7 ? rest - REST + look.x * .75 : Math.abs(yaw.s) > 7 ? yaw.v + yaw.s * .25 : rest + Math.sin(clock * .8) * .10; }
+    if (!sulking) rest = REST + Math.round((yaw.v - REST) / TURN) * TURN; // its back stays its back, however far it swings
+    if (!drag) { yaw.goal = sulking ? rest + Math.PI * .92 : look && Math.abs(yaw.s) < 7 ? rest - REST + look.x * .75 : Math.abs(yaw.s) > 7 ? yaw.v + yaw.s * .14 : rest + Math.sin(clock * .8) * .10; }
     behind.goal = yaw.v; tilt.goal = TILT + (look && !sulking ? look.y * .28 : 0) + (sulking ? .14 : 0); roll.goal = sulking ? .07 : Math.sin(clock * .6) * .02; hop.goal = Math.sin(clock * 1.5) * 1.8;
     for (let i = 0; i < 2; i++) all.forEach(s => s.step(dt / 2));
   };
@@ -42,8 +43,8 @@
   box.addEventListener('pointerdown', e => { drag = { x: e.clientX, at: e.clientX, t: performance.now(), v: 0, moved: false }; box.setPointerCapture(e.pointerId); squash.s += 1.2; wake(); });
   box.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.at, t = performance.now(), dt = Math.max(4, t - drag.t) / 1000; drag.at = e.clientX; drag.t = t; if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true; if (drag.moved) { const turn = dx / box.clientWidth * 5; yaw.v += turn; yaw.goal = yaw.v; yaw.s = 0; drag.v = drag.v * .5 + turn / dt * .5; } });
   const letGo = () => { if (drag?.moved) { yaw.s = clamp(drag.v * 1.6, -34, 34); if (Math.abs(yaw.s) > 9) {
-    hop.s += 60; play('whirl', clamp(.8 + Math.abs(yaw.s) * .02, .9, 1.4)); swipes = [...swipes.filter(t => clock - t < 5), clock];
-    if (swipes.length > 3) { swipes = []; roll.s += 5; say('Dizzy now'); play('dizzy', 1, .55); } else say('Wheee');
+    hop.s += 60; play('wee', clamp(.84 + Math.abs(yaw.s) * .009, .92, 1.15)); swipes = [...swipes.filter(t => clock - t < 5), clock];
+    if (swipes.length > 3) { swipes = []; roll.s += 5; say('Dizzy now'); play('dizzy', 1, .9); } else say('Wheee');
   } } drag = null; };
   box.addEventListener('pointerup', letGo); box.addEventListener('pointercancel', letGo);
   box.addEventListener('click', e => { const r = box.getBoundingClientRect(); if (box.swiped) { box.swiped = false; return; } poke(e.detail ? e.clientX > r.left + r.width / 2 : Math.random() > .5); wake(); });

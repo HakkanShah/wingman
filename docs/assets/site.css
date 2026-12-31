@@ -1,11 +1,11 @@
 :root { --ink: #0b0b0c; --flare: #ff3b1f; --side: clamp(1.25rem, 5.5vw, 5.5rem); --gap: clamp(5.5rem, 12vw, 11rem); --col: clamp(2.5rem, 6vw, 5.5rem);
   color-scheme: dark; --bg: #0b0b0c; --fg: #f6f6f4; --lead: #dedada; --soft: #cbc8c8; --muted: #a9a5a6; --warm: #ff6b52; --line: #ffffff24; --hover: #ffffff1c; --shade: #000;
-  --bar: linear-gradient(#302d30e6, #1b1a1ceb); --barline: #ffffff2b; --track: #ffffff12;
+  --bar: linear-gradient(#2e2b2ef7, #1a191bfa); --barline: #ffffff2b; --track: #ffffff12;
   --glow1: #b8351c, #5a1c1099 42%, transparent; --glow2: #1c2660, transparent; --glow3: #5a1c10, transparent; --glow4: #18204c, transparent; --glow5: #8a2a17, transparent;
   --panel: radial-gradient(70% 100% at 100% 0, #ffd2c8, #ffd2c800), radial-gradient(60% 100% at 0 100%, #cdd6ff, #cdd6ff00), #ececef; --onpanel: #0b0b0c; --panelsoft: #3a3a3f; }
 /* Light, chosen in the bar. Never plain white: the grey of the app with its own lights. The privacy panel turns dark here. */
 :root[data-theme=light] { color-scheme: light; --bg: #e8e8eb; --fg: #0b0b0c; --lead: #2f2b2c; --soft: #403c3e; --muted: #59545a; --warm: #b92610; --line: #0b0b0c26; --hover: #0b0b0c12; --shade: #3a1c1c73;
-  --bar: linear-gradient(#fbf2f0d9, #eceaf1e0); --barline: #ffffffb3; --track: #0b0b0c0f;
+  --bar: linear-gradient(#f8f0eff5, #eceaf0f8); --barline: #ffffffb3; --track: #0b0b0c0f;
   --glow1: #ff8768, #ffbca9b3 42%, transparent; --glow2: #bcc6ff, transparent; --glow3: #ffc0b0, transparent; --glow4: #c6cfff, transparent; --glow5: #ff9f87, transparent;
   --panel: radial-gradient(70% 100% at 100% 0, #7a2614, #7a261400), radial-gradient(60% 100% at 0 100%, #1e2a6b, #1e2a6b00), #0f0f11; --onpanel: #f6f6f4; --panelsoft: #cbc8c8; }
 * { box-sizing: border-box; margin: 0; }
@@ -27,7 +27,7 @@ section { padding: 0 var(--side); margin-bottom: var(--gap); }
 .fine { font-size: .9375rem; line-height: 1.45; color: var(--muted); }
 
 .top { position: sticky; top: .75rem; z-index: 10; margin: .75rem var(--side) 0; padding: .4375rem .4375rem .4375rem 1.375rem; display: flex; align-items: center; gap: .625rem; border-radius: 62.4375rem; background: var(--bar); box-shadow: inset 0 0 0 1px var(--barline), 0 1.125rem 2.25rem -1.375rem var(--shade); }
-.top nav { display: none; } .brand { padding: .5rem 0; margin-right: auto; } .brand img { width: 8.625rem; height: auto; } .brand .on-light, [data-theme=light] .brand .on-dark { display: none; } [data-theme=light] .brand .on-light { display: block; }
+.side { flex: none; display: flex; align-items: center; gap: .25rem; } .top nav { display: none; } .brand { padding: .5rem 0; margin-right: auto; } .brand img { width: 8.625rem; height: auto; } .brand .on-light, [data-theme=light] .brand .on-dark { display: none; } [data-theme=light] .brand .on-light { display: block; }
 /* The moon shows in the dark, the sun in the light. */
 #theme { width: 2.75rem; height: 2.75rem; flex: none; display: grid; place-items: center; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; } #theme svg { grid-area: 1 / 1; width: 1.4375rem; height: 1.4375rem; transition: transform .5s cubic-bezier(.3, 1.5, .5, 1), opacity .25s; }
 #theme .sun, [data-theme=light] #theme .moon { transform: rotate(-90deg) scale(.4); opacity: 0; } [data-theme=light] #theme .sun { transform: none; opacity: 1; } #theme:hover svg { transition-duration: .35s; } #theme:hover .moon { transform: rotate(-14deg); } [data-theme=light] #theme:hover .sun { transform: rotate(45deg); } [data-theme=light] #theme:hover .moon { transform: rotate(-90deg) scale(.4); }
@@ -86,12 +86,12 @@ footer a { font-weight: 600; text-underline-offset: .25rem; } footer .links { di
   :root { --side: max(5.5vw, calc((100vw - 80rem) / 2)); --gap: 8.5rem; --col: 5.5rem; --edge: 1.4rem; }
   body { --g: 78rem; --lx: calc(50% + 21rem); --ly: 26rem; background: radial-gradient(64rem 60rem at var(--lx) var(--ly), var(--glow1)), radial-gradient(70rem 80rem at 0 34rem, var(--glow2)), radial-gradient(80rem 70rem at 100% 22%, var(--glow3)), radial-gradient(80rem 80rem at 0 36%, var(--glow4)), radial-gradient(80rem 80rem at 100% 60%, var(--glow3)), radial-gradient(80rem 80rem at 0 76%, var(--glow4)), radial-gradient(110rem 60rem at 50% 100%, var(--glow5)), var(--bg); }
   h1 { font-size: 6.5rem; } h2 { font-size: 4.3rem; } .last h2 { font-size: 7.6rem; } .styles h2 { font-size: 2.1rem; }
-  .top { display: grid; grid-template-columns: 1fr auto 1fr; padding: .45rem .45rem .45rem 1.6rem; -webkit-backdrop-filter: blur(1rem) saturate(1.5); backdrop-filter: blur(1rem) saturate(1.5); } .brand { justify-self: start; } .brand img { width: 9.4rem; }
+  .top { display: grid; grid-template-columns: 1fr auto 1fr; padding: .45rem .45rem .45rem 1.6rem; } .brand { justify-self: start; } .brand img { width: 9.4rem; }
   .top nav { position: relative; display: flex; padding: .28rem; border-radius: 62.4375rem; background: var(--track); } .top nav a { position: relative; text-decoration: none; font-size: 1rem; font-weight: 500; line-height: 1; padding: .72rem 1.25rem; border-radius: 62.4375rem; transition: color .25s, background .2s; } .top nav a:hover { background: var(--hover); }
   .top nav a[aria-current] { color: var(--bg); background: none; } .top nav i { position: absolute; left: 0; top: .28rem; bottom: .28rem; width: 0; border-radius: 62.4375rem; background: var(--fg); opacity: 0; transition: transform .45s cubic-bezier(.3, 1.25, .5, 1), width .45s cubic-bezier(.3, 1.25, .5, 1), opacity .25s; }
   .side { justify-self: end; display: flex; align-items: center; gap: .5rem; }
   .hero { min-height: calc(100svh - 5rem); padding-top: 1rem; padding-bottom: 3rem; margin-bottom: 4rem; } .hero .lead { font-size: 1.35rem; margin: 1.8rem 0 2.2rem; } .apps { margin-top: 2.8rem; } #alive { width: min(100%, 39rem); }
-  .video h2 { margin-bottom: 2.2rem; } .reel { width: min(100%, calc((100svh - 13.5rem) * 16 / 9)); margin: 0 auto; border-radius: 2.6rem; }
+  .video h2 { margin-bottom: 2.2rem; } .reel { width: min(100%, calc((100svh - 13.5rem) * 16 / 9)); margin: 0 auto; border-radius: 2.6rem; } #play { font-size: 1.05rem; padding: .85rem 1.5rem .85rem 1.15rem; gap: .6rem; } #play svg { width: 1.25rem; } .apps img { width: 1.9rem; height: 1.9rem; }
   .styles, .privacy { margin-left: var(--edge); margin-right: var(--edge); border-radius: 3.6rem; } .styles { padding: 3.2rem calc(var(--side) - var(--edge)); } .privacy { padding: 5rem calc(var(--side) - var(--edge)); } .answer { font-size: 5rem; min-height: 3.05em; }
   .where { gap: 3.4rem; margin: 3.6rem 0 2.6rem; }
 }
