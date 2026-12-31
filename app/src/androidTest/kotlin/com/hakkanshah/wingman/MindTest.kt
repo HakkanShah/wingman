@@ -1,0 +1,69 @@
+package com.hakkanshah.wingman
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hakkanshah.wingman.ui.brand.Mind
+import com.hakkanshah.wingman.ui.brand.Mind.Mood
+import kotlin.math.abs
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** How the mark behaves, a sixtieth of a second at a time. */
+@RunWith(AndroidJUnit4::class)
+class MindTest {
+    private fun Mind.live(seconds: Float) = repeat((seconds * 60).toInt()) { step(1 / 60f) }
+    private fun Mind.front() = abs(Math.IEEEremainder((turn.v - Mind.REST).toDouble(), Mind.FULL.toDouble()))
+
+    @Test fun looksAtTheFingerAndBack() {
+        val m = Mind(random = Random(1)); m.live(1f)
+        repeat(60) { m.watch(-1f, 1f); m.step(1 / 60f) }
+        assertTrue(m.turn.v < -.4f); assertTrue(m.tilt.v > Mind.TILT + .15f)
+    }
+    @Test fun sulksWhenPokedTooMuchAndForgives() {
+        val m = Mind(random = Random(1)); m.live(1f)
+        repeat(7) { m.tap(true, .5f); m.live(.15f) }
+        m.live(1f); assertEquals(Mood.SULKING, m.mood); m.live(.6f); assertTrue(m.front() > 2)
+        m.live(6f); assertNotEquals(Mood.SULKING, m.mood); assertTrue(m.front() < 1.2)
+    }
+    @Test fun strokingMakesItGladAndEndsASulk() {
+        val m = Mind(random = Random(1)); m.live(1f)
+        repeat(7) { m.tap(true, .5f); m.live(.15f) }; m.live(1f)
+        m.grab(); repeat(6) { i -> repeat(10) { m.drag(if (i % 2 == 0) .02f else -.02f, .016f); m.step(1 / 60f) } }
+        assertEquals(Mood.PURRING, m.mood); assertTrue(m.joy > .3f); m.release()
+    }
+    @Test fun aFlingSpinsAndEndsFacingTheFront() {
+        val m = Mind(random = Random(1)); m.live(1f)
+        m.grab(); repeat(10) { m.drag(.09f, .016f); m.step(1 / 60f) }; m.release()
+        assertTrue(m.turn.goal > Mind.FULL); m.live(5f); assertTrue(m.front() < 1.2)
+    }
+    @Test fun dozesOffAndIsStartledAwake() {
+        val m = Mind(random = Random(1)); m.live(Mind.DOZE + 1); assertEquals(Mood.DOZING, m.mood)
+        m.watch(0f, 0f); assertNotEquals(Mood.DOZING, m.mood); assertTrue(m.hop.speed > 50)
+    }
+    @Test fun restsWhenOffAndOnlyStirs() {
+        val m = Mind(random = Random(1)); m.live(1f); m.awake = false; m.live(5f)
+        assertTrue("nothing to draw", m.still); assertTrue(m.life < .01f)
+        m.tap(false, 0f); assertTrue(!m.still); m.live(4f); assertTrue(m.still)
+        m.awake = true; m.live(2f); assertTrue(m.life > .99f)
+    }
+    @Test fun holdsStillWithAnimationsOff() {
+        val m = Mind(lively = false); m.tap(true, 0f); m.live(2f); assertTrue(m.still); m.awake = false; assertTrue(m.still)
+    }
+    /** Whatever is done to it in whatever order, it stays in one piece and in the picture. */
+    @Test fun survivesAnything() {
+        val r = Random(7); val m = Mind(random = Random(3)); m.arrive()
+        repeat(6000) {
+            when (r.nextInt(60)) {
+                0, 1 -> m.tap(r.nextBoolean(), r.nextFloat() * 2 - 1); 2 -> m.hold(); 3 -> m.letGo(); 4 -> m.grab(); 5 -> m.release(); 6 -> m.news(); 7 -> m.greet()
+                8 -> if (r.nextInt(6) == 0) m.awake = !m.awake; 9 -> m.watch(r.nextFloat() * 4 - 2, r.nextFloat() * 4 - 2); in 10..20 -> m.drag(r.nextFloat() * .2f - .1f, .016f)
+            }
+            m.step(if (r.nextInt(20) == 0) .05f else .016f)
+            for (f in listOf(m.lead, m.wing)) for (s in listOf(f.x, f.y, f.z)) assertTrue("${s.v} at ${m.time}", abs(s.v) < 90)
+            assertTrue("hop ${m.hop.v}", abs(m.hop.v) < 60); assertTrue("squash ${m.squash.v}", abs(m.squash.v) < 1.2f); assertTrue(abs(m.roll.v) < 1.5f)
+        }
+        m.release(); m.letGo(); m.awake = true; m.live(9f); assertTrue(m.front() < 1.2)
+    }
+}

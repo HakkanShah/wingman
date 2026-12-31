@@ -96,7 +96,7 @@ The sounds (`Sounds`, a `SoundPool`) are loaded the first time replies open and 
 
 ## Moving between pages
 
-`MainScreen` holds the three places of the app, Chats, Style and Settings, under one route and keeps the scroll position of each. `AppNavigation` slides solid pages over each other and only lets the page that has arrived navigate. `SettingsStore.latest` and `ProviderStore.latest` give a new page its values for the first frame. Work that takes time, such as reading a user's style from their messages, runs off the main thread and joins the page later. The onboarding films (`Films.kt`) are each one canvas drawn from one clock, so nothing is composed or laid out while they play.
+The W on Home is drawn with OpenGL ES 2 on its own thread (`MarkView`) and moved by `Mind`, plain Kotlin that knows nothing about chats, only that a new message came in. `MainScreen` holds the three places of the app, Chats, Style and Settings, under one route and keeps the scroll position of each. `AppNavigation` slides solid pages over each other and only lets the page that has arrived navigate. `SettingsStore.latest` and `ProviderStore.latest` give a new page its values for the first frame. Work that takes time, such as reading a user's style from their messages, runs off the main thread and joins the page later. The onboarding films (`Films.kt`) are each one canvas drawn from one clock, so nothing is composed or laid out while they play.
 
 The debug APK goes through R8 with the same key as before, because Compose draws much faster optimised. Instrumented tests need `-Pwhole`.
 

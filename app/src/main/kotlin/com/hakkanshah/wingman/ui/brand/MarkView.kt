@@ -1,0 +1,320 @@
+package com.hakkanshah.wingman.ui.brand
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLSurface
+import android.opengl.GLES20
+import android.opengl.Matrix
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.Choreographer
+import android.view.TextureView
+import androidx.compose.ui.geometry.Offset
+import com.hakkanshah.wingman.R
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * The mark in three dimensions, moved by its [Mind]. Thinking and springs run on the main thread, drawing on one of its
+ * own, and nothing runs while it is not in front.
+ */
+@SuppressLint("ViewConstructor") // Only made in code.
+class MarkView(context: Context, private val onFailure: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener, Choreographer.FrameCallback {
+    private val lively = ValueAnimator.areAnimatorsEnabled()
+    val mind = Mind(lively)
+    /** Where a finger is on the page, as seen from the mark, or null. */
+    var finger: () -> Offset? = { null }
+    /** Told how glad it is, now and then. */
+    var onJoy: (Float) -> Unit = {}
+    private var painter: Painter? = null
+    private var running = false
+    private var last = 0L
+    private var even = false
+    private var stale = true
+    private var told = 0f
+
+    var dark = true
+        set(on) { if (field != on) { field = on; stale = true } }
+
+    init { isOpaque = false; surfaceTextureListener = this }
+
+    fun wake() { stale = true }
+
+    fun resume() {
+        if (running) return
+        running = true
+        last = 0
+        val sensors = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        if (lively) sensors.getDefaultSensor(Sensor.TYPE_GRAVITY)?.let { sensors.registerListener(gravity, it, SensorManager.SENSOR_DELAY_GAME) }
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    fun pause() {
+        running = false
+        mind.release(); mind.letGo()
+        (context.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(gravity)
+        Choreographer.getInstance().removeFrameCallback(this)
+    }
+
+    private val gravity = object : SensorEventListener {
+        private var x = 0f
+        private var y = 0f
+        override fun onSensorChanged(e: SensorEvent) {
+            // People hold a phone so that about 6 of the 9.8 pull along its length.
+            x += ((e.values[0] * .055f).coerceIn(-.3f, .3f) - x) * .12f
+            y += (((e.values[1] - 6f) * .035f).coerceIn(-.16f, .16f) - y) * .12f
+            mind.lean(x, y)
+        }
+        override fun onAccuracyChanged(s: Sensor, accuracy: Int) = Unit
+    }
+
+    override fun doFrame(now: Long) {
+        if (!running) return
+        Choreographer.getInstance().postFrameCallback(this)
+        // Not before the first picture can be drawn, or half of the arrival would be over unseen.
+        val painter = painter?.takeIf { it.ready } ?: return
+        val calm = mind.mood == Mind.Mood.CALM || mind.mood == Mind.Mood.DOZING
+        // Slow movements look the same at half the frames and take half the battery.
+        even = !even
+        if (calm && even && finger() == null) return
+        if (mind.still && !stale) { last = 0L; return }
+        val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(.05f)
+        last = now
+        finger()?.let { mind.watch(it.x, it.y) }
+        mind.step(dt)
+        if (abs(mind.joy - told) > .02f) { told = mind.joy; onJoy(told) }
+        if (painter.busy) return
+        stale = false
+        painter.draw(Pose(mind, dark))
+    }
+
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        stale = true
+        painter = Painter(context, surface, width, height) { ok -> post { if (ok) animate().alpha(1f).setDuration(160).start() else onFailure() } }
+        alpha = 0f
+    }
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) { painter?.size(width, height); stale = true }
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+    // The painter may be in the middle of a frame, so it lets go of the surface itself.
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean { painter?.close(); painter = null; return false }
+}
+
+/** One frame: where each of the two is, worked out here so that the painter's thread never reads what is moving. */
+private class Pose(m: Mind, val dark: Boolean) {
+    val life = m.life
+    val gazeX = m.gazeX
+    val gazeY = m.gazeY
+    val places = listOf(place(m, m.lead, m.behind.v, -24f, -8f), place(m, m.wing, m.turn.v, 20f, 2f))
+
+    private fun place(m: Mind, f: Flyer, turn: Float, cx: Float, cy: Float) = FloatArray(16).also { a ->
+        fun deg(r: Float) = r * 57.29578f
+        val flat = m.squash.v.coerceIn(-.3f, .3f)
+        Matrix.setIdentityM(a, 0)
+        Matrix.translateM(a, 0, m.tremble * .7f, m.hop.v - flat * 30f, 0f)
+        Matrix.scaleM(a, 0, 1 + flat * .55f, 1 - flat, 1 + flat * .55f)
+        Matrix.rotateM(a, 0, deg(m.roll.v), 0f, 0f, 1f)
+        Matrix.rotateM(a, 0, deg(m.tilt.v), 1f, 0f, 0f)
+        Matrix.rotateM(a, 0, deg(turn), 0f, 1f, 0f)
+        Matrix.translateM(a, 0, cx + f.x.v, cy + f.y.v, f.z.v)
+        Matrix.rotateM(a, 0, deg(f.lean.v), 0f, 0f, 1f)
+        Matrix.rotateM(a, 0, deg(f.flip.v), 0f, 1f, 0f)
+        Matrix.translateM(a, 0, -cx, -cy, 0f)
+    }
+}
+
+/** Draws the mark on a thread of its own with OpenGL ES 2, which every phone has. */
+private class Painter(context: Context, private val surface: SurfaceTexture, private var width: Int, private var height: Int, onReady: (Boolean) -> Unit) {
+    private val thread = HandlerThread("mark").apply { start() }
+    private val gl = Handler(thread.looper)
+    @Volatile var busy = true
+        private set
+    @Volatile var ready = false
+        private set
+    private var scale = 1f
+    private var slow = 0
+
+    private var display = EGL14.EGL_NO_DISPLAY
+    private var egl = EGL14.EGL_NO_CONTEXT
+    private var window: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var program = 0
+    private var parts = emptyList<IntArray>()
+    private var works = false
+    private val places = HashMap<String, Int>()
+    private val wide = IntArray(1)
+    private val high = IntArray(1)
+
+    init {
+        val app = context.applicationContext
+        gl.post {
+            works = runCatching { open(); load(app) }.isSuccess
+            ready = works
+            busy = false
+            onReady(works)
+        }
+    }
+
+    fun size(w: Int, h: Int) { gl.post { width = w; height = h; if (scale < 1f) shrink() } }
+
+    fun draw(p: Pose) {
+        busy = true
+        gl.post {
+            val from = System.nanoTime()
+            if (works) runCatching { paint(p) }
+            // Fewer dots rather than fewer frames: a phone that keeps being late draws it smaller and stretches it.
+            slow = if (System.nanoTime() - from > LATE) slow + 1 else (slow - 1).coerceAtLeast(0)
+            if (slow > 12 && scale > .5f) { slow = 0; scale *= .75f; shrink() }
+            busy = false
+        }
+    }
+
+    private fun shrink() = surface.setDefaultBufferSize((width * scale).toInt(), (height * scale).toInt())
+
+    fun close() {
+        gl.post {
+            if (display != EGL14.EGL_NO_DISPLAY) {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window)
+                if (egl != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, egl)
+            }
+            surface.release()
+        }
+        thread.quitSafely()
+    }
+
+    private fun open() {
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        check(EGL14.eglInitialize(display, IntArray(1), 0, IntArray(1), 0))
+        // Smooth edges where the phone can, plain ones where it cannot.
+        val config = config(4) ?: config(0) ?: error("no config")
+        egl = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+        window = EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
+        check(EGL14.eglMakeCurrent(display, window, window, egl))
+        // The screen already sets the pace. Waiting for it a second time would only add delay.
+        EGL14.eglSwapInterval(display, 0)
+    }
+
+    private fun config(samples: Int): EGLConfig? {
+        val wish = intArrayOf(
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 16,
+            EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples, EGL14.EGL_NONE,
+        )
+        val found = arrayOfNulls<EGLConfig>(1)
+        val count = IntArray(1)
+        return if (EGL14.eglChooseConfig(display, wish, 0, found, 0, 1, count, 0) && count[0] > 0) found[0] else null
+    }
+
+    private fun load(context: Context) {
+        fun raw(id: Int) = context.resources.openRawResource(id).use { it.readBytes() }
+        fun shader(type: Int, id: Int): Int {
+            val s = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(s, String(raw(id)))
+            GLES20.glCompileShader(s)
+            val ok = IntArray(1)
+            GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0)
+            check(ok[0] == GLES20.GL_TRUE) { GLES20.glGetShaderInfoLog(s) }
+            return s
+        }
+        program = GLES20.glCreateProgram()
+        GLES20.glAttachShader(program, shader(GLES20.GL_VERTEX_SHADER, R.raw.mark_vert))
+        GLES20.glAttachShader(program, shader(GLES20.GL_FRAGMENT_SHADER, R.raw.mark_frag))
+        GLES20.glBindAttribLocation(program, 0, "position")
+        GLES20.glBindAttribLocation(program, 1, "normal")
+        GLES20.glLinkProgram(program)
+        val ok = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, ok, 0)
+        check(ok[0] == GLES20.GL_TRUE) { GLES20.glGetProgramInfoLog(program) }
+        GLES20.glUseProgram(program)
+
+        // Per part: how many points and corners, the points as place and normal in shorts, the corners.
+        val mesh = ByteBuffer.wrap(raw(R.raw.mark_mesh)).order(ByteOrder.LITTLE_ENDIAN)
+        parts = List(2) {
+            val points = mesh.int * POINT
+            val corners = mesh.int
+            val ids = IntArray(2)
+            GLES20.glGenBuffers(2, ids, 0)
+            fun upload(target: Int, id: Int, bytes: Int) {
+                val direct = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+                val part = ByteArray(bytes)
+                mesh.get(part)
+                direct.put(part).position(0)
+                GLES20.glBindBuffer(target, id)
+                GLES20.glBufferData(target, bytes, direct, GLES20.GL_STATIC_DRAW)
+            }
+            upload(GLES20.GL_ARRAY_BUFFER, ids[0], points)
+            upload(GLES20.GL_ELEMENT_ARRAY_BUFFER, ids[1], corners * 2)
+            intArrayOf(ids[0], ids[1], corners)
+        }
+        GLES20.glUniform3f(at("room"), .012f, .012f, .016f)
+        GLES20.glUniform1f(at("eye"), EYE)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glEnableVertexAttribArray(0)
+        GLES20.glEnableVertexAttribArray(1)
+    }
+
+    private fun at(name: String) = places.getOrPut(name) { GLES20.glGetUniformLocation(program, name) }
+
+    /** Six soft boxes as in a photo studio: over it, at both sides, a blue one from below and two thin ones for the gleam, of which one goes where it looks. */
+    private fun lamps(x: Float, y: Float) {
+        val all = arrayOf(
+            floatArrayOf(0f, 140f, 40f, 300f, 50f, 8f, 8f, 8f), floatArrayOf(-150f, 20f, 90f, 50f, 240f, 4f, 4f, 4f), floatArrayOf(170f, 10f, 50f, 30f, 260f, 4.5f, .45f, .19f),
+            floatArrayOf(0f, -130f, 40f, 260f, 50f, .3f, .24f, 1.2f), floatArrayOf(70f + 90f * x, 90f - 70f * y, 150f, 120f, 10f, 9f, 9f, 9f), floatArrayOf(-60f, -40f, 170f, 60f, 8f, 3f, 3f, 3f),
+        )
+        fun FloatArray.unit(): FloatArray { val l = sqrt(this[0] * this[0] + this[1] * this[1] + this[2] * this[2]); return floatArrayOf(this[0] / l, this[1] / l, this[2] / l) }
+        fun cross(a: FloatArray, b: FloatArray) = floatArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+        val lamp = FloatArray(18); val across = FloatArray(18); val up = FloatArray(18); val light = FloatArray(18)
+        all.forEachIndexed { i, l ->
+            val to = floatArrayOf(l[0], l[1], l[2]).unit()
+            val x = cross(floatArrayOf(0f, 1f, 0f), to).unit()
+            val y = cross(to, x)
+            for (a in 0..2) { lamp[i * 3 + a] = l[a]; across[i * 3 + a] = x[a] * l[3] / 2; up[i * 3 + a] = y[a] * l[4] / 2; light[i * 3 + a] = l[5 + a] }
+        }
+        GLES20.glUniform3fv(at("lamp"), 6, lamp, 0)
+        GLES20.glUniform3fv(at("across"), 6, across, 0)
+        GLES20.glUniform3fv(at("up"), 6, up, 0)
+        GLES20.glUniform3fv(at("light"), 6, light, 0)
+    }
+
+    private fun paint(p: Pose) {
+        // The new size counts from the next picture on, so ask for the one this picture has.
+        EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, wide, 0)
+        EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, high, 0)
+        GLES20.glViewport(0, 0, wide[0], high[0])
+        GLES20.glClearColor(0f, 0f, 0f, 0f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        val near = 100f; val far = 600f
+        val f = EYE / (TALL / 2)
+        val depth = (far + near) / (near - far)
+        GLES20.glUniformMatrix4fv(at("view"), 1, false, floatArrayOf(f * height / width, 0f, 0f, 0f, 0f, f, 0f, 0f, 0f, 0f, depth, -1f, 0f, 0f, -EYE * depth + 2 * far * near / (near - far), EYE), 0)
+        GLES20.glUniform1f(at("life"), p.life)
+        lamps(p.gazeX, p.gazeY)
+        parts.forEachIndexed { i, (points, corners, count) ->
+            GLES20.glUniformMatrix4fv(at("turn"), 1, false, p.places[i], 0)
+            if (i == 1) GLES20.glUniform3f(at("color"), 1f, .027f, .005f) else if (p.dark) GLES20.glUniform3f(at("color"), .92f, .92f, .9f) else GLES20.glUniform3f(at("color"), .007f, .007f, .008f)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, points)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, corners)
+            GLES20.glVertexAttribPointer(0, 3, GLES20.GL_SHORT, false, POINT, 0)
+            GLES20.glVertexAttribPointer(1, 3, GLES20.GL_SHORT, true, POINT, 6)
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, count, GLES20.GL_UNSIGNED_SHORT, 0)
+        }
+        EGL14.eglSwapBuffers(display, window)
+    }
+
+    private companion object {
+        const val POINT = 12
+        const val LATE = 11_000_000L
+        /** How far away it is looked at from, and how much of the world fits into the height of the view. */
+        const val EYE = 310f
+        const val TALL = 150f
+    }
+}

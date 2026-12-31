@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -64,6 +63,7 @@ import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.data.Settings
 import com.hakkanshah.wingman.ui.components.ChoiceRow
 import com.hakkanshah.wingman.ui.components.LocalBar
+import com.hakkanshah.wingman.ui.components.belowTop
 import com.hakkanshah.wingman.ui.components.SwitchRow
 import com.hakkanshah.wingman.ui.home.SheetEdge
 import com.hakkanshah.wingman.ui.home.TopCover
@@ -128,7 +128,7 @@ fun StyleLayout(s: Settings, update: ((Settings) -> Settings) -> Unit) {
                 drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = .20f), Color.Transparent), Offset(size.width * .95f, size.height * .06f), size.width * .95f))
             }) {
                 HorizontalPager(pager, Modifier.fillMaxSize()) { page -> TonePage(Tone.entries[page], looks[page]) }
-                BasicText("Style", Modifier.statusBarsPadding().padding(start = Space.edge, top = Space.snug).semantics { heading() }, style = Type.hero, color = { mixed { it.ink } })
+                BasicText("Style", Modifier.belowTop().padding(start = Space.edge, top = Space.snug).semantics { heading() }, style = Type.hero, color = { mixed { it.ink } })
                 Dots(pager, { mixed { it.ink } }, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 68.dp))
                 SheetEdge(Modifier.align(Alignment.BottomCenter))
             }
@@ -171,7 +171,7 @@ private fun PickBySwipe(pager: PagerState, s: Settings, update: ((Settings) -> S
 private fun TonePage(tone: Tone, look: Look) {
     val indian = LocalConfiguration.current.locales[0].country == "IN"
     val soft = look.ink.copy(alpha = .78f)
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = Space.edge).padding(top = 76.dp, bottom = 52.dp)) {
+    Column(Modifier.fillMaxSize().belowTop().padding(horizontal = Space.edge).padding(top = 76.dp, bottom = 52.dp)) {
         Text(if (indian) "To “raat ko match dekhne aa raha hai?”" else "To “coming over for the match tonight?”", style = Type.body.copy(fontSize = 15.sp), color = soft)
         Box(Modifier.weight(1f).padding(top = Space.tight, bottom = Space.snug)) {
             BasicText(

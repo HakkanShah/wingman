@@ -395,6 +395,10 @@ fun Screen(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, 
     }
 }
 
+/** Below the clock and any camera hole. The two can differ, and every part of a page has to use the same one. */
+@Composable
+fun Modifier.belowTop(): Modifier = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+
 /** How much of the bottom the bar of the main screens covers. */
 val LocalBar = compositionLocalOf { 0.dp }
 

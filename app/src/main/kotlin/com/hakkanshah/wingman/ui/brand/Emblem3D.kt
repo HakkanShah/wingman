@@ -1,64 +1,146 @@
 package com.hakkanshah.wingman.ui.brand
 
-import android.animation.ValueAnimator
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import android.os.SystemClock
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.ui.theme.LocalWing
-import com.hakkanshah.wingman.ui.theme.Motion
 import kotlin.math.abs
 
-/** The mark as a thing you could pick up. It turns a little as the phone is tilted, and loses its colour while Wingman rests. */
-@Composable
-fun Emblem3D(awake: Boolean, modifier: Modifier = Modifier) {
-    val tilt by rememberTilt()
-    val life by animateFloatAsState(if (awake) 1f else 0f, tween(Motion.TRAVEL * 2, easing = Motion.level), label = "life")
-    Image(
-        painterResource(if (LocalWing.current.dark) R.drawable.w_night else R.drawable.w_day), null,
-        modifier.graphicsLayer { rotationY = tilt.x; rotationX = tilt.y; cameraDistance = 14f * density; alpha = .45f + .55f * life },
-        colorFilter = if (life == 1f) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(life) }),
-    )
+/** What the mark notices of the page it is on, and what the page notices of the mark. */
+class Attention {
+    internal var page: LayoutCoordinates? = null
+    internal var mark: LayoutCoordinates? = null
+    internal var finger: Offset? = null
+    /** How glad it is, from 0 to 1. */
+    var joy by mutableFloatStateOf(0f)
+        internal set
+
+    /** The finger as seen from the middle of the mark, where 1 is as far as it can turn. */
+    internal fun seen(): Offset? {
+        val at = finger ?: return null
+        val page = page?.takeIf { it.isAttached } ?: return null
+        val mark = mark?.takeIf { it.isAttached } ?: return null
+        val from = mark.localPositionOf(page, at)
+        return Offset((from.x / mark.size.width - .5f) * 1.3f, (from.y / mark.size.height - .5f) * .7f)
+    }
 }
 
-/** How the phone leans, in degrees to turn by. Listens only while the screen is in front, and not at all when animations are off. */
-@Composable
-private fun rememberTilt(): State<Offset> {
-    val context = LocalContext.current
-    val tilt = remember { mutableStateOf(Offset.Zero) }
-    LifecycleResumeEffect(Unit) {
-        val sensors = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val gravity = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY).takeIf { ValueAnimator.areAnimatorsEnabled() }
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) {
-                // Held as people hold a phone, about 6 of the 9.8 pull along its length.
-                val to = Offset((e.values[0] * 2.4f).coerceIn(-11f, 11f), ((e.values[1] - 6f) * 1.6f).coerceIn(-8f, 8f))
-                val next = tilt.value + (to - tilt.value) * .12f
-                // A phone on a table must not redraw anything.
-                if (abs(next.x - tilt.value.x) + abs(next.y - tilt.value.y) > .03f) tilt.value = next
-            }
-            override fun onAccuracyChanged(s: Sensor, accuracy: Int) = Unit
-        }
-        if (gravity != null) sensors.registerListener(listener, gravity, SensorManager.SENSOR_DELAY_GAME)
-        onPauseOrDispose { sensors.unregisterListener(listener) }
+/** Lets the mark follow a finger anywhere on this page. It only looks on: every touch still goes where it was meant to. */
+fun Modifier.noticedBy(attention: Attention) = onGloballyPositioned { attention.page = it }.pointerInput(attention) {
+    awaitPointerEventScope {
+        try {
+            while (true) attention.finger = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed }?.position
+        } finally { attention.finger = null }
     }
-    return tilt
 }
+
+/** They fly in once when the app is opened, and greet when someone comes back after a while. */
+private var seenAt = 0L
+
+/**
+ * The mark as something alive, see [Mind]. Swipe across it to spin it, rub it, tap it or hold it. Moving up and down
+ * still scrolls the page. [news] is anything that changes when a message comes in.
+ */
+@Composable
+fun Emblem3D(awake: Boolean, haptics: Boolean, attention: Attention, news: Any?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val dark = LocalWing.current.dark
+    val touch = LocalHapticFeedback.current
+    val buzz by rememberUpdatedState(haptics)
+    var broken by remember { mutableStateOf(false) }
+    val view = remember {
+        MarkView(context) { broken = true }.apply {
+            mind.awake = awake
+            if (seenAt == 0L) mind.arrive()
+            finger = attention::seen
+            onJoy = { attention.joy = it }
+            mind.feel = { f ->
+                if (buzz) touch.performHapticFeedback(when (f) { Mind.Feel.TICK -> HapticFeedbackType.SegmentFrequentTick; Mind.Feel.SOFT -> HapticFeedbackType.ContextClick; Mind.Feel.FIRM -> HapticFeedbackType.LongPress })
+            }
+        }
+    }
+    LifecycleResumeEffect(view) {
+        view.resume()
+        if (seenAt != 0L && SystemClock.elapsedRealtime() - seenAt > 20_000) view.mind.greet()
+        seenAt = SystemClock.elapsedRealtime()
+        onPauseOrDispose { seenAt = SystemClock.elapsedRealtime(); view.pause() }
+    }
+    val before = remember { arrayOf(news) }
+    LaunchedEffect(news) { if (before[0] != news) { before[0] = news; view.mind.news() } }
+    Box(modifier.size(300.dp, 230.dp).onGloballyPositioned { attention.mark = it }.pointerInput(view) { play(view) }, Alignment.Center) {
+        // A phone whose graphics driver refuses gets the same mark as a picture.
+        if (broken) Image(painterResource(if (dark) R.drawable.w_night else R.drawable.w_day), null, Modifier.fillMaxWidth(.82f), alpha = if (awake) 1f else .45f)
+        else AndroidView({ view }, Modifier.size(300.dp, 230.dp)) { it.mind.awake = awake; it.dark = dark; it.wake() }
+    }
+}
+
+/** Tells a tap, a hold and a swipe across apart. A move up or down belongs to the page. */
+private suspend fun PointerInputScope.play(view: MarkView) = awaitEachGesture {
+    val mind = view.mind
+    val down = awaitFirstDown()
+    view.wake()
+    var held = false
+    var dragging = false
+    try {
+        var before = down.uptimeMillis
+        while (true) {
+            val event = if (held || dragging) awaitPointerEvent() else withTimeoutOrNull(HOLD - (before - down.uptimeMillis).coerceIn(0, HOLD - 1)) { awaitPointerEvent() }
+            if (event == null) { held = true; mind.hold(); view.wake(); continue }
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                if (!held && !dragging && !change.isConsumed) {
+                    change.consume()
+                    val x = down.position.x / size.width
+                    mind.tap(x > .5f, (if (x > .5f) x - .75f else x - .25f) * 4)
+                }
+                break
+            }
+            if (change.isConsumed) break
+            val moved = change.position - down.position
+            if (!held && !dragging && moved.getDistance() > viewConfiguration.touchSlop) {
+                if (abs(moved.x) <= abs(moved.y)) break
+                dragging = true
+                mind.grab()
+            }
+            if (dragging) mind.drag(change.positionChange().x / size.width, (change.uptimeMillis - before) / 1000f)
+            if (held || dragging) change.consume()
+            view.wake()
+            before = change.uptimeMillis
+        }
+    } finally {
+        mind.release()
+        mind.letGo()
+        view.wake()
+    }
+}
+
+private const val HOLD = 320L

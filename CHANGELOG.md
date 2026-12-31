@@ -2,7 +2,8 @@
 
 ## 1.7.0
 
-- A new look: the W as a real object that turns with your phone, your chats in one clean list, and no more stacks of cards.
+- A new look: your chats in one clean list, and no more stacks of cards.
+- The W is alive. It watches your finger, spins when you swipe it, likes to be stroked, plays when you tap it, and turns its back if you poke it too much.
 - Chats, Style and Settings are one tap apart on a glass bar at the bottom.
 - Style gives every way of talking its own colour and an example reply. Swipe to change it.
 - Settings are on one page with an icon for each. "More settings" is gone.
