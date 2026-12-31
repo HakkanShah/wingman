@@ -10,6 +10,8 @@ import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
 import com.hakkanshah.wingman.core.model.MessageSource
 import com.hakkanshah.wingman.core.model.Platform
+import com.hakkanshah.wingman.core.report.Trace
+import com.hakkanshah.wingman.feedback.Journal
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.NotificationBatch
 import com.hakkanshah.wingman.data.SettingsStore
@@ -85,18 +87,19 @@ class NotificationCaptureService : NotificationListenerService() {
                 val s = settings.settings.first()
                 if (s.paused || !s.readNotifications || batch.packageName !in s.enabledPackages) continue
                 // One bad notification must not stop the ones after it.
-                runCatching { repo.get().ingestNotification(batch) }
+                runCatching { repo.get().ingestNotification(batch) }.onFailure { Journal.note("Notification not kept: ${Trace.brief(it)}") }
             }
         }
     }
 
     override fun onListenerConnected() {
         state.notificationsRunning.value = true
+        Journal.note("Notifications on")
         // Picks up what arrived while the service was not running, such as after a restart.
         runCatching { activeNotifications?.forEach(::handle) }
     }
 
-    override fun onListenerDisconnected() { state.notificationsRunning.value = false }
+    override fun onListenerDisconnected() { state.notificationsRunning.value = false; Journal.note("Notifications off") }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = handle(sbn)
 

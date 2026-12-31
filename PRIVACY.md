@@ -1,6 +1,6 @@
 # Privacy
 
-Wingman has no server. Its developer receives nothing: no messages, no analytics, no crash reports.
+Wingman has no server. Its developer receives nothing by itself: no messages, no analytics, no crash reports. The one exception is a mail you write and send yourself, see "Writing to the developer".
 
 ## Kept on the phone, encrypted
 
@@ -39,6 +39,17 @@ Other people's messages are personal to them too. Consider that before sending a
 ## Limits
 
 Encryption protects the files on the phone. It does not protect against someone using your unlocked phone or against a rooted or compromised device. Copied replies go through the system clipboard.
+
+## Writing to the developer
+
+"Something went wrong" and "Request a feature" in Settings open Gmail (or your mail app, on a phone without it) with a text file attached. You see the mail, you can remove the file, and nothing is sent until you press send. The file holds:
+
+- Your phone's model, Android version, screen, language, free memory and storage, and battery settings.
+- Which messaging apps are installed and in which version, whether Wingman's permissions are on, and your settings.
+- The providers you set up, their model and their last problem. Not their keys, and not the address or model of your own server.
+- When and why Android closed Wingman, and the last 200 things the app did, such as "Replies from Groq in 2 s" or an error with its place in the code.
+
+It holds no messages, no names of chats, no memories and no API keys. You can read all of it under **What is attached**. The list of events stays on the phone and is deleted when you erase Wingman. As with any mail, the developer also sees your mail address.
 
 ## The website
 

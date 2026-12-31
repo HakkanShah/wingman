@@ -50,6 +50,7 @@ import com.hakkanshah.wingman.core.reply.InsertionTicket
 import com.hakkanshah.wingman.core.reply.ReplyNeed
 import com.hakkanshah.wingman.core.reply.SendRule
 import com.hakkanshah.wingman.core.sound.Arrival
+import com.hakkanshah.wingman.feedback.Journal
 import com.hakkanshah.wingman.data.SoundStyle
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.data.Settings
@@ -596,11 +597,13 @@ class OverlayController @Inject constructor(
     }
 
     private suspend fun insert(host: OverlayHost, ticket: InsertionTicket, text: String, send: Boolean = false, settled: Boolean = true) {
-        when (val result = host.insert(ticket, text)) {
+        val result = host.insert(ticket, text)
+        if (result !is InsertResult.Inserted) Journal.note(if (result == InsertResult.Copied) "Could not type into ${ticket.packageName}" else "Another chat was open, nothing inserted")
+        when (result) {
             is InsertResult.Inserted -> when {
                 send && SendRule.allows(text, result.hadDraft) ->
                     if (!settled) say("That reply had only just appeared, so it wasn't sent. It's in the message box.")
-                    else when (host.send(ticket, text)) {
+                    else when (host.send(ticket, text).also { if (it != SendResult.SENT) Journal.note("Send button: ${it.name.lowercase()}") }) {
                         SendResult.SENT -> Unit
                         SendResult.WAITING -> say("Wingman couldn't press send. Your reply is in the message box.")
                         SendResult.WRONG_CHAT -> say("The chat changed, so nothing was sent. The reply is in the message box of ${ticket.title}.")

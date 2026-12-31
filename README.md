@@ -25,6 +25,10 @@ On Realme, Oppo and other phones that stop background apps, also allow auto-laun
 
 Wingman looks for new versions on this repository's Releases page. Allow it to install apps once and it updates itself while you are not using it (Android 12 or later). Otherwise it tells you and one tap installs. **Settings > Updates** has the switch and what's new.
 
+## Something wrong, or an idea?
+
+**Settings > Talk to the developer** opens Gmail with the address filled in and a report attached. The report is about the app and your phone, never about your chats. See [Privacy](PRIVACY.md#writing-to-the-developer).
+
 ## Build
 
 Needs JDK 17 or later and the Android SDK (platform 37.2, build-tools 37). Put the SDK path in `local.properties` as `sdk.dir=...`.

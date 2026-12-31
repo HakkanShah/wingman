@@ -41,6 +41,22 @@ class MindTest {
         m.grab(); repeat(10) { m.drag(.09f, .016f); m.step(1 / 60f) }; m.release()
         assertTrue(m.turn.goal > Mind.FULL); m.live(5f); assertTrue(m.front() < 1.2)
     }
+    @Test fun howeverOftenItIsSpunItStops() {
+        val m = Mind(random = Random(1)); m.live(1f)
+        val said = mutableListOf<String>(); val heard = mutableListOf<Mind.Say>(); m.tell = { said += it }; m.say = { s, _ -> heard += s }
+        for (way in listOf(1, -1, 1, 1, 1, -1)) { m.grab(); repeat(8) { m.drag(.11f * way, .012f); m.step(1 / 60f) }; m.release(); m.live(.4f) }
+        assertTrue(said.any { it.startsWith("Wheee") }); assertTrue(Mind.Say.WEE in heard)
+        // Also when it is cross and has its back turned.
+        repeat(7) { m.tap(true, .5f); m.live(.15f) }
+        m.grab(); repeat(8) { m.drag(.11f, .012f); m.step(1 / 60f) }; m.release()
+        m.live(9f); assertTrue(m.front() < 1.2); assertTrue(abs(m.turn.speed) < 1f)
+    }
+    @Test fun saysWhatItFeelsAndOnlyWhenTouched() {
+        val m = Mind(random = Random(1)); val said = mutableListOf<String>(); m.tell = { said += it }
+        m.live(15f); assertTrue(said.isEmpty())
+        repeat(7) { m.tap(true, .5f); m.live(.15f) }
+        assertEquals("Hey", said.first()); assertTrue("Careful" in said); assertEquals("Too much. It turned its back", said.last { it.startsWith("Too") })
+    }
     @Test fun dozesOffAndIsStartledAwake() {
         val m = Mind(random = Random(1)); m.live(Mind.DOZE + 1); assertEquals(Mood.DOZING, m.mood)
         m.watch(0f, 0f); assertNotEquals(Mood.DOZING, m.mood); assertTrue(m.hop.speed > 50)

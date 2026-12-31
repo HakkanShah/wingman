@@ -117,3 +117,7 @@ Two WorkManager jobs: one applies the retention period once a day, one looks for
 - On Android 10 and 11, without that permission, or on mobile data, a notification offers the update instead. Each version is announced once.
 - `UpdateStore` writes at once, since installing ends the process. `UpdateReceiver` hears the result and runs first in the new version.
 - `release.sh` publishes. It refuses to if the signing key is not the one installed apps know. `-Pfeed=http://...` points a build at another server for trying the updater.
+
+## Reports
+
+`Journal` keeps the last 200 things the app did, in `no_backup/journal.txt`. Only fixed words go in: never a message, a name, a key or an exception's text, because Android quotes data in those (`Trace` writes the kind and the place). `Reporter` adds checks, phone, settings, providers and why Android ended the app, and `Report.of` passes every line through `Scrub`, which also knows the user's own keys. `Mail` hands the file to Gmail through a `FileProvider` that can share the folder `cache/report` and nothing else. The app is not obfuscated, so that a stack trace can be read.

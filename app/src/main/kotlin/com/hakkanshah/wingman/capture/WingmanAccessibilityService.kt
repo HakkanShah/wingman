@@ -23,6 +23,9 @@ import com.hakkanshah.wingman.core.reply.InsertionTicket
 import com.hakkanshah.wingman.core.capture.ConversationResolver
 import android.os.Build
 import com.hakkanshah.wingman.core.reply.SendRule
+import com.hakkanshah.wingman.core.report.Trace
+import com.hakkanshah.wingman.feedback.Journal
+import com.hakkanshah.wingman.ui.SystemAccess
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.Located
 import com.hakkanshah.wingman.data.Settings
@@ -75,6 +78,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
 
     override fun onServiceConnected() {
         state.accessibilityRunning.value = true
+        Journal.note("Screen reading on")
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         overlay.attach(this)
         // Unlocking the encrypted database takes a moment. Doing it now keeps the first chat from waiting for it.
@@ -103,7 +107,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
         if (relevant) trigger.trySend(Unit)
     }
 
-    private suspend fun read() = reading.withLock { runCatching { refresh() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else leaveChat() } }
+    private suspend fun read() = reading.withLock { runCatching { refresh() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else { Journal.note("Reading failed: ${Trace.brief(it)}"); leaveChat() } } }
 
     override suspend fun current(): ActiveChat? { read(); return state.chat.value }
 
@@ -127,6 +131,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
             look().let { reading = it.first; inputTop = it.second }
         }
         if (reading == null || !reading.hasInput) {
+            if (inputTop != null && state.unreadableSince.value == null) Journal.note("Could not read the chat in $pkg ${SystemAccess.version(this, pkg)}")
             state.unreadableSince.value = if (inputTop != null) System.currentTimeMillis() else null
             state.chat.value = null
             lastReading = null
@@ -272,6 +277,7 @@ class WingmanAccessibilityService : AccessibilityService(), OverlayHost {
     private fun shutDown() {
         if (!state.accessibilityRunning.value) return
         state.accessibilityRunning.value = false
+        Journal.note("Screen reading off")
         state.chat.value = null
         overlay.detach()
         runCatching { unregisterReceiver(screenOff) }

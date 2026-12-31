@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.hakkanshah.wingman.core.model.Platform
 import com.hakkanshah.wingman.ui.brand.Attention
 import com.hakkanshah.wingman.ui.brand.Emblem3D
+import com.hakkanshah.wingman.ui.brand.Reply3D
 import com.hakkanshah.wingman.ui.brand.noticedBy
 import com.hakkanshah.wingman.ui.components.SoftSwitch
 import com.hakkanshah.wingman.ui.components.bleed
@@ -163,18 +163,18 @@ private fun Top(s: HomeState, access: Access, ready: Boolean, attention: Attenti
     val awake = ready && !s.settings.paused && s.provider != null
     val glow by animateFloatAsState(if (awake) 1f else .25f, tween(Motion.TRAVEL * 2, easing = Motion.level), label = "glow")
     Box(Modifier.fillMaxWidth().drawWithCache {
-        val warm = Brush.radialGradient(0f to Color(if (c.dark) 0xFFB23219 else 0xFFFF8A70), .55f to Color(if (c.dark) 0xFF4A1209 else 0xFFF6C4B8).copy(alpha = if (c.dark) .8f else .55f), 1f to Color.Transparent, center = Offset(size.width * .86f, size.height * .36f), radius = size.width * .92f)
+        val warm = Brush.radialGradient(0f to Color(if (c.dark) 0xFFB23219 else 0xFFFF8A70), .55f to Color(if (c.dark) 0xFF4A1209 else 0xFFF6C4B8).copy(alpha = if (c.dark) .8f else .55f), 1f to Color.Transparent, center = Offset(size.width * .5f, size.height * .37f), radius = size.width * .86f)
         onDrawBehind { drawRect(c.ground); drawRect(warm, alpha = glow * (.82f + .18f * attention.joy)) }
     }) {
         // Farther away than the sheet, so it moves more slowly.
-        Emblem3D(awake, s.settings.haptics, s.settings.sounds != SoundStyle.OFF, attention, s.recent.firstOrNull()?.let { it.id to it.messageCount }, Modifier.align(Alignment.TopEnd).graphicsLayer { translationY = scrolled() * .45f }.belowTop().padding(top = 22.dp).offset(x = 20.dp))
+        Emblem3D(awake, s.settings.haptics, s.settings.sounds != SoundStyle.OFF, attention, s.recent.firstOrNull()?.let { it.id to it.messageCount }, Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = scrolled() * .45f }.belowTop().padding(top = 10.dp))
         Column(Modifier.fillMaxWidth().graphicsLayer { translationY = scrolled() * .3f }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = Space.edge).padding(top = Space.tight, bottom = CURVE + 22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Wordmark(132.dp)
                 Spacer(Modifier.weight(1f))
                 TopAction(Icons.Search, "Search chats", onClick = onSearch)
             }
-            Spacer(Modifier.height(166.dp))
+            Box(Modifier.fillMaxWidth().height(200.dp), Alignment.BottomCenter) { Reply3D(attention, Modifier.padding(bottom = 6.dp)) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(headline, Modifier.weight(1f).semantics { heading() }, style = Type.hero)
                 // The same switch in the same place, whether Wingman is working or resting.

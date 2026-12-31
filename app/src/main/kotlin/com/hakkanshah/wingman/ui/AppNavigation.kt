@@ -38,6 +38,7 @@ import com.hakkanshah.wingman.ui.onboarding.OnboardingScreen
 import com.hakkanshah.wingman.ui.providers.ProviderScreen
 import com.hakkanshah.wingman.ui.providers.ProvidersScreen
 import com.hakkanshah.wingman.ui.settings.DiagnosticsScreen
+import com.hakkanshah.wingman.ui.settings.ReportScreen
 import com.hakkanshah.wingman.ui.settings.SettingsScreen
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
@@ -89,7 +90,7 @@ fun AppNavigation(onboarded: Boolean, open: Destination?, onUpdateNow: () -> Uni
                 when (place) {
                     Place.CHATS -> HomeScreen(onSearch = { go("chats") }, onChat = { go("chat/$it") }, onProviders = { go("providers") }, onSettings = { to(Place.SETTINGS) }, onUpdate = { go("update") })
                     Place.STYLE -> StyleScreen()
-                    Place.SETTINGS -> SettingsScreen(onProviders = { go("providers") }, onUpdate = { go("update") }, onDiagnostics = { go("diagnostics") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } })
+                    Place.SETTINGS -> SettingsScreen(onProviders = { go("providers") }, onUpdate = { go("update") }, onDiagnostics = { go("diagnostics") }, onReport = { go("report") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } })
                 }
             }
         }
@@ -105,6 +106,7 @@ fun AppNavigation(onboarded: Boolean, open: Destination?, onUpdateNow: () -> Uni
         }
         composable("update") { UpdateScreen(back) }
         composable("diagnostics") { DiagnosticsScreen(back) }
+        composable("report") { ReportScreen(back) }
     }
     // After the NavHost, so that this answers the system's back gesture before it does.
     val top by nav.currentBackStackEntryAsState()

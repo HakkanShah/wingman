@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0
+
+- Talk to the developer: "Something went wrong" and "Request a feature" in Settings open Gmail, already addressed. A report with app and phone details, checks and the latest events is attached as a text file. It never holds chats, names, memories or keys, "What is attached" shows it, and nothing leaves your phone until you press send.
+- The W stands in the middle of Home, and answers in words when you touch it.
+- "Wee!" It has a new sound for being spun.
+- A new icon that is easy to find: bright red, with a white and black W.
+
 ## 1.7.0
 
 - A new look: your chats in one clean list, and no more stacks of cards.

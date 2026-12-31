@@ -235,7 +235,7 @@ for i, at in enumerate((28, 30)):
     chord = SONG[at]; drum_bar(at, kick_on=(0, 4, 8, 12) if i == 0 else (0, 4, 8), fill=False); bass_bar(at, chord[1]); stab_bar(at, chord[0], 3600, gain=.30); hook_bar(at, chord, .15); hook_bar(at, chord, .06, 1.6, 12)
 play(GLOCK, [(at + swing(k), m + 12, .3, .6) for at in (28, 30) for k, m in zip(STEPS, HOOK[id(SONG[at])])], 'lead', .20, SPACE)
 play(CHOIR, [(at + d, m + 12, .22, .72) for at in (28, 30) for d in (0, .375, 1.25) for m in SONG[at][0][1:]], 'lead', .24, SPACE)
-for at, name, g in ((28.5, 'w_boop', .9), (29, 'w_giggle', .9), (29.95, 'w_whirl', 1.0), (31, 'w_huff', .9)): add('fx', at, app(name), g)
+for at, name, g in ((28.5, 'w_boop', .9), (29, 'w_giggle', .9), (29.95, 'w_wee', 1.0), (31, 'w_huff', .9)): add('fx', at, app(name), g)
 add('fx', 31.0, whoosh(1.0, .9, 5000), .2)
 
 # ==== 32 to 36: the quiet part, about trust

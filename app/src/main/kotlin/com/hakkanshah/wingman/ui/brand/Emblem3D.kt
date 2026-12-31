@@ -1,17 +1,22 @@
 package com.hakkanshah.wingman.ui.brand
 
 import android.os.SystemClock
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,13 +36,17 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.hakkanshah.wingman.R
 import com.hakkanshah.wingman.overlay.SoundPlayer
 import com.hakkanshah.wingman.ui.theme.LocalWing
+import com.hakkanshah.wingman.ui.theme.Motion
+import com.hakkanshah.wingman.ui.theme.Type
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** What the mark notices of the page it is on, and what the page notices of the mark. */
 class Attention {
@@ -47,6 +56,9 @@ class Attention {
     /** How glad it is, from 0 to 1. */
     var joy by mutableFloatStateOf(0f)
         internal set
+    /** What it answered to the last touch, and how often it has answered. */
+    internal var line by mutableStateOf("")
+    internal var said by mutableIntStateOf(0)
 
     /** The finger as seen from the middle of the mark, where 1 is as far as it can turn. */
     internal fun seen(): Offset? {
@@ -88,6 +100,7 @@ fun Emblem3D(awake: Boolean, haptics: Boolean, sounds: Boolean, attention: Atten
             if (given == null) { mind.awake = awake; if (seenAt == 0L) mind.arrive() }
             finger = attention::seen
             onJoy = { attention.joy = it }
+            mind.tell = { attention.line = it; attention.said++ }
             mind.feel = { f ->
                 if (buzz) touch.performHapticFeedback(when (f) { Mind.Feel.TICK -> HapticFeedbackType.SegmentFrequentTick; Mind.Feel.SOFT -> HapticFeedbackType.ContextClick; Mind.Feel.FIRM -> HapticFeedbackType.LongPress })
             }
@@ -157,7 +170,25 @@ private suspend fun PointerInputScope.play(view: MarkView) = awaitEachGesture {
     }
 }
 
+/** What the mark says when it is touched. It has a place of its own, so nothing on the page moves for it. */
+@Composable
+fun Reply3D(attention: Attention, modifier: Modifier = Modifier) {
+    val said = attention.said
+    var shown by remember { mutableStateOf(false) }
+    // Only what is said while this page is open, and not again when coming back to it.
+    val before = remember { intArrayOf(said) }
+    LaunchedEffect(said) {
+        if (said == before[0]) return@LaunchedEffect
+        before[0] = said
+        shown = true
+        delay(1_900)
+        shown = false
+    }
+    val there by animateFloatAsState(if (shown) 1f else 0f, if (shown) spring(dampingRatio = .6f, stiffness = 500f) else tween(Motion.STANDARD, easing = Motion.level), label = "line")
+    Text(attention.line, modifier.graphicsLayer { alpha = there.coerceIn(0f, 1f); translationY = (1 - there) * 8.dp.toPx(); scaleX = .92f + .08f * there; scaleY = scaleX }, style = Type.strong, textAlign = TextAlign.Center, maxLines = 1)
+}
+
 private const val HOLD = 320L
 
 /** In the order of [Mind.Say]. */
-private val voice = listOf(R.raw.w_boop, R.raw.w_giggle, R.raw.w_whirl, R.raw.w_purr, R.raw.w_crouch, R.raw.w_leap, R.raw.w_huff, R.raw.w_dizzy, R.raw.w_wake, R.raw.w_sigh)
+private val voice = listOf(R.raw.w_boop, R.raw.w_giggle, R.raw.w_wee, R.raw.w_purr, R.raw.w_crouch, R.raw.w_leap, R.raw.w_huff, R.raw.w_dizzy, R.raw.w_wake, R.raw.w_sigh)

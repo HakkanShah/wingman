@@ -73,6 +73,7 @@ Reading, for WhatsApp, WhatsApp Business and Telegram
 - [ ] Scrolling up and down does not create duplicates.
 - [ ] A new message with the chat closed appears in Wingman.
 - [ ] An OTP message is not stored.
+- [ ] Settings, Something went wrong: Gmail opens with the address, a subject and `wingman-report.txt` attached. Open the file and check that nothing private is in it.
 - [ ] If the button never appears, open Diagnostics and note the app version.
 
 Replying

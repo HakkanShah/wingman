@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.os.Build
+import com.hakkanshah.wingman.feedback.Journal
 import com.hakkanshah.wingman.BuildConfig
 import com.hakkanshah.wingman.capture.CaptureState
 import com.hakkanshah.wingman.core.ai.HttpClients
@@ -258,6 +259,7 @@ class Updater @Inject constructor(
         asking = false
         store.startedAt = 0
         val r = _state.value.release
+        if (!cancelled) Journal.note("Update not installed")
         _state.update { it.copy(stage = Stage.READY, problem = if (cancelled) null else "Android could not install the update." + reason?.let { why -> "\n$why" }.orEmpty()) }
         if (!cancelled && !visible && r != null) { store.refused = r.version; if (store.announced != r.version) { store.announced = r.version; notices.ready(r) } }
     }

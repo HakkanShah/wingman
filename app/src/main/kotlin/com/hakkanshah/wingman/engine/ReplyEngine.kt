@@ -30,6 +30,8 @@ import com.hakkanshah.wingman.core.reply.ReplyParser
 import com.hakkanshah.wingman.core.reply.Fillers
 import com.hakkanshah.wingman.core.reply.ReplyPolish
 import com.hakkanshah.wingman.core.reply.Suggestion
+import com.hakkanshah.wingman.core.report.Trace
+import com.hakkanshah.wingman.feedback.Journal
 import com.hakkanshah.wingman.data.ConversationRepository
 import com.hakkanshah.wingman.data.ProviderStore
 import com.hakkanshah.wingman.data.Settings
@@ -129,13 +131,16 @@ class ReplyEngine @Inject constructor(
     }
 
     private fun launchFlight(key: CacheKey, f: Flight) = scope.launch(Dispatchers.Default) {
+        val began = System.currentTimeMillis()
         try {
             val replies = write(key, { wanted(key, f) }) { f.partial.value = it }
+            Journal.note("Replies from ${replies.provider.label} in ${(System.currentTimeMillis() - began + 500) / 1000} s")
             synchronized(flights) { if (flights[key] === f) { cache.put(key, Cached(System.currentTimeMillis(), replies)); flights.remove(key) } }
             f.result.complete(replies)
         } catch (e: Throwable) {
             synchronized(flights) { if (flights[key] === f) flights.remove(key) }
             f.result.completeExceptionally(e)
+            if (e !is CancellationException) Journal.note(trouble("No replies", e))
             if (e is CancellationException) throw e
         }
     }
@@ -293,11 +298,16 @@ class ReplyEngine @Inject constructor(
             return true
         } catch (e: NoProviderException) {
             // Background summaries are a bonus. The next reply tries again.
+            Journal.note(trouble("No summary", e))
             if (quiet) return false else throw e
         } finally {
             summarizing.unlock()
         }
     }
+
+    /** Who failed and how. The names of models stay out, a user can type anything there. */
+    private fun trouble(what: String, e: Throwable) = "$what: " + if (e !is NoProviderException) Trace.brief(e) else
+        e.kind.name.lowercase().replace('_', ' ') + e.attempts.joinToString("") { "\n  ${it.provider.label}: ${it.reason.replace(Regex("\"[^\"]*\""), "it")}" }
 
     fun forget() {
         synchronized(due) { due.clear() }

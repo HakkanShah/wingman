@@ -2,9 +2,13 @@ package com.hakkanshah.wingman
 
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.swipe
 import com.hakkanshah.wingman.ui.settings.StyleLayout
 import com.hakkanshah.wingman.ui.settings.SettingsActions
+import com.hakkanshah.wingman.ui.settings.ReportLayout
+import com.hakkanshah.wingman.core.report.Report
+import com.hakkanshah.wingman.feedback.Feedback
 import com.hakkanshah.wingman.ui.home.Place
 import com.hakkanshah.wingman.ui.home.MainScreen
 import com.hakkanshah.wingman.ui.home.MainLayout
@@ -325,6 +329,15 @@ class ScreensTest {
     private val home = HomeState(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", rows, true)
     @Test fun homeDark() { shoot("home-dark", true) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } }; rule.onNodeWithText("Rohan Mehta").assertExists(); waitForTheMark(); save("home-dark") }
     @Test fun homeLight() { shoot("home-light", false) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } } }
+    @Test fun theMarkAnswersInWords() {
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } } }
+        waitForTheMark()
+        val before = rule.onNodeWithText("With you").fetchSemanticsNode().positionInRoot
+        rule.onRoot().performTouchInput { val y = 150.dp.toPx(); down(Offset(width * .25f, y)); repeat(6) { moveBy(Offset(width * .09f, 0f), 16) }; up() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Wheee", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.autoAdvance = false; rule.mainClock.advanceTimeBy(500); save("home-says")
+        assertEquals("the page stays where it is", before, rule.onNodeWithText("With you").fetchSemanticsNode().positionInRoot)
+    }
     @Test fun homePausesAndResumesInPlace() {
         val asked = mutableListOf<Boolean>()
         rule.setContent { WingmanTheme(ThemeMode.DARK) { var s by remember { mutableStateOf(home) }; HomeLayout(s, on, { asked += it; s = s.copy(settings = s.settings.copy(paused = it)) }, {}, {}, {}, {}) } }
@@ -402,6 +415,17 @@ class ScreensTest {
         assertEquals("•".repeat(10), shown[SemanticsProperties.EditableText].text)
     }
     @Test fun settings() = shoot("settings", true) { MainLayout(Place.SETTINGS, {}) { SettingsLayout(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", on, {}, SettingsActions()) } }
+    @Test fun writingToTheDeveloper() {
+        val asked = mutableListOf<Any>()
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { MainLayout(Place.SETTINGS, {}) { SettingsLayout(Settings(), "Groq", on, {}, SettingsActions(write = { asked += it }, report = { asked += "report" })) } } }
+        // The last line stands clear of the bar at the bottom once the page is all the way up.
+        repeat(3) { rule.onRoot().performTouchInput { swipeUp() } }
+        rule.onNodeWithText("What is attached").performClick()
+        rule.onNodeWithText("Request a feature").performClick(); save("settings-feedback")
+        rule.onNodeWithText("Something went wrong").performClick()
+        assertEquals(listOf("report", Feedback.IDEA, Feedback.PROBLEM), asked)
+    }
+    @Test fun report() = shoot("report", true) { ReportLayout(Report.of(listOf(Report.Section("Checks", listOf("Screen reading: Running", "! Status: Paused")), Report.Section("Log", listOf("2026-12-31 14:03:05  No replies: all failed\n  Groq: The provider's rate limit was reached.", "2026-12-31 14:01:44  Started 1.8.0")))), {}) }
     @Test fun settingsOpenInPlace() {
         val asked = mutableListOf<String>()
         rule.setContent { WingmanTheme(ThemeMode.LIGHT) { MainLayout(Place.SETTINGS, {}) { SettingsLayout(Settings(), null, Access(true, false, true), {}, SettingsActions(diagnostics = { asked += "diagnostics" }, deleteChats = { asked += "delete" })) } } }

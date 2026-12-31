@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import com.hakkanshah.wingman.ui.components.Page
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import com.hakkanshah.wingman.ui.components.Group
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,7 +41,13 @@ import com.hakkanshah.wingman.overlay.Sound
 import com.hakkanshah.wingman.overlay.Sounds
 import com.hakkanshah.wingman.data.db.WingmanDatabase
 import com.hakkanshah.wingman.core.ai.ProviderId
+import com.hakkanshah.wingman.core.report.Report
 import com.hakkanshah.wingman.engine.ReplyEngine
+import com.hakkanshah.wingman.feedback.Checks
+import com.hakkanshah.wingman.feedback.Feedback
+import com.hakkanshah.wingman.feedback.Finding
+import com.hakkanshah.wingman.feedback.Mail
+import com.hakkanshah.wingman.feedback.Reporter
 import com.hakkanshah.wingman.ui.Access
 import com.hakkanshah.wingman.ui.SystemAccess
 import com.hakkanshah.wingman.ui.components.Confirm
@@ -79,6 +85,7 @@ class SettingsViewModel @Inject constructor(
     private val engine: ReplyEngine,
     private val db: WingmanDatabase,
     private val updater: Updater,
+    private val reporter: Reporter,
     val capture: CaptureState,
 ) : ViewModel() {
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, store.latest ?: Settings())
@@ -96,6 +103,15 @@ class SettingsViewModel @Inject constructor(
 
     fun deleteChats() = viewModelScope.launch { repo.deleteEverything(); engine.forget(); notice.value = "All chats and memories deleted" }
 
+    val report = MutableStateFlow<Report?>(null)
+    fun look() = viewModelScope.launch { report.value = reporter.report() }
+
+    /** [from] is the screen, so that going back from the mail returns to it. */
+    fun write(what: Feedback, from: Context) = viewModelScope.launch {
+        val file = try { reporter.file() } catch (_: IOException) { notice.value = "The report could not be written"; return@launch }
+        if (!Mail.write(from, what, file)) notice.value = "Install Gmail to write to the developer"
+    }
+
     /** Leaves the app as it was on first launch. */
     fun erase(then: () -> Unit) = viewModelScope.launch {
         store.update { it.copy(paused = true) }
@@ -105,6 +121,7 @@ class SettingsViewModel @Inject constructor(
         providers.clear()
         store.clear()
         updater.clear()
+        reporter.forget()
         then()
     }
 }
@@ -113,7 +130,7 @@ private val RETENTION = listOf(30 to "30 days", 90 to "3 months", 180 to "6 mont
 internal val LANGUAGES = listOf("" to "Follow the chat", "English" to "English", "Hindi" to "Hindi", "Hinglish" to "Hinglish", "Bengali" to "Bengali", "Banglish" to "Banglish")
 
 @Composable
-fun SettingsScreen(onProviders: () -> Unit, onUpdate: () -> Unit, onDiagnostics: () -> Unit, onErased: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onProviders: () -> Unit, onUpdate: () -> Unit, onDiagnostics: () -> Unit, onReport: () -> Unit, onErased: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val provider by vm.provider.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
@@ -123,7 +140,7 @@ fun SettingsScreen(onProviders: () -> Unit, onUpdate: () -> Unit, onDiagnostics:
     LaunchedEffect(notice) { notice?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); vm.notice.value = null } }
     SettingsLayout(
         s, provider, rememberAccess(), vm::update,
-        SettingsActions(onProviders, onUpdate, onDiagnostics, vm::retention, { export.launch("wingman-export.json") }, vm::deleteChats, { vm.erase(onErased) }),
+        SettingsActions(onProviders, onUpdate, onDiagnostics, vm::retention, { export.launch("wingman-export.json") }, vm::deleteChats, { vm.erase(onErased) }, { vm.write(it, context) }, onReport),
         if (update.stage == Stage.CURRENT) BuildConfig.VERSION_NAME else "New version",
     )
 }
@@ -131,6 +148,7 @@ fun SettingsScreen(onProviders: () -> Unit, onUpdate: () -> Unit, onDiagnostics:
 class SettingsActions(
     val providers: () -> Unit = {}, val update: () -> Unit = {}, val diagnostics: () -> Unit = {}, val retention: (Int) -> Unit = {},
     val export: () -> Unit = {}, val deleteChats: () -> Unit = {}, val erase: () -> Unit = {},
+    val write: (Feedback) -> Unit = {}, val report: () -> Unit = {},
 )
 
 /** Everything that is not about how replies sound, on one page. What has parts of its own opens in place. */
@@ -183,6 +201,11 @@ fun SettingsLayout(s: Settings, provider: String?, access: Access, update: ((Set
         }
         LinkRow("Updates", value = version, icon = Icons.Down, onClick = a.update)
         LinkRow("Diagnostics", detail = "Check what is working and what isn't", icon = Icons.Pulse, onClick = a.diagnostics)
+
+        SectionTitle("Talk to the developer")
+        LinkRow("Something went wrong", detail = "Opens Gmail, ready to write", icon = Icons.Alert) { a.write(Feedback.PROBLEM) }
+        LinkRow("Request a feature", detail = "Tell what Wingman should do next", icon = Icons.Pen) { a.write(Feedback.IDEA) }
+        LinkRow("What is attached", detail = "App and phone details. Never your chats, names or keys.", icon = Icons.Eye, onClick = a.report)
     }
     when (ask) {
         "chats" -> Confirm("Delete all chats?", "Wingman forgets every message, summary and memory. Your chats in WhatsApp and Telegram are not touched.", "Delete", { ask = null }, a.deleteChats)
@@ -201,39 +224,43 @@ fun DiagnosticsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel(
     val screen by vm.capture.accessibilityRunning.collectAsStateWithLifecycle()
     val notifications by vm.capture.notificationsRunning.collectAsStateWithLifecycle()
     val unreadable by vm.capture.unreadableSince.collectAsStateWithLifecycle()
-    val versions = remember { SUPPORTED_APPS.mapNotNull { app -> app.second.firstNotNullOfOrNull { SystemAccess.version(context, it) }?.let { app to it } } }
-    val checks = buildList {
-        add(when {
-            screen -> Finding("Screen reading", "Running")
-            access.screen -> Finding("Screen reading", "Turned on, but Android has stopped it. Turn it off and on again in Accessibility.", true)
-            else -> Finding("Screen reading", "Off", true)
-        })
-        add(when {
-            notifications -> Finding("Notifications", "Connected")
-            access.notifications -> Finding("Notifications", "Allowed, but not connected. Turn the access off and on again.", true)
-            else -> Finding("Notifications", "Off. Only messages you see on screen are remembered.")
-        })
-        add(Finding("Button", if (access.overlay) "Shown over other apps" else "Shown through the accessibility service"))
-        if (unreadable != null) add(Finding("Chat layout", "The last screen had a message box, but Wingman could not read the chat around it. The app may have changed its design.", true))
-        if (s.paused) add(Finding("Status", "Paused", true))
-        versions.forEach { (app, v) -> add(Finding(app.first, "Version $v, " + if (s.enabledPackages.containsAll(app.second)) "turned on" else "turned off")) }
-        add(Finding("Phone", "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"))
-        add(Finding("Wingman", BuildConfig.VERSION_NAME))
-    }
-    DiagnosticsLayout(checks, onBack)
+    val versions = remember { Checks.versions(context) }
+    DiagnosticsLayout(Checks.of(access, s, screen, notifications, unreadable != null, versions), onBack)
 }
-
-data class Finding(val name: String, val text: String, val problem: Boolean = false)
 
 @Composable
 fun DiagnosticsLayout(checks: List<Finding>, onBack: () -> Unit) = Screen("Diagnostics", onBack) {
     val c = LocalWing.current
     Page {
-        Text("This page stays on your phone. Wingman does not collect reports.", Modifier.padding(top = Space.tight, bottom = Space.base), style = Type.body, color = c.muted)
+        Text("Wingman sends none of this by itself. You can mail it with Something went wrong in Settings.", Modifier.padding(top = Space.tight, bottom = Space.base), style = Type.body, color = c.muted)
         Group {
             checks.forEachIndexed { i, f ->
                 if (i > 0) Rule()
                 Column(Modifier.fillMaxWidth().padding(vertical = Space.snug)) { Text(f.name, style = Type.strong); Text(f.text, Modifier.padding(top = 2.dp), style = Type.small, color = if (f.problem) c.accentText else c.muted) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReportScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+    LaunchedEffect(vm) { vm.look() }
+    val report by vm.report.collectAsStateWithLifecycle()
+    ReportLayout(report, onBack)
+}
+
+/** The attachment, line by line as the developer gets it. */
+@Composable
+fun ReportLayout(report: Report?, onBack: () -> Unit) = Screen("What is attached", onBack) {
+    val c = LocalWing.current
+    Page {
+        Text("${Report.PROMISE} It goes only with a mail you send yourself, and you can remove it there.", Modifier.padding(top = Space.tight), style = Type.body, color = c.muted)
+        SelectionContainer {
+            Column {
+                report?.sections?.forEach { s ->
+                    SectionTitle(s.title)
+                    s.lines.forEach { Text(it, Modifier.padding(bottom = Space.tight), style = Type.small, color = c.muted) }
+                }
             }
         }
     }

@@ -69,10 +69,9 @@ def voice(d, notes, wobble=0, rate=7, pulse=0, beat=0):
     return x * (1 - pulse * (.5 + .5 * np.cos(2 * np.pi * beat * t))) * np.sin(np.pi / 2 * np.minimum(1, t / .014)) ** 2 * np.sin(np.pi / 2 * np.minimum(1, (d - t) / (d * .45))) ** 2
 
 
-# boop: poked. giggle: it plays. whirl: spun. purr: stroked. crouch: held. leap: let go. huff: had enough. dizzy: spun too much.
+# boop: poked. giggle: it plays. wee: spun. purr: stroked. crouch: held. leap: let go. huff: had enough. dizzy: spun too much.
 sound('w_boop', .20, .20, (0, voice(.17, [(0, 76), (.35, 83), (1, 79)]), 1))
 sound('w_giggle', .52, .19, *[(i * .095, voice(.12, [(0, m), (.4, m + 4), (1, m + 1)]), g) for i, (m, g) in enumerate([(79, .8), (83, 1), (81, .85), (86, .9)])])
-sound('w_whirl', .62, .15, (0, voice(.6, [(0, 72), (.3, 84), (1, 74)], .5, 17, .45, 17), 1))
 sound('w_purr', .50, .13, (0, voice(.48, [(0, 73), (.5, 75), (1, 73)], .15, 5, .8, 25), 1))
 sound('w_crouch', 1.15, .10, (0, voice(1.12, [(0, 71), (1, 83)], .25, 14, .4, 14), 1))
 sound('w_leap', .46, .21, (0, voice(.30, [(0, 74), (.45, 88), (1, 86)]), 1), (.17, voice(.25, [(0, 86), (1, 91)]), .35))
