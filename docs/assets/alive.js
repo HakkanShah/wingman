@@ -11,7 +11,7 @@
 
   // -- What the puppy says, in a bubble out of its mouth: at every touch the next thing the app can do.
   const bubble = document.querySelector('#bubble'), words = bubble.querySelector('p'), sky = bubble.querySelector('g'), drops = [...bubble.querySelectorAll('i')], DROPS = [[.42, .4], [.68, .66], [.97, 1]];
-  const FEATS = ['Woof! Stuck on a reply? *I write it for you*', 'I read the open chat, so *my reply fits it*', 'I write *just like you*. Hinglish and slang too', "Don't like a reply? *Swipe up* for another", 'Funny, savage, polite: I know *nine styles*', 'I live in *WhatsApp, WA Business and Telegram*', 'I remember *plans, names and running jokes*', 'Nothing is ever sent *without your tap*', 'Your chat history *stays on your phone*', 'I skip *passwords and one-time codes*', 'Switch it on, and I *suggest before you ask*', 'I run on *your own AI key*, even a free one', '*No account, no server.* Just me'];
+  const FEATS = ['Woof! Stuck on a reply? *I write it for you*', 'I read the open chat, so *my reply fits it*', 'I write *just like you*, in your own language', "Don't like a reply? *Swipe up* for another", 'Funny, savage, polite: I know *nine styles*', 'I live in *WhatsApp, WA Business and Telegram*', 'I remember *plans, names and running jokes*', 'Nothing is ever sent *without your tap*', 'Your chat history *stays on your phone*', 'I skip *passwords and one-time codes*', 'Switch it on, and I *suggest before you ask*', 'I run on *your own AI key*, even a free one', '*No account, no server.* Just me'];
   let feat = 0, saidAt = -9, hush = 0, out = 0;
   const tell = () => {
     say(''); hush = clock + 6; if (clock - saidAt < .8 && out > .5) return; // poked quickly, it finishes its sentence first
