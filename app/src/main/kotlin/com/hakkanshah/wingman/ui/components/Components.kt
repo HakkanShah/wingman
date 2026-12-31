@@ -277,7 +277,8 @@ fun FoldRow(title: String, value: String, icon: ImageVector? = null, startOpen: 
             Icon(Icons.Fold, null, Modifier.padding(start = Space.tight).size(16.dp).graphicsLayer { rotationZ = turn }, tint = c.muted)
         }
         AnimatedVisibility(open, enter = expandVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeIn(tween(Motion.QUICK)), exit = shrinkVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeOut(tween(Motion.QUICK))) {
-            Column(Modifier.padding(bottom = 14.dp)) { content { open = false } }
+            // On the line of the title, so it is plain what belongs to it.
+            Column(Modifier.padding(start = if (icon != null) 39.dp else 0.dp, bottom = 14.dp)) { content { open = false } }
         }
     }
 }

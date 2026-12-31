@@ -107,7 +107,9 @@ fun StyleLayout(s: Settings, update: ((Settings) -> Settings) -> Unit) {
     PickBySwipe(pager, s, update)
 
     val density = LocalDensity.current
-    val height = (LocalConfiguration.current.screenHeightDp * .62f).coerceIn(430f, 620f).dp * density.fontScale.coerceIn(1f, 1.35f)
+    // The settings below have to show, or nobody would look for them. Large text is fitted into what is left.
+    val tall = LocalConfiguration.current.screenHeightDp
+    val height = ((tall * .62f).coerceIn(430f, 620f) * density.fontScale.coerceIn(1f, 1.35f)).coerceAtMost(maxOf(tall * .66f, 320f)).dp
     val scroll = rememberScrollState()
     val covered by remember { derivedStateOf { scroll.value > with(density) { (height - 60.dp).toPx() } } }
     BarIcons(dark = if (covered) !c.dark else looks[pager.targetPage].ink == Ink, rest = !c.dark)
