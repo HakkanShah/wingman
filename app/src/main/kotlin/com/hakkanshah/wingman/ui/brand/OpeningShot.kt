@@ -92,7 +92,7 @@ fun Intro(play: Boolean, sounds: Boolean = false, haptics: Boolean = false, cont
 }
 
 /** A phone that cannot get the picture going by then opens without it. */
-private const val PATIENCE_MS = 1500L
+private const val PATIENCE_MS = 2500L
 
 private fun span(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
 

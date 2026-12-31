@@ -5,6 +5,7 @@ import com.hakkanshah.wingman.ui.theme.DarkWing
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.content.ContextCompat
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,6 +27,7 @@ import com.hakkanshah.wingman.data.SoundStyle
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.core.reply.Links
 import com.hakkanshah.wingman.ui.brand.Intro
+import com.hakkanshah.wingman.ui.brand.Shot
 import com.hakkanshah.wingman.ui.theme.Ink
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -48,7 +50,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) destination.value = asked(intent)
         // The film plays on a cold start from the launcher, not on rotation or when jumping to a screen.
         val play = savedInstanceState == null && destination.value == null
-        enableEdgeToEdge()
+        // The shot is dark in every theme, and so are the bars over it.
+        Shot.playing = play && ValueAnimator.areAnimatorsEnabled()
+        val clear = android.graphics.Color.TRANSPARENT
+        if (play) enableEdgeToEdge(SystemBarStyle.dark(clear), SystemBarStyle.dark(clear)) else enableEdgeToEdge()
+        // Otherwise phones with navigation buttons get a white strip behind them.
+        window.isNavigationBarContrastEnforced = false
         runAtFullSpeed()
         setContent {
             val settings by store.settings.collectAsStateWithLifecycle(store.latest)
@@ -57,11 +64,9 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(Ink))
             } else {
                 val dark = when (s.theme) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
-                LaunchedEffect(dark) {
-                    val clear = android.graphics.Color.TRANSPARENT
-                    val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                LaunchedEffect(dark, Shot.playing) {
+                    val style = if (dark || Shot.playing) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                     enableEdgeToEdge(style, style)
-                    // Otherwise phones with navigation buttons get a white strip behind them.
                     window.isNavigationBarContrastEnforced = false
                     window.setBackgroundDrawable((if (dark) DarkWing else LightWing).ground.toArgb().toDrawable())
                 }

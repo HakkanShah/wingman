@@ -86,7 +86,7 @@ class BubbleView(context: Context, private val events: Events) : View(context) {
         rim.shader = LinearGradient(w * .15f, h * .1f, w * .85f, h * .9f, intArrayOf(0xCCFFFFFF.toInt(), 0x2EFFFFFF, 0x1AFFFFFF, 0x80FFFFFF.toInt()), floatArrayOf(0f, .35f, .65f, 1f), Shader.TileMode.CLAMP)
         glint.shader = RadialGradient(w * .32f, h * .1f, r * .8f, 0xF2FFFFFF.toInt(), 0, Shader.TileMode.CLAMP)
         shade.shader = RadialGradient(w / 2f, h * .74f, r * .62f, 0x73000000, 0, Shader.TileMode.CLAMP)
-        val m = w * .66f; val tall = m * SIDE_HIGH / SIDE_WIDE
+        val m = w * .74f; val tall = m * SIDE_HIGH / SIDE_WIDE
         to.set((w - m) / 2, (h - tall) / 2, (w + m) / 2, (h + tall) / 2)
     }
 
