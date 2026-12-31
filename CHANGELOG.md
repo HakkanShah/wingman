@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0
+
+- The W turns into a puppy, and back again whenever it likes: it leaps, melts, spins and lands on four paws. Hold it until it jumps, or keep playing, to make it change.
+- The puppy answers every touch. Tap it, tap its nose or a paw, stroke it, spin it, swipe up for a somersault. It follows your finger with its eyes, and falls asleep when nothing happens.
+
 ## 1.8.0
 
 - Talk to the developer: "Something went wrong" and "Request a feature" in Settings open Gmail, already addressed. A report with app and phone details, checks and the latest events is attached as a text file. It never holds chats, names, memories or keys, "What is attached" shows it, and nothing leaves your phone until you press send.

@@ -26,9 +26,10 @@ class Flyer {
 }
 
 /**
- * What makes the mark seem alive. It has no face, so everything it feels is told by how it holds itself: it turns to
- * the finger, likes to be stroked, plays when it is tapped, turns its back when it is poked too much, gets dizzy, gets
- * bored and dozes off. It knows nothing about chats and keeps nothing.
+ * What makes the mark seem alive. As a W it has no face, so everything it feels is told by how it holds itself: it turns
+ * to the finger, likes to be stroked, plays when it is tapped, turns its back when it is poked too much, gets dizzy, gets
+ * bored and dozes off. Now and then it turns into a [puppy], which feels the same and shows it with its whole body, and
+ * back again. It knows nothing about chats and keeps nothing.
  *
  * No Android in here, so its behaviour can be tested one second at a time.
  */
@@ -51,6 +52,8 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
     val lead = Flyer(); val wing = Flyer()
     /** The one behind comes after the other, a moment late. */
     val behind = Spring(60f, 11f, REST)
+    /** Its other shape. */
+    val puppy = Puppy(random)
     private val springs = listOf(turn, tilt, roll, hop, squash, behind) + lead.all + wing.all
     /** 0 grey and asleep, 1 in full colour. */
     var life = 1f; private set
@@ -85,6 +88,10 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
     private var half = 0
     private var leanX = 0f
     private var leanY = 0f
+    /** When it next changes its shape by itself, and after how many more taps it does. */
+    private var changeAt = 7f + random.nextFloat() * 5f
+    private var tapsLeft = 3 + random.nextInt(2)
+    private var asked = false
     private val later = ArrayList<Pair<Float, () -> Unit>>()
 
     var awake = true
@@ -109,7 +116,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
     }
 
     /** Nothing moves and nothing will by itself. */
-    val still get() = (!lively || !awake) && !held && !holding && later.isEmpty() && abs(life - (if (awake) 1f else 0f)) < .004f && springs.all { it.still }
+    val still get() = (!lively || !awake) && !held && !holding && later.isEmpty() && abs(life - (if (awake) 1f else 0f)) < .004f && springs.all { it.still } && puppy.still
 
     // -- What happens to it
 
@@ -126,10 +133,10 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
     internal fun twirl() { turns++; touchedAt = time; joy = .6f }
 
     /** Someone is back after a while. */
-    fun greet() { if (lively && awake) { touchedAt = time; glance(0f, 0f, 1.6f); leap(.55f); joy = .6f } }
+    fun greet() { if (lively && awake) { touchedAt = time; glance(0f, 0f, 1.6f); if (puppy.on) { jump(150f); puppy.pant(1.6f) } else leap(.55f); joy = .6f } }
 
     /** Something new came in: it pricks up and looks down to the list. */
-    fun news() { if (lively && awake) { touchedAt = time; joy = (joy + .3f).coerceAtMost(1f); glance(-.3f, 1f, 1.8f); hop.speed += 55f; feel(Feel.TICK) } }
+    fun news() { if (lively && awake) { touchedAt = time; joy = (joy + .3f).coerceAtMost(1f); glance(-.3f, 1f, 1.8f); hop.speed += 55f; if (puppy.on) { puppy.flap(12f); puppy.gladly(1.8f) }; feel(Feel.TICK) } }
 
     /** A finger is somewhere on the page. */
     fun watch(x: Float, y: Float) {
@@ -174,9 +181,10 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         pose()
     }
 
-    /** [onWing] when the red one was touched, [side] from -1 to 1 where on it. */
-    fun tap(onWing: Boolean, side: Float) {
+    /** [onWing] when the red one was touched, [side] from -1 to 1 where on it, [down] from 0 to 1 how far down. */
+    fun tap(onWing: Boolean, side: Float, down: Float = .3f) {
         if (!lively) return
+        if (puppy.changing) { puppy.glitter(); squash.speed += 1.6f; feel(Feel.SOFT); say(Say.BOOP, 1.2f + random.nextFloat() * .2f); return }
         val me = if (onWing) wing else lead
         val other = if (onWing) lead else wing
         val away = if (side > 0) -1f else 1f
@@ -188,6 +196,9 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         poked += 1f
         if (poked > 5.5f) { sulk(); return }
         joy = (joy + .3f).coerceAtMost(1f)
+        // After a while of playing it shows what else it can be. Not while it is being pestered.
+        if (--tapsLeft <= 0 && poked < 2.6f) after(.7f) { change(true) }
+        if (puppy.on) { pet((if (onWing) .75f else .25f) + side / 4, down, away); return }
         // First the one that was touched gives way, then they make a game of it.
         me.x.speed += away * 90f; me.z.speed -= 130f; me.lean.speed += away * 3f; squash.speed += 1.5f
         feel(Feel.SOFT)
@@ -203,8 +214,58 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         pose()
     }
 
+    private fun pet(x: Float, down: Float, away: Float) {
+        feel(Feel.SOFT)
+        val pitch = 1.02f + random.nextFloat() * .12f
+        squash.speed += 1.6f
+        when {
+            down > .68f -> { puppy.paw(); hop.speed += 40f; say(Say.GIGGLE, pitch); tell("High five") }
+            abs(x - .5f) < .08f && down in .36f.. .54f -> { puppy.blink(); puppy.headNod.speed += 3f; after(.3f) { puppy.shake() }; say(Say.BOOP, 1.3f); tell("Boop") }
+            else -> {
+                when (trick % 3) {
+                    0 -> { puppy.bark(); hop.speed += 60f; after(.3f) { puppy.bark() }; say(Say.BOOP, pitch) }
+                    1 -> { after(.1f) { jump(215f) }; puppy.pant(1f); say(Say.GIGGLE, pitch) }
+                    else -> { puppy.smile(.9f); puppy.bank(away * .3f, .9f); puppy.shake(); say(Say.GIGGLE, pitch) }
+                }
+                tell(if (poked > 4f) "Careful" else when (trick % 3) { 0 -> "Woof"; 1 -> "Boing"; else -> "That tickles" })
+                trick++
+            }
+        }
+        puppy.gladly(1.4f)
+        pose()
+    }
+
+    /** A swipe upwards. The page scrolls all the same. */
+    fun flick() {
+        if (!lively || !awake || puppy.changing || mood == Mood.SULKING || mood == Mood.DOZING) return
+        touchedAt = time; joy = (joy + .3f).coerceAtMost(1f)
+        if (puppy.on) { somersault(); say(Say.WEE, 1.1f); tell("Wheeeee") } else { leap(.7f); say(Say.LEAP, 1f); tell("Hop") }
+    }
+
+    /** From the W to the puppy, or back. [touched] when someone made it do so: by itself it keeps quiet. */
+    fun change(touched: Boolean, crouched: Boolean = false) {
+        if (!lively || !awake || held || holding || puppy.changing || mood == Mood.SULKING || mood == Mood.DIZZY) return
+        asked = touched
+        if (touched) { touchedAt = time; joy = (joy + .3f).coerceAtMost(1f) }
+        lookUntil = time
+        puppy.change(if (crouched) .3f else 0f)
+        changeAt = time + if (puppy.on) 28f + random.nextFloat() * 25f else 11f + random.nextFloat() * 8f
+        tapsLeft = if (puppy.on) 7 + random.nextInt(4) else 3 + random.nextInt(3)
+        if (touched) { if (!crouched) say(Say.CROUCH, 1.1f); tell(if (puppy.on) "Watch this" else "And back") }
+    }
+
+    private fun changes(m: Puppy.Moment) {
+        when (m) {
+            Puppy.Moment.LEAP -> { squash.speed -= if (puppy.on) 6f else 2f; if (asked) { feel(Feel.SOFT); say(Say.LEAP, 1.1f) } }
+            Puppy.Moment.LAND -> {
+                squash.speed += if (puppy.on) 4.6f else 3.4f
+                if (asked) { feel(Feel.FIRM); say(Say.WAKE, if (puppy.on) 1.2f else 1f); tell(if (puppy.on) "Woof" else "Me again") }
+            }
+        }
+    }
+
     /** The finger stays on it: it crouches, more and more eager. */
-    fun hold() { if (lively && awake && mood != Mood.SULKING) { holding = true; charge = 0f; touchedAt = time; say(Say.CROUCH, 1f); tell("Ready") } }
+    fun hold() { if (lively && awake && !puppy.changing && mood != Mood.SULKING) { holding = true; charge = 0f; touchedAt = time; say(Say.CROUCH, 1f); tell("Ready") } }
 
     fun letGo() {
         if (!holding) return
@@ -212,7 +273,12 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         val c = charge
         charge = 0f; tremble = 0f
         touchedAt = time
-        if (awake) { leap(.35f + c * .85f); say(Say.LEAP, .85f + c * .25f); tell(if (c > .7f) "Up it goes" else "Hop") }
+        if (awake) {
+            say(Say.LEAP, .85f + c * .25f)
+            // Held until it can wait no longer, it jumps into its other shape.
+            if (c > .97f) change(true, crouched = true)
+            else { if (!puppy.on) leap(.35f + c * .85f) else if (c > .45f) somersault() else jump(120f); tell(if (c > .7f) "Up it goes" else "Hop") }
+        }
         joy = (joy + c * .6f).coerceAtMost(1f)
         pose()
     }
@@ -231,7 +297,9 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         if (power > .5f) after(.1f) { flip(wing, 1f); if (power > .9f) after(.12f) { flip(lead, -1f) } }
         feel(if (power > .7f) Feel.FIRM else Feel.SOFT)
     }
-    private fun startle() { hop.speed += 95f; squash.speed -= 2.4f; part(7f); joy = .3f; feel(Feel.SOFT) }
+    private fun jump(speed: Float) { hop.speed = (hop.speed + speed).coerceAtMost(430f); squash.speed -= 2.6f; puppy.flap(14f); after(.42f) { squash.speed += 2.6f; puppy.flap(-6f) } }
+    private fun somersault() { jump(400f); puppy.somersault(); puppy.pant(1.4f); feel(Feel.FIRM) }
+    private fun startle() { hop.speed += 95f; squash.speed -= 2.4f; part(7f); if (puppy.on) puppy.flap(18f); joy = .3f; feel(Feel.SOFT) }
     private fun sulk() {
         poked = 0f; joy = 0f; later.clear()
         say(Say.HUFF, 1f); tell("Too much. It turned its back")
@@ -242,6 +310,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
 
     /** What it does when nobody asks for anything, never the same twice in a row. */
     private fun idle() {
+        if (puppy.on) { play(); return }
         var next = random.nextInt(6)
         if (next == lastIdle) next = (next + 1) % 6
         lastIdle = next
@@ -256,27 +325,48 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         idleAt = time + 2.4f + random.nextFloat() * 3.4f
     }
 
+    /** The same for the puppy. */
+    private fun play() {
+        var next = random.nextInt(7)
+        if (next == lastIdle) next = (next + 1) % 7
+        lastIdle = next
+        when (next) {
+            0 -> glance(random.nextFloat() * 2 - 1, random.nextFloat() * 1.4f - .6f, 1.4f)
+            1 -> { glance(0f, 0f, 1.8f); puppy.bank(if (random.nextBoolean()) .28f else -.28f, 1.3f); puppy.flap(5f) } // What do you mean?
+            2 -> { glance(-.8f, .6f, 1.1f); after(.9f) { glance(.8f, .1f, 1f) } }
+            3 -> puppy.shake()
+            4 -> { glance(0f, 0f, 1.9f); puppy.pant(1.8f); puppy.gladly(1.8f) }
+            5 -> { jump(110f); puppy.gladly(1.2f) }
+            6 -> { glance(1f, .5f, 1.5f); puppy.gladly(1.6f) } // There is something behind it that wags.
+        }
+        idleAt = time + 2.2f + random.nextFloat() * 2.8f
+    }
+
     /** Where everything wants to be, from what it feels now. */
     private fun pose() {
         val now = mood
         val looking = time < lookUntil && now != Mood.DOZING
         val tx = if (looking) lookX else 0f
         val ty = if (looking) lookY else 0f
+        val dog = puppy.shape
+        val front = REST + (Puppy.REST - REST) * dog
+        val nose = TILT + (Puppy.TILT - TILT) * dog
         gazeX += (tx - gazeX) * .1f; gazeY += (ty - gazeY) * .1f
-        var yaw = if (looking) lookX * .75f else REST
-        var pitch = TILT + (if (looking) lookY * .26f else 0f)
+        // A puppy looks with its head, the W has to turn all of itself.
+        var yaw = if (looking) lookX * .75f * (1 - dog * .7f) else front
+        var pitch = nose + (if (looking) lookY * .26f * (1 - dog * .7f) else 0f)
         var bank = 0f
         var height = 0f
         var flat = 0f
         val breath = sin(time * 1.5f)
         if (lively) when (now) {
-            Mood.OFF -> { yaw = REST; pitch = TILT + .24f; height = -4f; bank = .05f }
-            Mood.DOZING -> { yaw = REST; pitch = TILT + .16f + sin(time * .9f) * .05f; height = -2.5f + sin(time * .9f) * 1.6f; bank = .07f; flat = sin(time * .9f) * .018f }
+            Mood.OFF -> { yaw = front; pitch = nose + .24f * (1 - dog * .6f); height = -4f * (1 - dog * .7f); bank = .05f * (1 - dog) }
+            Mood.DOZING -> { yaw = front; pitch = nose + (.16f + sin(time * .9f) * .05f) * (1 - dog * .8f); height = (-2.5f + sin(time * .9f) * 1.6f) * (1 - dog); bank = .07f * (1 - dog); flat = sin(time * .9f) * .018f + .05f * dog }
             // Its back, with a look over the shoulder at the end to see whether you are still there.
-            Mood.SULKING -> { yaw = REST + (if (sulkUntil - time < .9f) 2.1f else PI.toFloat()); pitch = TILT + .12f; height = -2f }
+            Mood.SULKING -> { yaw = REST + (if (sulkUntil - time < .9f) 2.1f else PI.toFloat()); pitch = nose + .12f; height = -2f * (1 - dog) }
             Mood.DIZZY -> { val left = ((dizzyUntil - time) / 2.6f).coerceIn(0f, 1f); bank = sin(time * 7f) * .24f * left; pitch += cos(time * 7f) * .22f * left }
-            Mood.PURRING -> { height = sin(time * 9f) * .5f; flat = .03f + sin(time * 26f) * .008f; pitch -= .06f }
-            else -> { yaw += sin(time * .85f) * .1f; pitch += sin(time * 1.15f) * .03f; height = breath * 1.2f; flat = breath * .008f }
+            Mood.PURRING -> { height = sin(time * 9f) * .5f * (1 - dog); flat = .03f + sin(time * 26f) * .008f; pitch -= .06f }
+            else -> { yaw += sin(time * .85f) * .1f; pitch += sin(time * 1.15f) * .03f; height = breath * 1.2f * (1 - dog); flat = breath * .008f * (1 + dog) }
         }
         if (holding) { flat += .16f * charge; pitch += .1f * charge; height -= 3f * charge }
         turn.goal = turns * FULL + yaw + leanX * life
@@ -284,6 +374,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         roll.goal = bank; hop.goal = height; squash.goal = flat
         behind.goal = turn.v
         // Turning fast drives them apart, holding still pulls them together.
+        if (puppy.on) puppy.feel(now, looking, lookX, lookY, joy, charge, holding)
         val out = (abs(turn.speed) * .7f).coerceAtMost(9f) - (if (holding) 1.5f * charge else 0f)
         wing.x.goal = out; lead.x.goal = -out
         wing.z.goal = if (now == Mood.OFF) -3f else 0f
@@ -300,7 +391,8 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
         if (holding) { charge = (charge + dt / 1.1f).coerceAtMost(1f); tremble = charge * sin(time * 70f) }
         if (later.isNotEmpty()) { val due = later.filter { it.first <= time }; later.removeAll(due); due.forEach { it.second() } }
         val now = mood
-        if (lively && time > idleAt && !held && !holding && now == Mood.CALM && time > lookUntil) idle()
+        if (lively && time > changeAt && !held && !holding && !puppy.changing && now == Mood.CALM && time > lookUntil) change(false)
+        if (lively && time > idleAt && !puppy.changing && !held && !holding && now == Mood.CALM && time > lookUntil) idle()
         if (now == Mood.PURRING && time > purrTick) { purrTick = time + .09f; feel(Feel.TICK) }
         if (now == Mood.PURRING && held && time > purrSound) { purrSound = time + .42f; say(Say.PURR, .95f + joy * .15f) }
         // Small steps, so that a slow phone gets the same movement as a fast one.
@@ -308,6 +400,7 @@ class Mind(private val lively: Boolean = true, private val random: Random = Rand
             pose()
             for (s in springs) if (s !== turn || !held) s.step(dt / 5)
         }
+        puppy.step(dt, awake, hop.speed, ::changes)
         // The one behind may be late, not through the other one.
         behind.v = behind.v.coerceIn(turn.v - .32f, turn.v + .32f)
         // A tick each time its back or its front comes round.

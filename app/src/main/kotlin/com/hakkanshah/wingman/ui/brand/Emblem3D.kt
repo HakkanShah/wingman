@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,7 +85,7 @@ private var seenAt = 0L
 
 /**
  * The mark as something alive, see [Mind]. Swipe across it to spin it, rub it, tap it or hold it. Moving up and down
- * still scrolls the page. [news] is anything that changes when a message comes in.
+ * still scrolls the page, and makes it jump. [news] is anything that changes when a message comes in.
  */
 @Composable
 fun Emblem3D(awake: Boolean, haptics: Boolean, sounds: Boolean, attention: Attention, news: Any?, modifier: Modifier = Modifier) {
@@ -123,10 +124,11 @@ fun Emblem3D(awake: Boolean, haptics: Boolean, sounds: Boolean, attention: Atten
     }
     val before = remember { arrayOf(news) }
     LaunchedEffect(news) { if (before[0] != news) { before[0] = news; view.mind.news() } }
-    Box(modifier.size(300.dp, 230.dp).onGloballyPositioned { attention.mark = it; if (Shot.playing) Shot.landing = it.boundsInRoot() }.graphicsLayer { alpha = if (Shot.playing) 0f else 1f }.pointerInput(view) { play(view) }, Alignment.Center) {
+    Box(modifier.size(300.dp, MarkView.TALL.dp).onGloballyPositioned { attention.mark = it; if (Shot.playing) Shot.landing = it.boundsInRoot() }.graphicsLayer { alpha = if (Shot.playing) 0f else 1f }.pointerInput(view) { play(view) }, Alignment.Center) {
         // A phone whose graphics driver refuses gets the same mark as a picture.
         if (broken) Image(painterResource(if (dark) R.drawable.w_night else R.drawable.w_day), null, Modifier.fillMaxWidth(.82f), alpha = if (awake) 1f else .45f)
-        else AndroidView({ view }, Modifier.size(300.dp, 230.dp)) { if (!shot) it.mind.awake = awake; it.dark = dark; it.wake() }
+        // The picture is larger than the place it takes, so that nothing is cut off when it jumps or throws sparks.
+        else AndroidView({ view }, Modifier.requiredSize(360.dp, MarkView.HIGH.dp)) { if (!shot) it.mind.awake = awake; it.dark = dark; it.wake() }
     }
 }
 
@@ -147,14 +149,14 @@ private suspend fun PointerInputScope.play(view: MarkView) = awaitEachGesture {
                 if (!held && !dragging && !change.isConsumed) {
                     change.consume()
                     val x = down.position.x / size.width
-                    mind.tap(x > .5f, (if (x > .5f) x - .75f else x - .25f) * 4)
+                    mind.tap(x > .5f, (if (x > .5f) x - .75f else x - .25f) * 4, down.position.y / size.height)
                 }
                 break
             }
             if (change.isConsumed) break
             val moved = change.position - down.position
             if (!held && !dragging && moved.getDistance() > viewConfiguration.touchSlop) {
-                if (abs(moved.x) <= abs(moved.y)) break
+                if (abs(moved.x) <= abs(moved.y)) { if (moved.y < 0) mind.flick(); break }
                 dragging = true
                 mind.grab()
             }

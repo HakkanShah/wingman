@@ -1,5 +1,10 @@
 package com.hakkanshah.wingman
 
+import androidx.compose.ui.platform.ViewRootForTest
+import com.hakkanshah.wingman.ui.brand.MarkView
+import androidx.core.view.children
+import android.view.ViewGroup
+import android.view.View
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithText
@@ -338,6 +343,24 @@ class ScreensTest {
         rule.mainClock.autoAdvance = false; rule.mainClock.advanceTimeBy(500); save("home-says")
         assertEquals("the page stays where it is", before, rule.onNodeWithText("With you").fetchSemanticsNode().positionInRoot)
     }
+    /** Held until it jumps, the mark is a puppy. It has to fit between the buttons above and the words below. */
+    private fun homeWithThePuppy(name: String, dark: Boolean) {
+        rule.setContent { WingmanTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } } }
+        waitForTheMark()
+        fun find(v: View): MarkView? = v as? MarkView ?: (v as? ViewGroup)?.children?.firstNotNullOfOrNull(::find)
+        val mind = find((rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view)!!.mind
+        // An emulator draws so slowly that its seconds are longer than ours.
+        fun until(what: () -> Boolean) = rule.waitUntil(60_000) { Thread.sleep(20); what() }
+        rule.onRoot().performTouchInput { down(Offset(width * .5f, 150.dp.toPx())) }
+        rule.mainClock.advanceTimeBy(400)
+        var from = mind.time; until { mind.time > from + 1.3f }
+        rule.onRoot().performTouchInput { up() }
+        until { mind.puppy.since > .6f }; save("$name-changing")
+        until { mind.puppy.on && !mind.puppy.changing }
+        from = mind.time; until { mind.time > from + 2 }; save(name)
+    }
+    @Test fun homePuppyDark() = homeWithThePuppy("home-puppy-dark", true)
+    @Test fun homePuppyLight() = homeWithThePuppy("home-puppy-light", false)
     @Test fun homePausesAndResumesInPlace() {
         val asked = mutableListOf<Boolean>()
         rule.setContent { WingmanTheme(ThemeMode.DARK) { var s by remember { mutableStateOf(home) }; HomeLayout(s, on, { asked += it; s = s.copy(settings = s.settings.copy(paused = it)) }, {}, {}, {}, {}) } }
