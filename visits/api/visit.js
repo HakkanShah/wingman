@@ -5,7 +5,7 @@ const { createHmac, timingSafeEqual } = require('crypto');
 const SITE = 'https://hakkanshah.github.io', HOOK = () => process.env.DISCORD_WEBHOOK || '';
 const SECTIONS = { top: 'Top', video: 'Video', try: 'Try it', styles: 'Styles', learns: 'It learns', privacy: 'Privacy', install: 'Install', end: 'End' };
 
-const text = (v, max) => String(v ?? '').replace(/[^\p{L}\p{N} .,:/?&=+_-]/gu, '').replace(/https?:\/\//g, '').trim().slice(0, max);
+const text = (v, max) => String(v ?? '').replace(/[^\p{L}\p{N} .,:/?&=+_-]/gu, '').replace(/\/{2,}/g, '').trim().slice(0, max);
 const whole = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
 const time = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 const sign = id => createHmac('sha256', HOOK()).update(id).digest('hex').slice(0, 24);
@@ -18,21 +18,21 @@ const often = (who, most) => { const t = Date.now(), last = (seen.get(who) || []
 const device = ua => [/iPad|Tablet/.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/.test(ua) ? 'Phone' : 'Computer', /Android ([\d.]+)/.test(ua) ? 'Android ' + ua.match(/Android ([\d.]+)/)[1] : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'unknown', /Instagram/.test(ua) ? 'Instagram' : /FBAN|FBAV/.test(ua) ? 'Facebook' : /EdgA?\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'unknown'].join(', ');
 const place = h => { const get = n => { try { return text(decodeURIComponent(h['x-vercel-ip-' + n] || ''), 60); } catch { return ''; } }; let country = get('country'); try { country = new Intl.DisplayNames(['en'], { type: 'region' }).of(country); } catch {} return [get('city'), get('country-region'), country].filter(Boolean).join(', ') || 'unknown'; };
 
+// Few lines, so that a card is read at a glance on a phone.
 function card(v, h) {
-  const back = whole(v.visits, 9999), scroll = whole(v.scroll, 100), video = v.video == null ? null : whole(v.video, 100), did = [];
-  if (whole(v.pokes, 999)) did.push(`Poked the W ${whole(v.pokes, 999)}×`); if (v.tried) did.push('Tried the demo chat');
-  const styles = (Array.isArray(v.styles) ? v.styles : []).slice(0, 9).map(s => text(s, 14)).filter(Boolean); if (styles.length) did.push('Styles: ' + styles.join(', '));
-  const links = (Array.isArray(v.links) ? v.links : []).slice(0, 6).map(s => text(s, 24)).filter(Boolean); if (links.length) did.push('Opened: ' + links.join(', '));
-  const parts = (Array.isArray(v.parts) ? v.parts : []).filter(p => Object.hasOwn(SECTIONS, p)).slice(0, 8).map(p => SECTIONS[p]), field = (name, value, inline = true) => ({ name, value: String(value || '-').slice(0, 1000), inline });
+  const back = whole(v.visits, 9999), days = whole(v.days, 9999), video = v.video == null ? null : whole(v.video, 100), pokes = whole(v.pokes, 999);
+  const list = (given, most, max) => (Array.isArray(given) ? given : []).slice(0, most).map(x => text(x, max)).filter(Boolean).join(', '), row = (...parts) => parts.filter(Boolean).join(' · ');
+  const styles = list(v.styles, 9, 14), links = list(v.links, 6, 24), saw = (Array.isArray(v.parts) ? v.parts : []).filter(p => Object.hasOwn(SECTIONS, p)).slice(0, 8).map(p => SECTIONS[p]).join(' → ');
+  const did = row(pokes && `poked the W ${pokes}×`, v.tried && 'tried the demo', styles && 'styles: ' + styles, links && 'opened: ' + links);
   return {
     title: (v.download ? '⬇️ Downloaded' : back > 1 ? '🔁 Came back' : '👋 New visitor') + (v.gone ? '' : ' · here now'), color: v.download ? 0x3cc08a : back > 1 ? 0xffc52e : 0xff3b1f, timestamp: new Date().toISOString(),
-    fields: [
-      field('From', place(h)), field('Device', device(h['user-agent'] || '')), field('Visit', back > 1 ? `Number ${back}, last ${whole(v.days, 9999) ? whole(v.days, 9999) + ' days ago' : 'today'}` : 'First'),
-      field('Came from', text(v.from, 90) || 'Direct'), field('Time on page', time(whole(v.seconds, 86400))), field('Scrolled', `${scroll}%`),
-      field('Video', video === null ? 'Not played' : video >= 97 ? 'Watched to the end' : `Watched ${video}%`), field('Download', v.download ? `Clicked (${Object.hasOwn(SECTIONS, v.download) ? SECTIONS[v.download] : 'Menu'})` : 'No'), field('Screen', text(v.screen, 14)),
-      field('Saw', parts.join(' → '), false), ...(did.length ? [field('Did', did.join('\n'), false)] : []),
-    ],
-    footer: { text: [text(v.language, 12), text(v.zone, 40)].filter(Boolean).join(' · ') || 'Wingman website' },
+    description: [
+      '📍 ' + row(place(h), device(h['user-agent'] || '')),
+      '🔗 ' + row(text(v.from, 90) || 'Direct', back > 1 ? `visit ${back}, last ${days > 1 ? days + ' days ago' : days ? 'yesterday' : 'today'}` : 'first visit'),
+      '⏱️ ' + row(time(whole(v.seconds, 86400)), `scrolled ${whole(v.scroll, 100)}%`, video === null ? 'no video' : video >= 97 ? 'whole video' : `video ${video}%`),
+      saw && '👀 ' + saw, did && '👉 ' + did,
+    ].filter(Boolean).join('\n').slice(0, 2000),
+    footer: { text: row(text(v.screen, 14), text(v.language, 12), text(v.zone, 40)) || 'Wingman website' },
   };
 }
 

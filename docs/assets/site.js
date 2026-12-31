@@ -11,12 +11,26 @@
   }).catch(() => {});
   if (document.readyState === 'complete') newest(); else addEventListener('load', newest);
 
+  /* Dark or light. The choice stays in this browser. */
+  const root = document.documentElement, light = () => root.dataset.theme === 'light', label = () => { $('#theme').setAttribute('aria-label', light() ? 'Switch to the dark look' : 'Switch to the light look'); $('meta[name=theme-color]').content = light() ? '#e8e8eb' : '#0b0b0c'; };
+  label(); $('#theme').addEventListener('click', () => {
+    const r = $('#theme').getBoundingClientRect(), turn = () => { if (light()) delete root.dataset.theme; else root.dataset.theme = 'light'; label(); try { localStorage.setItem('wingman-theme', light() ? 'light' : 'dark'); } catch {} };
+    root.style.setProperty('--x', r.left + r.width / 2 + 'px'); root.style.setProperty('--y', r.top + r.height / 2 + 'px');
+    if (document.startViewTransition && !still) document.startViewTransition(turn); else turn();
+  });
+
+  /* The bar shows where you are. */
+  const pill = $('.top nav i'), links = [...document.querySelectorAll('.top nav a')]; let here = null;
+  const mark = () => { links.forEach(a => a === here ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')); pill.style.opacity = here ? 1 : 0; if (here) { pill.style.width = here.offsetWidth + 'px'; pill.style.transform = `translateX(${here.offsetLeft}px)`; } };
+  const spy = new IntersectionObserver(all => { all.forEach(x => { const a = links.find(a => a.hash === '#' + x.target.id) || null; if (x.isIntersecting) here = a; else if (a && a === here) here = null; }); mark(); }, { rootMargin: '-50% 0px -49% 0px' });
+  document.querySelectorAll('main > section').forEach(x => spy.observe(x)); addEventListener('resize', mark); document.fonts.ready.then(mark);
+
   /* The chat you can try */
   /* Phones on the page: never wider than the column with some air beside them, and on small screens a little shorter, so that all of one is in sight below the bar. */
   const small = () => innerWidth <= 900, height = small() ? { demo: 620, know: 590 } : { demo: 780, know: 780 };
   const size = (el, name, beside) => {
-    const h = height[name] || 780, high = innerHeight - (small() ? 160 : 130);
-    el.style.setProperty('--h', h + 'px'); el.style.setProperty('--scale', Math.min(.94, Math.max(.66, high / (h + 24)), beside / (small() ? 400 : 384)).toFixed(3));
+    const h = height[name] || 780, unit = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, high = innerHeight - (small() ? 160 : (name === 'look' ? 205 : 125) * unit);
+    el.style.setProperty('--scale', Math.min(.94 * unit, Math.max(small() ? .66 : .5, high / (h + 24)), beside / (small() ? 400 : 384)).toFixed(3));
   };
   const sizes = [], sized = (el, name, beside) => { const f = () => size(el, name, beside()); f(); sizes.push(f); };
   // The bar of a browser comes and goes while scrolling: only a new width counts then.
