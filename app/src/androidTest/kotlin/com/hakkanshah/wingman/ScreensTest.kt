@@ -2,6 +2,12 @@ package com.hakkanshah.wingman
 
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipe
+import com.hakkanshah.wingman.ui.settings.StyleLayout
+import com.hakkanshah.wingman.ui.settings.SettingsActions
+import com.hakkanshah.wingman.ui.home.Place
+import com.hakkanshah.wingman.ui.home.MainScreen
+import com.hakkanshah.wingman.ui.home.MainLayout
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,7 +18,6 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import android.content.Context
-import com.hakkanshah.wingman.ui.settings.MoreSettingsLayout
 import com.hakkanshah.wingman.ui.components.ChoiceRow
 import com.hakkanshah.wingman.core.context.Spice
 import com.hakkanshah.wingman.core.context.Tone
@@ -305,13 +310,13 @@ class ScreensTest {
     @Test fun lineTyping() { shoot("line-typing", true) { Line(short.copy(typing = true, instruction = "say I'll be late")) }; rule.onNodeWithContentDescription("Write it").assertIsDisplayed() }
 
     private val home = HomeState(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", rows, true)
-    @Test fun homeDark() { shoot("home-dark", true) { HomeLayout(home, on, {}, {}, {}, {}, {}) }; rule.onNodeWithText("Rohan Mehta").assertExists() }
-    @Test fun homeLight() { shoot("home-light", false) { HomeLayout(home, on, {}, {}, {}, {}, {}) } }
+    @Test fun homeDark() { shoot("home-dark", true) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } }; rule.onNodeWithText("Rohan Mehta").assertExists() }
+    @Test fun homeLight() { shoot("home-light", false) { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } } }
     @Test fun homePausesAndResumesInPlace() {
         val asked = mutableListOf<Boolean>()
         rule.setContent { WingmanTheme(ThemeMode.DARK) { var s by remember { mutableStateOf(home) }; HomeLayout(s, on, { asked += it; s = s.copy(settings = s.settings.copy(paused = it)) }, {}, {}, {}, {}) } }
-        rule.onNodeWithText("Help me in chats").performClick(); rule.waitForIdle(); save("home-paused")
-        rule.onNodeWithText("Help me in chats").performClick()
+        rule.onNodeWithContentDescription("Help me in chats").performClick(); rule.waitForIdle(); save("home-paused")
+        rule.onNodeWithContentDescription("Help me in chats").performClick()
         assertEquals(listOf(true, false), asked)
     }
     @Test fun theWheelStartsAtTheModeInUse() { rule.setContent { WingmanTheme(ThemeMode.DARK) { Line(short.copy(tone = Tone.PROFESSIONAL, modes = true), night = false) } }; rule.waitForIdle(); rule.onNodeWithText("Professional").assertIsDisplayed().assertIsSelected(); save("line-wheel-light") }
@@ -383,7 +388,42 @@ class ScreensTest {
         val shown = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)).fetchSemanticsNode().config
         assertEquals("•".repeat(10), shown[SemanticsProperties.EditableText].text)
     }
-    @Test fun settings() = shoot("settings", true) { SettingsLayout(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun settings() = shoot("settings", true) { MainLayout(Place.SETTINGS, {}) { SettingsLayout(Settings(enabledPackages = setOf("com.whatsapp")), "Groq", on, {}, SettingsActions()) } }
+    @Test fun settingsOpenInPlace() {
+        val asked = mutableListOf<String>()
+        rule.setContent { WingmanTheme(ThemeMode.LIGHT) { MainLayout(Place.SETTINGS, {}) { SettingsLayout(Settings(), null, Access(true, false, true), {}, SettingsActions(diagnostics = { asked += "diagnostics" }, deleteChats = { asked += "delete" })) } } }
+        rule.onNodeWithText("Permissions").performScrollTo().performClick(); rule.onNodeWithText("1 off").assertExists()
+        rule.onNodeWithText("Your data").performScrollTo().performClick()
+        rule.onNodeWithText("Diagnostics").performScrollTo().assertIsDisplayed(); save("settings-open")
+        rule.onNodeWithText("Diagnostics").performClick()
+        rule.onNodeWithText("Delete all chats and memories").performScrollTo().performClick()
+        assertEquals(listOf("diagnostics"), asked)
+        rule.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("diagnostics", "delete"), asked)
+    }
+    @Test fun everyStyleHasItsColour() {
+        var s by mutableStateOf(Settings())
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { MainLayout(Place.STYLE, {}) { StyleLayout(s) { change -> s = change(s) } } } }
+        save("style-0")
+        rule.onRoot().performTouchInput { swipe(Offset(width * .9f, height * .3f), Offset(width * .1f, height * .3f), 200) }; rule.waitForIdle()
+        assertEquals(Tone.SHORT, s.tone)
+        for (i in 2..Tone.entries.lastIndex) { rule.onNodeWithContentDescription("Next style, ${Tone.entries[i].label}").performClick(); rule.waitForIdle(); assertEquals(Tone.entries[i], s.tone); save("style-$i") }
+        // Changed on the wheel over a chat, it is followed here.
+        rule.runOnIdle { s = s.copy(tone = Tone.FUNNY) }; rule.waitForIdle()
+        rule.onNodeWithContentDescription("Next style, Sarcastic").assertExists(); assertEquals(Tone.FUNNY, s.tone)
+    }
+    @Test fun styleSmallPhoneLargeText() = shoot("style-small", false) { SmallPhoneLargeText { MainLayout(Place.STYLE, {}) { StyleLayout(Settings(tone = Tone.POLITE)) {} } } }
+    @Test fun homeSmallPhoneLargeText() = shoot("home-small", true) { SmallPhoneLargeText { MainLayout(Place.CHATS, {}) { HomeLayout(home, on, {}, {}, {}, {}, {}) } } }
+    @Test fun theBarChangesThePlace() {
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { MainScreen { place, _ -> Text("at ${place.name}", color = Color.White) } } }
+        rule.onNodeWithContentDescription("Style").performClick(); rule.onNodeWithText("at STYLE").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Settings").performClick().assertIsSelected(); rule.onNodeWithText("at SETTINGS").assertIsDisplayed()
+    }
+    @Test fun homeFiltersByApp() {
+        rule.setContent { WingmanTheme(ThemeMode.DARK) { HomeLayout(home.copy(recent = listOf(rows[0], rows[1].copy(platform = Platform.TELEGRAM))), on, {}, {}, {}, {}, {}) } }
+        rule.onNodeWithText("Telegram").performClick(); rule.waitForIdle()
+        rule.onNodeWithText(rows[1].title).assertIsDisplayed(); rule.onNodeWithText(rows[0].title).assertDoesNotExist()
+    }
     private val news = Release("1.6.0", listOf("Replies arrive faster in long chats", "The mode wheel remembers where you left it", "Fixes a stutter when opening a chat"), "", 7_500_000, "")
     private fun update(name: String, dark: Boolean, s: UpdateState, access: UpdateAccess = UpdateAccess(true, true)) = shoot("update-$name", dark) { UpdateLayout(s, access, {}, {}, {}, {}, {}, {}, {}) }
     @Test fun updateCurrent() = update("current", true, UpdateState(checkedAt = System.currentTimeMillis()))
@@ -393,7 +433,6 @@ class ScreensTest {
     @Test fun updateOffer() = shoot("update-offer", true) { HomeLayout(home, on, {}, {}, {}, {}, {}) { UpdateCardLayout(UpdateState(offered = false), UpdateAccess(false, false), {}, {}, {}) } }
     @Test fun updateNews() = shoot("update-news", false) { HomeLayout(home, on, {}, {}, {}, {}, {}) { UpdateCardLayout(UpdateState(Stage.READY, news), UpdateAccess(true, true), {}, {}, {}) } }
 
-    @Test fun more() = shoot("more", false) { MoreSettingsLayout(Settings(), on, {}, {}, {}, {}) }
     @Test fun choices() = shoot("choices", true) {
         Column(Modifier.background(Color(0xFF0B0B0C)).padding(20.dp)) {
             ChoiceRow("Slang and swearing", Spice.entries.map { it to it.label }, Spice.FITS, startOpen = true) {}

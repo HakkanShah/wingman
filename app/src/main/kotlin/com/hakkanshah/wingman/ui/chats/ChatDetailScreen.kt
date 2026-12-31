@@ -9,7 +9,6 @@ import com.hakkanshah.wingman.ui.components.Arriving
 import com.hakkanshah.wingman.ui.components.scrolled
 import com.hakkanshah.wingman.ui.components.underTitle
 import com.hakkanshah.wingman.ui.components.pageEnds
-import com.hakkanshah.wingman.ui.components.inset
 import com.hakkanshah.wingman.ui.components.pane
 import com.hakkanshah.wingman.ui.components.Page
 import androidx.compose.ui.text.style.TextAlign
@@ -67,6 +66,7 @@ import com.hakkanshah.wingman.data.db.MessageEntity
 import com.hakkanshah.wingman.ui.components.Confirm
 import com.hakkanshah.wingman.ui.components.Empty
 import com.hakkanshah.wingman.ui.components.Field
+import com.hakkanshah.wingman.ui.components.bleed
 import com.hakkanshah.wingman.ui.components.LinkRow
 import com.hakkanshah.wingman.ui.components.Rule
 import com.hakkanshah.wingman.ui.components.Screen
@@ -112,7 +112,7 @@ fun ChatDetailScreen(onBack: () -> Unit, first: DetailTab, vm: ChatDetailViewMod
 @Composable
 fun ChatDetailLayout(s: ChatDetailState, tab: DetailTab, onTab: (DetailTab) -> Unit, busy: Boolean, onBack: () -> Unit, a: DetailActions) = Screen(s.chat?.title.orEmpty(), onBack) {
   Arriving(s.chat, Modifier.weight(1f)) { chat -> Column {
-    Text(coverageText(s), Modifier.padding(horizontal = Space.edge).inset().padding(bottom = Space.snug), style = Type.small, color = LocalWing.current.muted)
+    Text(coverageText(s), Modifier.padding(horizontal = Space.edge).padding(bottom = Space.snug), style = Type.small, color = LocalWing.current.muted)
     Tabs(DetailTab.entries.map { it to it.label }, tab, onSelect = onTab)
     AnimatedContent(tab, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn(tween(Motion.STANDARD)) togetherWith fadeOut(tween(90)) }, label = "tab") { page -> when (page) {
         DetailTab.MESSAGES -> Messages(s, a)
@@ -121,7 +121,7 @@ fun ChatDetailLayout(s: ChatDetailState, tab: DetailTab, onTab: (DetailTab) -> U
             var confirm by remember { mutableStateOf(false) }
             var preferences by remember(chat.id) { mutableStateOf(chat.preferences.orEmpty()) }
             Field(preferences, { preferences = it }, "Always keep in mind for this chat", Modifier.padding(top = Space.base), placeholder = "e.g. she's my manager, keep it formal", singleLine = false)
-            if (preferences.trim() != chat.preferences.orEmpty()) TextAction("Save", Modifier.inset(), strong = true) { a.preferences(preferences) }
+            if (preferences.trim() != chat.preferences.orEmpty()) TextAction("Save", Modifier, strong = true) { a.preferences(preferences) }
             Group(Modifier.padding(top = Space.base)) {
                 ChoiceRow("How replies sound here", listOf<Pair<Tone?, String>>(null to "Same as settings") + Tone.entries.map { it to it.label }, Tone.entries.firstOrNull { it.name == chat.tone }, onSelect = a.tone)
                 Rule()
@@ -153,7 +153,7 @@ private fun coverageText(s: ChatDetailState): String = (if (s.total == 1) "1 mes
 private fun Messages(s: ChatDetailState, a: DetailActions) {
     val c = LocalWing.current
     var picked by remember { mutableStateOf<MessageEntity?>(null) }
-    if (s.messages.isEmpty()) return Empty("Nothing here yet", "Open this chat with Wingman on, or import its history from Options.", Modifier.padding(horizontal = Space.edge).inset())
+    if (s.messages.isEmpty()) return Empty("Nothing here yet", "Open this chat with Wingman on, or import its history from Options.", Modifier.padding(horizontal = Space.edge))
     // Worked out once for the whole list. Asking for the date of every message while scrolling would cost frames.
     val lines = remember(s.messages) { s.messages.asReversed().let { all -> all.mapIndexed { i, m -> m to day(m.timestamp).takeIf { d -> all.getOrNull(i + 1)?.let { day(it.timestamp) } != d } } } }
     val list = rememberLazyListState()
@@ -188,8 +188,8 @@ private fun Memory(s: ChatDetailState, busy: Boolean, a: DetailActions) {
             SectionTitle("The story so far")
             val summary = s.chat?.summary
             Group {
-                Text(summary ?: "No summary yet. Writing one sends recent messages from this chat to your AI provider.", Modifier.inset().padding(top = Space.base), style = Type.body, color = if (summary == null) c.muted else c.text)
-                Row(Modifier.inset().padding(vertical = Space.hair), horizontalArrangement = Arrangement.spacedBy(Space.wide)) {
+                Text(summary ?: "No summary yet. Writing one sends recent messages from this chat to your AI provider.", Modifier.padding(top = Space.base), style = Type.body, color = if (summary == null) c.muted else c.text)
+                Row(Modifier.padding(vertical = Space.hair), horizontalArrangement = Arrangement.spacedBy(Space.wide)) {
                     TextAction(if (busy) "Working…" else if (summary == null) "Write summary" else "Update", strong = true, enabled = !busy, onClick = a.summarize)
                     if (summary != null) TextAction("Clear", onClick = a.clearSummary)
                 }
@@ -198,15 +198,15 @@ private fun Memory(s: ChatDetailState, busy: Boolean, a: DetailActions) {
             if (style.isNotEmpty()) {
                 SectionTitle("How you write here")
                 Group {
-                    Text(style.joinToString(". ") { it.replaceFirstChar(Char::uppercase) } + ".", Modifier.inset().padding(vertical = Space.base), style = Type.body)
-                    if (!s.style.reliable) Text("Based on only ${s.style.sampleSize} of your messages, so this is a rough guess.", Modifier.inset().padding(bottom = Space.base), style = Type.small, color = c.muted)
+                    Text(style.joinToString(". ") { it.replaceFirstChar(Char::uppercase) } + ".", Modifier.padding(vertical = Space.base), style = Type.body)
+                    if (!s.style.reliable) Text("Based on only ${s.style.sampleSize} of your messages, so this is a rough guess.", Modifier.padding(bottom = Space.base), style = Type.small, color = c.muted)
                 }
             }
             SectionTitle("Things to remember")
             Field(adding, { adding = it }, "", placeholder = "Add something, e.g. allergic to nuts", trailing = { if (adding.isNotBlank()) TextAction("Add", Modifier.padding(start = Space.snug), strong = true) { a.addMemory(adding); adding = "" } })
         }
         items(s.memories, key = { it.id }) { m ->
-            Column(Modifier.animateItem().padding(top = Space.tight).fillMaxWidth().pane(Soft.card).clickable(onClickLabel = "Edit") { editing = m }.padding(horizontal = Space.inset, vertical = 14.dp)) {
+            Column(Modifier.animateItem().bleed(Space.edge).fillMaxWidth().clickable(onClickLabel = "Edit") { editing = m }.padding(horizontal = Space.edge, vertical = 13.dp)) {
                 Text(m.text, style = Type.body)
                 Text(kind(m), Modifier.padding(top = 2.dp), style = Type.small, color = c.muted)
             }
@@ -246,11 +246,11 @@ fun ContextScreen(onBack: () -> Unit, vm: ContextViewModel = hiltViewModel()) {
     Screen("What is sent", onBack) {
         Arriving(preview, Modifier.weight(1f)) { p -> Page {
             val to = p.firstProvider?.label ?: "the first provider you set up"
-            Text("If you asked for a reply now, this would go to $to. Nothing has been sent by opening this page.", Modifier.inset().padding(top = Space.tight), style = Type.body)
+            Text("If you asked for a reply now, this would go to $to. Nothing has been sent by opening this page.", Modifier.padding(top = Space.tight), style = Type.body)
             Text(
                 "About ${p.context.estimatedTokens} tokens of chat: ${p.context.recent.size} recent messages, ${p.context.related.size} older related ones, ${p.context.memories.size} memories." +
                     if (p.context.droppedMessages > 0) " ${p.context.droppedMessages} others were left out to stay within your limit." else "",
-                Modifier.inset().padding(top = Space.tight), style = Type.small, color = LocalWing.current.muted,
+                Modifier.padding(top = Space.tight), style = Type.small, color = LocalWing.current.muted,
             )
             p.messages.forEach { m ->
                 SectionTitle(if (m.role == PromptMessage.Role.SYSTEM) "Instructions" else "Chat context")

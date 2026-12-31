@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0
+
+- A new look: the W as a real object that turns with your phone, your chats in one clean list, and no more stacks of cards.
+- Chats, Style and Settings are one tap apart on a glass bar at the bottom.
+- Style gives every way of talking its own colour and an example reply. Swipe to change it.
+- Settings are on one page with an icon for each. "More settings" is gone.
+- On Home you can show the chats of one app only, and search from the top.
+
 ## 1.6.2
 
 - The button on a problem now opens the exact place to solve it: your providers, the key or model of the one that failed, your daily limit, or the memory switch of that chat. Before, it opened Home.

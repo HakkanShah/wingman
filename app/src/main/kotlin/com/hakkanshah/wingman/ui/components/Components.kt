@@ -85,6 +85,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
@@ -175,19 +176,17 @@ fun ButtonRow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.(
 )
 
 @Composable
-fun Rule(modifier: Modifier = Modifier) = Spacer(modifier.padding(horizontal = Space.inset).fillMaxWidth().height(1.dp).background(LocalWing.current.line))
+fun Rule(modifier: Modifier = Modifier) = Spacer(modifier.fillMaxWidth().height(1.dp).background(LocalWing.current.line))
 
-/** Rows that belong together, on one pane of glass. Rows reach from side to side; anything else on it takes [inset]. */
+/** Rows that belong together. They lie on the page itself: their words stand on its edge, and a touch lights them from side to side. */
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxWidth().pane(Soft.card), content = content)
-
-fun Modifier.inset() = padding(horizontal = Space.inset)
+    Column(modifier.fillMaxWidth(), content = content)
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) =
-    Row(modifier.fillMaxWidth().padding(top = Space.snug).inset().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, style = Type.label, color = LocalWing.current.muted)
+    Row(modifier.fillMaxWidth().padding(top = Space.base).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f).semantics { heading() }, style = Type.label, color = LocalWing.current.accentText)
         action()
     }
 
@@ -202,14 +201,15 @@ fun SoftSwitch(on: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, icon: ImageVector? = null, leading: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
     Row(
-        modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 13.dp),
+        modifier.bleed(Space.edge).fillMaxWidth().alpha(if (enabled) 1f else .5f).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = Space.edge, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RowIcon(icon)
         if (leading != null) Box(Modifier.padding(end = 14.dp)) { leading() }
         Column(Modifier.weight(1f).padding(end = Space.base)) {
-            Text(title, style = Type.body)
+            Text(title, style = Type.row)
             if (detail != null) Text(detail, Modifier.padding(top = Space.hair), style = Type.small, color = LocalWing.current.muted)
         }
         SoftSwitch(on)
@@ -217,14 +217,15 @@ fun SwitchRow(title: String, on: Boolean, modifier: Modifier = Modifier, detail:
 }
 
 @Composable
-fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null, value: String? = null, danger: Boolean = false, onClick: () -> Unit) {
+fun LinkRow(title: String, modifier: Modifier = Modifier, detail: String? = null, value: String? = null, danger: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit) {
     val c = LocalWing.current
-    Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.bleed(Space.edge).fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = Space.edge, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        RowIcon(icon)
         Column(Modifier.weight(1f).padding(end = Space.base)) {
-            Text(title, style = Type.body, color = if (danger) c.accentText else c.text)
+            Text(title, style = Type.row, color = if (danger) c.accentText else c.text)
             if (detail != null) Text(detail, Modifier.padding(top = Space.hair), style = Type.small, color = c.muted)
         }
-        if (value != null) Text(value, style = Type.label, color = c.muted)
+        if (value != null) Text(value, style = Type.body, color = c.muted)
         if (!danger) Icon(Icons.Next, null, Modifier.padding(start = Space.tight).size(16.dp), tint = c.muted)
     }
 }
@@ -258,34 +259,45 @@ private fun Even(modifier: Modifier, content: @Composable () -> Unit) = Layout(c
     }
 }
 
-/** Shows the current choice on one line and opens to all of them. */
+/** What a row is about, as a drawing of thin lines with nothing around it. */
 @Composable
-fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, detail: String? = null, startOpen: Boolean = false, onSelect: (T) -> Unit) {
+private fun RowIcon(icon: ImageVector?) { if (icon != null) Icon(icon, null, Modifier.padding(end = Space.base).size(23.dp), tint = LocalWing.current.muted) }
+
+/** A row that opens in place, so nothing needs a page of its own. */
+@Composable
+fun FoldRow(title: String, value: String, icon: ImageVector? = null, startOpen: Boolean = false, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     val c = LocalWing.current
     var open by rememberSaveable { mutableStateOf(startOpen) }
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(Motion.STANDARD, easing = Motion.level), label = "turn")
     Column {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 58.dp).padding(horizontal = Space.inset, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).padding(end = Space.base), style = Type.body)
-            Text(items.firstOrNull { it.first == selected }?.second.orEmpty(), style = Type.label, color = c.muted)
+        Row(Modifier.bleed(Space.edge).fillMaxWidth().clickable(role = Role.DropdownList, onClickLabel = if (open) "Close" else "Change") { open = !open }.heightIn(min = 56.dp).padding(horizontal = Space.edge, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RowIcon(icon)
+            Text(title, Modifier.weight(1f).padding(end = Space.base), style = Type.row)
+            Text(value, style = Type.body, color = c.muted)
             Icon(Icons.Fold, null, Modifier.padding(start = Space.tight).size(16.dp).graphicsLayer { rotationZ = turn }, tint = c.muted)
         }
         AnimatedVisibility(open, enter = expandVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeIn(tween(Motion.QUICK)), exit = shrinkVertically(tween(Motion.STANDARD, easing = Motion.level)) + fadeOut(tween(Motion.QUICK))) {
-            Column(Modifier.inset().padding(bottom = 14.dp)) {
-                if (detail != null) Text(detail, Modifier.padding(bottom = Space.snug), style = Type.small, color = c.muted)
-                Even(Modifier.fillMaxWidth()) {
-                    items.forEach { (key, label) ->
-                        val on = key == selected
-                        val source = remember { MutableInteractionSource() }
-                        Box(Modifier.gives(source).clip(Soft.pill).background(if (on) c.accent else c.well).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); open = false }.heightIn(min = 46.dp).padding(horizontal = 7.dp), Alignment.Center) {
-                            Text(label, style = Type.choice, textAlign = TextAlign.Center, color = if (on) c.onAccent else c.text)
-                        }
-                    }
+            Column(Modifier.padding(bottom = 14.dp)) { content { open = false } }
+        }
+    }
+}
+
+/** Shows the current choice on one line and opens to all of them. */
+@Composable
+fun <T> ChoiceRow(title: String, items: List<Pair<T, String>>, selected: T, detail: String? = null, startOpen: Boolean = false, icon: ImageVector? = null, onSelect: (T) -> Unit) =
+    FoldRow(title, items.firstOrNull { it.first == selected }?.second.orEmpty(), icon, startOpen) { close ->
+        val c = LocalWing.current
+        if (detail != null) Text(detail, Modifier.padding(bottom = Space.snug), style = Type.small, color = c.muted)
+        Even(Modifier.fillMaxWidth()) {
+            items.forEach { (key, label) ->
+                val on = key == selected
+                val source = remember { MutableInteractionSource() }
+                Box(Modifier.gives(source).clip(Soft.pill).background(if (on) c.accent else c.well).selectable(on, source, LocalIndication.current, role = Role.RadioButton) { onSelect(key); close() }.heightIn(min = 46.dp).padding(horizontal = 7.dp), Alignment.Center) {
+                    Text(label, style = Type.choice, textAlign = TextAlign.Center, color = if (on) c.onAccent else c.text)
                 }
             }
         }
     }
-}
 
 /** Tabs on a strip of glass. A lens slides to the open one, which is moved while drawing and so never lays anything out again. */
 @Composable
@@ -327,12 +339,16 @@ fun <T> Tabs(items: List<Pair<T, String>>, selected: T, modifier: Modifier = Mod
     }
 }
 
+/** Each person keeps their colour, because it comes from their name. Dark enough at every point for a white letter. */
+private val Paints = listOf(0xFFE8583A to 0xFF9E210C, 0xFF6C82E8 to 0xFF3443A6, 0xFF2F9C87 to 0xFF14594E, 0xFFB277D6 to 0xFF6A3390, 0xFFC98524 to 0xFF85500B, 0xFF7C8AA0 to 0xFF434F61, 0xFFD6608E to 0xFF8C2653, 0xFF4793C4 to 0xFF1C5680)
+    .map { (a, b) -> Brush.linearGradient(listOf(Color(a), Color(b))) }
+
 @Composable
 fun Monogram(name: String, modifier: Modifier = Modifier) {
-    val c = LocalWing.current
+    val paint = Paints[name.hashCode().mod(Paints.size)]
     val letter = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "#"
-    Box(modifier.size(44.dp).clip(Soft.pill).background(c.well).semantics { contentDescription = "" }, contentAlignment = Alignment.Center) {
-        Text(letter, style = Type.badge, color = c.text)
+    Box(modifier.size(50.dp).clip(Soft.pill).background(paint).semantics { contentDescription = "" }, contentAlignment = Alignment.Center) {
+        Text(letter, style = Type.lead, color = Color.White)
     }
 }
 
@@ -349,7 +365,7 @@ fun Field(
     val source = remember { MutableInteractionSource() }
     val active by source.collectIsFocusedAsState()
     Column(modifier.fillMaxWidth()) {
-        if (label.isNotEmpty()) Text(label, Modifier.inset().padding(bottom = Space.tight), style = Type.label, color = c.muted)
+        if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = Space.tight), style = Type.label, color = c.muted)
         Row(
             Modifier.fillMaxWidth().pane(Soft.field).border(2.dp, if (active) c.accent else Color.Transparent, Soft.field).heightIn(min = 54.dp).padding(horizontal = Space.inset),
             verticalAlignment = Alignment.CenterVertically,
@@ -368,24 +384,27 @@ fun Field(
 /** A screen with its title. The content passes under the title and behind the navigation bar, and fades out at the top. */
 @Composable
 fun Screen(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    Column(modifier.fillMaxSize().background(LocalWing.current.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) TopAction(Icons.Back, "Back", Modifier.padding(end = Space.base), onBack)
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, Modifier.weight(1f).semantics { heading() }, style = if (onBack == null) Type.hero else Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             actions()
         }
         Column(Modifier.weight(1f).fillMaxWidth(), content = content)
     }
 }
 
+/** How much of the bottom the bar of the main screens covers. */
+val LocalBar = compositionLocalOf { 0.dp }
+
 /** The part of a screen that scrolls. It keeps everything on the same two lines and clear of the keyboard and the navigation bar. */
 @Composable
 fun Page(modifier: Modifier = Modifier, arrangement: Arrangement.Vertical = Arrangement.Top, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxSize().imePadding().underTitle { scroll.value }.verticalScroll(scroll).padding(horizontal = Space.edge).navigationBarsPadding().padding(bottom = Space.wide), arrangement, content = content)
+    Column(modifier.fillMaxSize().imePadding().underTitle { scroll.value }.verticalScroll(scroll).padding(horizontal = Space.edge).navigationBarsPadding().padding(bottom = Space.wide + LocalBar.current), arrangement, content = content)
 
 /** What a list needs at its ends to match [Page]. */
 @Composable
-fun pageEnds(top: Dp = Space.snug): PaddingValues = PaddingValues(start = Space.edge, end = Space.edge, top = top, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + Space.wide)
+fun pageEnds(top: Dp = Space.snug): PaddingValues = PaddingValues(start = Space.edge, end = Space.edge, top = top, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + Space.wide + LocalBar.current)
 
 /** How far a list has moved, as far as [underTitle] cares. */
 fun LazyListState.scrolled(): Int = if (firstVisibleItemIndex > 0) Int.MAX_VALUE else firstVisibleItemScrollOffset

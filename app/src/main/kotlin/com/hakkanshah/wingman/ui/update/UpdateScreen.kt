@@ -76,7 +76,6 @@ import com.hakkanshah.wingman.ui.components.SectionTitle
 import com.hakkanshah.wingman.ui.components.SwitchRow
 import com.hakkanshah.wingman.ui.components.TextAction
 import com.hakkanshah.wingman.ui.components.gives
-import com.hakkanshah.wingman.ui.components.inset
 import com.hakkanshah.wingman.ui.components.pane
 import com.hakkanshah.wingman.ui.onboarding.clock
 import com.hakkanshah.wingman.ui.theme.LocalWing
@@ -169,7 +168,7 @@ fun UpdateLayout(
         if (notes.isNotEmpty()) {
             SectionTitle("What's new" + if (s.stage == Stage.CURRENT) " in this version" else "")
             Group(Modifier.animateContentSize()) {
-                Column(Modifier.inset().padding(vertical = Space.base), Arrangement.spacedBy(Space.snug)) {
+                Column(Modifier.padding(vertical = Space.base), Arrangement.spacedBy(Space.snug)) {
                     notes.forEach { note ->
                         Row {
                             Box(Modifier.padding(top = 7.dp, end = Space.snug).size(6.dp).drawBehind { drawCircle(c.accent) })
@@ -282,7 +281,7 @@ fun UpdateCardLayout(s: UpdateState, access: UpdateAccess, onOpen: () -> Unit, o
                     "Wingman ${s.release?.version.orEmpty()} is here",
                     detail = when (s.stage) { Stage.DOWNLOADING -> "Downloading, ${(s.progress * 100).toInt()}%"; Stage.INSTALLING -> "Installing"; Stage.READY -> "Downloaded. Tap to install."; else -> "Tap to see what's new and update" }, onClick = onOpen,
                 )
-                else Column(Modifier.inset().padding(vertical = Space.base)) {
+                else Column(Modifier.padding(vertical = Space.base)) {
                     Text("Keep Wingman fresh", style = Type.lead)
                     Text("New versions can install by themselves. Android asks for your OK once.", Modifier.padding(top = Space.hair, bottom = Space.base), style = Type.small, color = c.muted)
                     ButtonPair(first = { QuietButton("Not now", it, onClick = onLater) }, second = { PrimaryButton("Allow", it, onClick = onAllow) })

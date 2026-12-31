@@ -1,22 +1,48 @@
 package com.hakkanshah.wingman.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import com.hakkanshah.wingman.core.model.Platform
+import com.hakkanshah.wingman.ui.brand.Emblem3D
+import com.hakkanshah.wingman.ui.components.SoftSwitch
+import com.hakkanshah.wingman.ui.components.bleed
+import com.hakkanshah.wingman.ui.components.pageEnds
+import com.hakkanshah.wingman.ui.theme.Motion
 import com.hakkanshah.wingman.data.ThemeMode
 import com.hakkanshah.wingman.ui.theme.WingmanTheme
 import com.hakkanshah.wingman.ui.components.pane
-import com.hakkanshah.wingman.ui.components.backdrop
-import com.hakkanshah.wingman.ui.components.Arriving
 import com.hakkanshah.wingman.ui.components.TopAction
-import com.hakkanshah.wingman.ui.components.Page
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.WindowInsets
 import com.hakkanshah.wingman.ui.theme.Soft
-import com.hakkanshah.wingman.ui.components.Group
-import com.hakkanshah.wingman.ui.components.SwitchRow
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -28,7 +54,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,11 +84,7 @@ import com.hakkanshah.wingman.ui.chats.ChatRow
 import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.components.LinkRow
 import com.hakkanshah.wingman.ui.components.PrimaryButton
-import com.hakkanshah.wingman.ui.components.Rule
-import com.hakkanshah.wingman.ui.components.SectionTitle
 import com.hakkanshah.wingman.overlay.LineSample
-import com.hakkanshah.wingman.ui.components.TextAction
-import com.hakkanshah.wingman.ui.onboarding.SUPPORTED_APPS
 import com.hakkanshah.wingman.ui.rememberAccess
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Space
@@ -80,69 +101,117 @@ data class HomeState(val settings: Settings = Settings(), val provider: String? 
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(private val store: SettingsStore, providers: ProviderStore, db: WingmanDatabase) : ViewModel() {
-    val state = combine(store.settings, providers.providers, db.conversations().list("", null, 30)) { s, p, c ->
-        HomeState(s, p.firstOrNull { it.usable }?.id?.label, c.filter { it.messageCount > 0 }.take(5), true)
+    val state = combine(store.settings, providers.providers, db.conversations().list("", null, 500)) { s, p, c ->
+        HomeState(s, p.firstOrNull { it.usable }?.id?.label, c.filter { it.messageCount > 0 }, true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeState())
 
     fun pause(on: Boolean) = viewModelScope.launch { store.update { it.copy(paused = on) } }
 }
 
 @Composable
-fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onChats: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit, onUpdate: () -> Unit) {
+fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onSearch: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit, onUpdate: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
-    HomeLayout(s, rememberAccess(), vm::pause, onChats, onChat, onProviders, onSettings) { UpdateCard(onUpdate) }
+    HomeLayout(s, rememberAccess(), vm::pause, onSearch, onChat, onProviders, onSettings) { UpdateCard(onUpdate) }
+}
+
+/** The mark over a warm light, and the chats on a sheet below it that slides up over both. */
+@Composable
+fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onSearch: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit, news: @Composable () -> Unit = {}) {
+    val c = LocalWing.current
+    val context = LocalContext.current
+    val list = rememberLazyListState()
+    val covered by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    var app by rememberSaveable { mutableStateOf<Platform?>(null) }
+    val apps = remember(s.recent) { s.recent.map { it.platform }.distinct().sorted() }
+    val shown = remember(s.recent, app, apps) { if (app in apps) s.recent.filter { it.platform == app } else s.recent }
+    val ready = access.screen && s.settings.enabledPackages.isNotEmpty()
+    Box(Modifier.fillMaxSize().background(c.sheet)) {
+        if (s.loaded) LazyColumn(Modifier.fillMaxSize(), list, pageEnds(0.dp).let { PaddingValues(bottom = it.calculateBottomPadding()) }) {
+            item(contentType = "top") { Top(s, access, ready, { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset else 0 }, pause, onSearch, onProviders, onSettings) }
+            item(contentType = "news") {
+                Column(Modifier.padding(horizontal = Space.edge)) {
+                    if (ready && !access.notifications && !s.settings.paused) LinkRow("Notification access is off", detail = "Messages that arrive while a chat is closed won't be remembered", icon = Icons.Bell) { SystemAccess.openNotifications(context) }
+                    // Finishing the setup comes first. After that there is room for news about Wingman itself.
+                    if (ready) news()
+                    if (s.recent.isEmpty()) Sample()
+                }
+            }
+            if (apps.size > 1) item(contentType = "apps") { AppFilter(apps, app.takeIf { it in apps }) { app = it } }
+            items(shown, { it.id }, { "chat" }) { chat -> Box(Modifier.animateItem().padding(horizontal = Space.edge)) { ChatRow(chat) { onChat(chat.id) } } }
+            item(contentType = "credit") { Box(Modifier.fillMaxWidth(), Alignment.Center) { Credit { SystemAccess.openWeb(context, "https://hakkan.is-a.dev") } } }
+        }
+        TopCover(c.sheet, covered)
+    }
 }
 
 @Composable
-fun HomeLayout(s: HomeState, access: Access, pause: (Boolean) -> Unit, onChats: () -> Unit, onChat: (Long) -> Unit, onProviders: () -> Unit, onSettings: () -> Unit, news: @Composable () -> Unit = {}) {
+private fun Top(s: HomeState, access: Access, ready: Boolean, scrolled: () -> Int, pause: (Boolean) -> Unit, onSearch: () -> Unit, onProviders: () -> Unit, onSettings: () -> Unit) {
     val c = LocalWing.current
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically) {
-            Wordmark(122.dp)
-            Spacer(Modifier.weight(1f))
-            TopAction(Icons.Settings, "Settings", onClick = onSettings)
-        }
-        Arriving(s.takeIf { it.loaded }) { s -> Page(arrangement = LastAtBottom) {
-            // The headline says the one thing that matters now, and the button under it fixes it.
-            val (headline, detail) = when {
-                !access.screen -> "Not flying yet" to "Wingman can't read your chats until you turn on its accessibility service."
-                s.settings.enabledPackages.isEmpty() -> "No apps turned on" to "Choose the messaging apps Wingman should help in."
-                s.settings.paused -> "Standing by" to "Nothing is being read or remembered."
-                s.provider == null -> "Needs a brain" to "Add an AI provider to get replies. Groq and Gemini both have free keys."
-                else -> "On your wing" to "Open a chat in ${watching(s.settings)}, tap the W, and pick a reply."
-            }
-            Text(headline, Modifier.padding(top = Space.edge).semantics { heading() }, style = Type.hero)
-            Text(detail, Modifier.padding(top = Space.snug, bottom = Space.edge), style = Type.body, color = c.muted)
-            when {
-                !access.screen -> PrimaryButton("Turn it on", Modifier.fillMaxWidth()) { SystemAccess.openAccessibility(context) }
-                s.settings.enabledPackages.isEmpty() -> PrimaryButton("Choose apps", Modifier.fillMaxWidth(), onClick = onSettings)
-                s.provider == null && !s.settings.paused -> PrimaryButton("Add a provider", Modifier.fillMaxWidth(), onClick = onProviders)
-            }
-            // The same switch in the same place, whether Wingman is working or resting.
-            if (access.screen && s.settings.enabledPackages.isNotEmpty()) {
-                Group(if (s.provider == null && !s.settings.paused) Modifier.padding(top = Space.snug) else Modifier) {
-                    SwitchRow("Help me in chats", !s.settings.paused, detail = s.provider?.let { "Replies by $it" }) { pause(!it) }
-                    if (!access.notifications) { Rule(); LinkRow("Notification access is off", detail = "Messages that arrive while a chat is closed won't be remembered") { SystemAccess.openNotifications(context) } }
-                }
-            }
-
-            // Finishing the setup comes first. After that there is room for news about Wingman itself.
-            if (access.screen && s.settings.enabledPackages.isNotEmpty()) news()
-
-            if (s.recent.isEmpty()) {
-                // Until there are chats to list, show what a tap on the button looks like.
-                SectionTitle("How it looks in a chat")
-                Text("Running late?", Modifier.padding(bottom = Space.snug).pane(Soft.reply).padding(horizontal = Space.inset, vertical = Space.snug), style = Type.body)
-                // The button is dark glass whatever the theme, so its text is too.
-                WingmanTheme(ThemeMode.DARK) { LineSample(listOf("5 more minutes, promise", "Start without me", "Define late")) }
-            } else {
-                SectionTitle("Recent chats") { TextAction("See all", strong = true, onClick = onChats) }
-                Group { s.recent.forEachIndexed { i, chat -> if (i > 0) Rule(); ChatRow(chat) { onChat(chat.id) } } }
-            }
-            Credit(Modifier.align(Alignment.CenterHorizontally)) { SystemAccess.openWeb(context, "https://hakkan.is-a.dev") }
-        } }
+    // The headline says the one thing that matters now, and what stands under it fixes it.
+    val (headline, detail) = when {
+        !access.screen -> "Not flying yet" to "Wingman can't read your chats until you turn on its accessibility service."
+        s.settings.enabledPackages.isEmpty() -> "No apps yet" to "Choose the messaging apps Wingman should help in."
+        s.settings.paused -> "Standing by" to "Nothing is being read or remembered"
+        s.provider == null -> "Needs a brain" to "Add an AI provider to get replies. Groq and Gemini both have free keys."
+        else -> "With you" to "${s.provider} writes, you decide"
     }
+    val awake = ready && !s.settings.paused && s.provider != null
+    val glow by animateFloatAsState(if (awake) 1f else .25f, tween(Motion.TRAVEL * 2, easing = Motion.level), label = "glow")
+    Box(Modifier.fillMaxWidth().drawWithCache {
+        val warm = Brush.radialGradient(0f to Color(if (c.dark) 0xFFB23219 else 0xFFFF8A70), .55f to Color(if (c.dark) 0xFF4A1209 else 0xFFF6C4B8).copy(alpha = if (c.dark) .8f else .55f), 1f to Color.Transparent, center = Offset(size.width * .86f, size.height * .36f), radius = size.width * .92f)
+        onDrawBehind { drawRect(c.ground); drawRect(warm, alpha = glow) }
+    }) {
+        // Farther away than the sheet, so it moves more slowly.
+        Emblem3D(awake, Modifier.align(Alignment.TopEnd).graphicsLayer { translationY = scrolled() * .45f }.statusBarsPadding().padding(top = 40.dp, end = 4.dp).width(276.dp))
+        Column(Modifier.fillMaxWidth().graphicsLayer { translationY = scrolled() * .3f }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = Space.edge).padding(top = Space.tight, bottom = CURVE + 22.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Wordmark(132.dp)
+                Spacer(Modifier.weight(1f))
+                TopAction(Icons.Search, "Search chats", onClick = onSearch)
+            }
+            Spacer(Modifier.height(166.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(headline, Modifier.weight(1f).semantics { heading() }, style = Type.hero)
+                // The same switch in the same place, whether Wingman is working or resting.
+                if (ready) SoftSwitch(!s.settings.paused, Modifier.bleed(12.dp).clip(Soft.pill).toggleable(!s.settings.paused, role = Role.Switch) { pause(!it) }.semantics { contentDescription = "Help me in chats" }.padding(horizontal = 12.dp, vertical = 10.dp))
+            }
+            Text(detail, Modifier.padding(top = 2.dp), style = Type.body, color = if (c.dark) Color(0xFFD9C9C5) else Color(0xFF4C4042))
+            when {
+                !access.screen -> PrimaryButton("Turn it on", Modifier.padding(top = Space.base).fillMaxWidth()) { SystemAccess.openAccessibility(context) }
+                s.settings.enabledPackages.isEmpty() -> PrimaryButton("Choose apps", Modifier.padding(top = Space.base).fillMaxWidth(), onClick = onSettings)
+                s.provider == null && !s.settings.paused -> PrimaryButton("Add a provider", Modifier.padding(top = Space.base).fillMaxWidth(), onClick = onProviders)
+            }
+        }
+        SheetEdge(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+private val CURVE = 32.dp
+
+/** The round shoulders of the sheet below. */
+@Composable
+fun SheetEdge(modifier: Modifier = Modifier) = Spacer(modifier.fillMaxWidth().height(CURVE).background(LocalWing.current.sheet, RoundedCornerShape(topStart = CURVE, topEnd = CURVE)))
+
+@Composable
+private fun AppFilter(apps: List<Platform>, on: Platform?, onPick: (Platform?) -> Unit) {
+    val c = LocalWing.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).padding(bottom = 6.dp).selectableGroup()) {
+        (listOf(null) + apps).forEach { p ->
+            Box(Modifier.clip(Soft.pill).selectable(p == on, role = Role.Tab) { onPick(p) }.heightIn(min = 44.dp).padding(horizontal = 10.dp), Alignment.Center) {
+                Text(p?.label ?: "All", style = if (p == on) Type.badge else Type.body, color = if (p == on) c.text else c.muted)
+            }
+        }
+    }
+}
+
+/** Until there are chats to list, what a tap on the button looks like. */
+@Composable
+private fun Sample() {
+    Text("How it looks in a chat", Modifier.padding(bottom = Space.base).semantics { heading() }, style = Type.lead)
+    Text("Running late?", Modifier.padding(bottom = Space.snug).pane(Soft.reply).padding(horizontal = Space.inset, vertical = Space.snug), style = Type.body)
+    // The button is dark glass whatever the theme, so its text is too.
+    WingmanTheme(ThemeMode.DARK) { LineSample(listOf("5 more minutes, promise", "Start without me", "Define late")) }
 }
 
 /** Who made this. The whole line can be tapped, the name looks like the link it is. */
@@ -160,13 +229,3 @@ private fun Credit(modifier: Modifier = Modifier, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) { Text(line, Modifier.semantics { contentDescription = "Made with love by Hakkan" }, style = Type.small, color = c.muted) }
 }
-
-/** Everything from the top, except the last thing, which stands at the bottom of the page when there is room. */
-private val LastAtBottom = object : Arrangement.Vertical {
-    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
-        var y = 0
-        sizes.forEachIndexed { i, h -> outPositions[i] = if (i == sizes.lastIndex) maxOf(y, totalSize - h) else y; y += h }
-    }
-}
-
-private fun watching(s: Settings) = SUPPORTED_APPS.filter { (_, p) -> s.enabledPackages.containsAll(p) }.map { it.first }.let { if (it.size > 1) it.dropLast(1).joinToString(", ") + " or " + it.last() else it.firstOrNull() ?: "WhatsApp" }

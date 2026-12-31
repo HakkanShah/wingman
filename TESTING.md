@@ -99,7 +99,7 @@ Replying
 - [ ] With "Suggest before I ask" on, the W opens with a reply when a message arrives, and when you open a chat with an unanswered message, once per message.
 - [ ] Turning the wheel ticks once per mode and does not rattle when spun fast. Picking a mode sounds and feels different from passing one. Opening the wheel makes no tick by itself.
 - [ ] Replies make one sound when the first can be read. Closing and opening the same ones again makes none. One that opens by itself does.
-- [ ] No sound on silent, on vibrate, in Do Not Disturb or with Sounds off. Each style plays when it is picked in More settings. Music keeps playing at the same volume.
+- [ ] No sound on silent, on vibrate, in Do Not Disturb or with Sounds off. Each style plays when it is picked in Settings. Music keeps playing at the same volume.
 - [ ] Slang and swearing: "Keep it clean" and "Unfiltered" make a clear difference in a chat with a friend.
 - [ ] Airplane mode gives a clear message, and trying again works once online.
 

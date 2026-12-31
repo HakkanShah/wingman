@@ -35,6 +35,8 @@ val Flare = Color(0xFFFF3B1F)
 @Immutable
 data class WingColors(
     val ground: Color,
+    /** What the lists of Home and Style lie on, a step up from [ground]. */
+    val sheet: Color,
     /** Groups of rows, and replies over a chat. */
     val card: Color,
     /** Fields, badges and quiet buttons, on [ground] or on [card]. */
@@ -51,8 +53,8 @@ data class WingColors(
     val dark: Boolean,
 )
 
-val LightWing = WingColors(Paper, Color(0xFFF3F3F6), Color(0xFFDEDEE2), Ink.copy(alpha = .07f), Ink.copy(alpha = .09f), Ink, Color(0xFF55555A), Flare, Color(0xFFB92610), Ink, false)
-val DarkWing = WingColors(Ink, Color(0xFF1B1B1E), Color(0xFF2A2A2E), Color.White.copy(alpha = .09f), Color.White.copy(alpha = .10f), Color(0xFFF6F6F4), Color(0xFFA2A2A8), Flare, Color(0xFFFF6B52), Ink, true)
+val LightWing = WingColors(Paper, Color(0xFFF1F1F4), Color(0xFFF3F3F6), Color(0xFFDEDEE2), Ink.copy(alpha = .07f), Ink.copy(alpha = .09f), Ink, Color(0xFF55555A), Flare, Color(0xFFB92610), Ink, false)
+val DarkWing = WingColors(Ink, Color(0xFF111113), Color(0xFF1B1B1E), Color(0xFF2A2A2E), Color.White.copy(alpha = .09f), Color.White.copy(alpha = .10f), Color(0xFFF6F6F4), Color(0xFFA2A2A8), Flare, Color(0xFFFF6B52), Ink, true)
 
 val LocalWing = staticCompositionLocalOf { LightWing }
 
@@ -63,11 +65,13 @@ private val Body = FontFamily(
 )
 
 object Type {
-    val hero = TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, lineHeight = 41.sp, letterSpacing = (-0.025).em)
+    val hero = TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-0.03).em)
     val title = TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.015).em)
     val badge = TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp)
     val lead = TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp)
     val body = TextStyle(fontFamily = Body, fontSize = 16.sp, lineHeight = 23.sp)
+    /** The name of a setting or a person in a list. */
+    val row = TextStyle(fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = (-0.005).em)
     val strong = body.copy(fontWeight = FontWeight.SemiBold)
     val small = TextStyle(fontFamily = Body, fontSize = 13.5.sp, lineHeight = 19.sp)
     /** On the small buttons of a choice, three of which share a row. */
@@ -80,9 +84,9 @@ object Space {
     val tight = 8.dp
     val snug = 12.dp
     val base = 16.dp
-    /** From the side of the screen to every heading, card, field and icon. */
+    /** From the side of the screen to everything on it. */
     val edge = 20.dp
-    /** From the side of a card to everything on it. Section titles stand on the same line. */
+    /** From the side of a field or a bubble to its text. */
     val inset = 18.dp
     val wide = 32.dp
 }

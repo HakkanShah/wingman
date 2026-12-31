@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import com.hakkanshah.wingman.ui.components.underTitle
-import com.hakkanshah.wingman.ui.components.inset
 import com.hakkanshah.wingman.ui.components.TopAction
 import com.hakkanshah.wingman.ui.components.Icons
 import com.hakkanshah.wingman.ui.theme.Soft
@@ -155,7 +154,7 @@ private fun Steps(page: Int, settings: Settings, access: Access, toggle: (Set<St
             Group {
                 Point(Icons.Eye, "Reads your open chat", "Only in ${appNames(settings)}. Saved on this phone.")
                 Rule()
-                Point(Icons.Pen, "Types the reply you pick", "It never presses send.")
+                Point(Icons.Pen, "Types the reply you pick", "You press send, unless you turn that on later.")
                 Rule()
                 Point(Icons.Lock, "Ignores the rest", "Passwords, one-time codes, other apps.")
             }
@@ -190,7 +189,7 @@ private fun Progress(step: Int, back: (() -> Unit)?) = Row(Modifier.fillMaxWidth
 
 /** One fact about what Wingman does, with a sign to find it by. */
 @Composable
-private fun Point(icon: ImageVector, title: String, text: String) = Row(Modifier.fillMaxWidth().inset().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Point(icon: ImageVector, title: String, text: String) = Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     val c = LocalWing.current
     Box(Modifier.size(40.dp).clip(Soft.pill).background(c.well), Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = c.accentText) }
     Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -204,7 +203,7 @@ private fun Note(text: String) = Text(text, Modifier.fillMaxWidth(), style = Typ
 
 @Composable
 private fun Done(text: String) = Group {
-    Row(Modifier.fillMaxWidth().inset().padding(vertical = Space.base), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Space.base), verticalAlignment = Alignment.CenterVertically) {
         val c = LocalWing.current
         Box(Modifier.size(40.dp).clip(Soft.pill).background(c.accent), Alignment.Center) { Icon(Icons.Check, null, Modifier.size(20.dp), tint = c.onAccent) }
         Text(text, Modifier.padding(start = 14.dp), style = Type.strong)

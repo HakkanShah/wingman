@@ -31,11 +31,13 @@ import com.hakkanshah.wingman.ui.chats.ChatDetailScreen
 import com.hakkanshah.wingman.ui.chats.ChatsScreen
 import com.hakkanshah.wingman.ui.chats.ContextScreen
 import com.hakkanshah.wingman.ui.home.HomeScreen
+import com.hakkanshah.wingman.ui.home.MainScreen
+import com.hakkanshah.wingman.ui.home.Place
+import com.hakkanshah.wingman.ui.settings.StyleScreen
 import com.hakkanshah.wingman.ui.onboarding.OnboardingScreen
 import com.hakkanshah.wingman.ui.providers.ProviderScreen
 import com.hakkanshah.wingman.ui.providers.ProvidersScreen
 import com.hakkanshah.wingman.ui.settings.DiagnosticsScreen
-import com.hakkanshah.wingman.ui.settings.MoreSettingsScreen
 import com.hakkanshah.wingman.ui.settings.SettingsScreen
 import com.hakkanshah.wingman.ui.theme.LocalWing
 import com.hakkanshah.wingman.ui.theme.Motion
@@ -82,7 +84,15 @@ fun AppNavigation(onboarded: Boolean, open: Destination?, onUpdateNow: () -> Uni
         popExitTransition = { if (jumping) ExitTransition.None else slideOutHorizontally(travel) { it } },
     ) {
         composable("onboarding") { OnboardingScreen { nav.navigate("home") { popUpTo("onboarding") { inclusive = true } } } }
-        composable("home") { HomeScreen(onChats = { go("chats") }, onChat = { go("chat/$it") }, onProviders = { go("providers") }, onSettings = { go("settings") }, onUpdate = { go("update") }) }
+        composable("home") {
+            MainScreen { place, to ->
+                when (place) {
+                    Place.CHATS -> HomeScreen(onSearch = { go("chats") }, onChat = { go("chat/$it") }, onProviders = { go("providers") }, onSettings = { to(Place.SETTINGS) }, onUpdate = { go("update") })
+                    Place.STYLE -> StyleScreen()
+                    Place.SETTINGS -> SettingsScreen(onProviders = { go("providers") }, onUpdate = { go("update") }, onDiagnostics = { go("diagnostics") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } })
+                }
+            }
+        }
         composable("chats") { ChatsScreen(back) { go("chat/$it") } }
         composable("chat/{id}?tab={tab}", listOf(navArgument("id") { type = NavType.LongType }, optional("tab"))) { e ->
             val id = e.arguments!!.getLong("id")
@@ -93,8 +103,6 @@ fun AppNavigation(onboarded: Boolean, open: Destination?, onUpdateNow: () -> Uni
         composable("provider/{provider}?at={at}", listOf(optional("at"))) { e ->
             ProviderScreen(ProviderId.fromId(e.arguments!!.getString("provider")!!)!!, back, Links.Field.entries.firstOrNull { it.name == e.arguments?.getString("at") })
         }
-        composable("settings") { SettingsScreen(back, onProviders = { go("providers") }, onMore = { go("more") }, onUpdate = { go("update") }, onErased = { nav.navigate("onboarding") { popUpTo(0) } }) }
-        composable("more") { MoreSettingsScreen(back, onDiagnostics = { go("diagnostics") }) }
         composable("update") { UpdateScreen(back) }
         composable("diagnostics") { DiagnosticsScreen(back) }
     }

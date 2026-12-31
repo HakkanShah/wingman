@@ -6,13 +6,10 @@ import com.hakkanshah.wingman.ui.brand.AppLogo
 import com.hakkanshah.wingman.ui.components.scrolled
 import com.hakkanshah.wingman.ui.components.underTitle
 import com.hakkanshah.wingman.ui.components.pageEnds
-import com.hakkanshah.wingman.ui.components.inset
-import com.hakkanshah.wingman.ui.components.pane
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.hakkanshah.wingman.ui.theme.Soft
 import androidx.compose.runtime.setValue
@@ -43,6 +40,9 @@ import com.hakkanshah.wingman.data.db.ConversationRow
 import com.hakkanshah.wingman.data.db.WingmanDatabase
 import com.hakkanshah.wingman.ui.components.Empty
 import com.hakkanshah.wingman.ui.components.Field
+import com.hakkanshah.wingman.ui.components.bleed
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.hakkanshah.wingman.ui.components.Monogram
 import com.hakkanshah.wingman.ui.components.Screen
 import com.hakkanshah.wingman.ui.components.Tabs
@@ -86,30 +86,30 @@ fun ChatsLayout(query: String, onQuery: (String) -> Unit, platform: Platform?, o
     val list = rememberLazyListState()
     // A new filter starts at its first chat.
     LaunchedEffect(platform) { list.scrollToItem(0) }
-    LazyColumn(Modifier.fillMaxSize().imePadding().underTitle { list.scrolled() }, list, pageEnds(), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding().underTitle { list.scrolled() }, list, pageEnds()) {
         if (chats != null && chats.isEmpty()) item {
-            if (query.isBlank()) Empty("No chats yet", "Open a chat in an app you turned on. It shows up here once Wingman has read it.", Modifier.inset())
-            else Empty("No match", "Nothing found for “$query”.", Modifier.inset())
+            if (query.isBlank()) Empty("No chats yet", "Open a chat in an app you turned on. It shows up here once Wingman has read it.", Modifier)
+            else Empty("No match", "Nothing found for “$query”.", Modifier)
         }
-        items(chats.orEmpty(), key = { it.id }, contentType = { "chat" }) { ChatRow(it, Modifier.animateItem().pane(Soft.card)) { onOpen(it.id) } }
+        items(chats.orEmpty(), key = { it.id }, contentType = { "chat" }) { ChatRow(it, Modifier.animateItem()) { onOpen(it.id) } }
     }
 }
 
 @Composable
 fun ChatRow(row: ConversationRow, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LocalWing.current
-    Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.inset, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.bleed(Space.edge).fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.edge, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             Monogram(row.title)
-            AppLogo(row.platform, 18.dp, Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
+            AppLogo(row.platform, 20.dp, Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 2.dp))
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(row.title, Modifier.weight(1f).padding(end = Space.snug), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(row.title, Modifier.weight(1f).padding(end = Space.snug), style = Type.row.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(remember(row.lastMessageAt) { shortTime(row.lastMessageAt) }, style = Type.small, color = c.muted)
             }
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(remember(row.preview) { row.preview.replace('\n', ' ').ifBlank { "No messages yet" } }, Modifier.weight(1f), style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(remember(row.preview) { row.preview.replace('\n', ' ').ifBlank { "No messages yet" } }, Modifier.weight(1f), style = Type.body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!row.captureEnabled) Text("Memory off", Modifier.padding(start = Space.snug), style = Type.small, color = c.muted)
             }
         }
