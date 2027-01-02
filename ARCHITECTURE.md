@@ -28,11 +28,11 @@ floating button ─> OverlayController ─> ReplySession ─> ReplyEngine <─�
 | Layer | Where |
 | --- | --- |
 | Raw messages | `messages`, with source and whether the time is exact |
-| Recent | last 50 messages |
+| Recent | the newest 10 to 40 messages, depending on the budget. Once half of them are in, a break of 5 hours ends the list |
 | Rolling summary | `conversations.summary`, extended with messages newer than `summarizedTo` |
 | Facts, plans, corrections | `memories`, from `LocalExtractor` on the phone, from summaries, and from the user |
-| Style | `StyleAnalyzer`, computed from the user's own messages in that chat. With fewer than 8, their habits across all chats, without words or language. `Habits` adds spelling, laughs, greetings and rhythm from fixed word lists. `EditLearner` compares used suggestions with what was then sent, and `ReplyPolish` applies the clearest habits to each reply |
-| How they answered | `Exchanges` pairs what was said with what the user wrote back, and picks the moments most like the present one by kind of message (`Move`), shared words and age. Computed, not stored |
+| Style | `StyleAnalyzer`, computed from the user's own messages in that chat. With fewer than 8, `Twin` borrows from chats of the same `Register` (how they say "you", swearing, formality, language), or else only numbers from all chats. `Twin.everyday` decides which lines may cross over. `Habits` adds spelling, laughs, greetings, swearing and rhythm from fixed word lists. `EditLearner` compares used suggestions with what was then sent, and `ReplyPolish` applies the clearest habits to each reply |
+| How they answered | `Exchanges` pairs what was said with what the user wrote back, and picks the moments most like the present one by kind of message (`Move`), shared words and age. Words are compared by sound (`TextTokens.sound`), and rare ones count more. Computed, not stored |
 | Portrait | one `VOICE` memory per chat, written with the summary, kept as it is once the user edits it |
 | Search | `messages_fts` (FTS4), ranked by `MemoryRanker` on keywords and age |
 
@@ -48,7 +48,7 @@ The model first writes what the other person meant (`read`, never shown) and the
 
 `PromptBuilder` puts chat text between random markers that change on every request, strips look-alike markers from messages, and tells the model that the text is data. The strongest protection is structural: the model has no tools, its output is only ever shown as text, and nothing is sent without a person tapping that very reply.
 
-The fixed instructions come first and the random marker last, so providers that cache a repeated beginning can use it.
+The system prompt is the same for every request, to the letter, so providers that cache a repeated beginning can use it. What changes least comes first in the user prompt, and the newest messages and the task last. `reminder()` repeats at the very end what would give a twin away at once: the right "you", never "bro" to someone who is never called that, and how often the user swears with this person.
 
 ## Not paying twice (`ReplyEngine`)
 
@@ -56,11 +56,13 @@ Replies are cached by a stamp of what would make them wrong: the newest message,
 
 ## Providers (`core/ai`)
 
-`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, and merges identical requests. `HealthTracker` honours `Retry-After`. Several keys can be kept per provider (`Keys`), but one is in use and only the user changes which. There is no key rotation, and no switching to another model to get past a limit.
+`ProviderRouter` walks the user's list and skips providers that are off, not agreed to, over their daily limit or cooling down. It retries a brief network or server failure once, and merges identical requests. When a provider says nothing for 3.5 seconds (1.2 if it was overtaken in the last 10 minutes), the next one is asked as well, and the first usable answer wins. Background requests and a switched-off fallback never do this.
+
+Every provider is told to think as little as it can, because that comes before the first word. A model that turns such an option down is asked without it until the app restarts. `HealthTracker` honours `Retry-After`. Several keys can be kept per provider (`Keys`), but one is in use and only the user changes which. There is no key rotation, and no switching to another model to get past a limit.
 
 Free plans count tokens per minute. On Groq that is 8,000 for the default model, and the answer's token limit appears to be reserved up front, so three things keep requests apart:
 
-- `LlmRequest.answerTokens` says what the replies themselves need. For gpt-oss on Groq the limit is that plus room to think. If an answer is ever cut off, that model gets the full limit until the app restarts.
+- `LlmRequest.answerTokens` says what the replies themselves need. For gpt-oss and Qwen 3 on Groq the limit is that plus room to think. If an answer is ever cut off, that model gets the full limit until the app restarts.
 - When every provider is busy and one is free again within 5 seconds, the router waits and asks it once more. Longer limits go back to the caller, where the line shows a countdown and tries once more.
 - Background summaries (`background = true`) wait for a `Lull`, 75 seconds without a request for a reply, and never wait for or cool down a provider. `Summarizer` caps the messages it sends.
 

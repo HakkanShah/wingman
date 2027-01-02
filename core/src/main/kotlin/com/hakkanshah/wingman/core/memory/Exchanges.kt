@@ -4,6 +4,7 @@ import com.hakkanshah.wingman.core.capture.Media
 import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
 import kotlin.math.exp
+import kotlin.math.ln
 
 /** Something said to the user and what they really wrote back. [at] is the time of the answer. */
 data class Exchange(val them: String, val you: String, val at: Long)
@@ -35,14 +36,19 @@ object Exchanges {
         return out
     }
 
-    /** The moments most like this one, best first: the same kind of message first, then shared words, then age. */
+    /**
+     * The moments most like this one, best first. Words count by how they sound, because "kaha ho" and "kahan hai" ask the same,
+     * and a rare word two messages share says more than one that is in every second message.
+     */
     fun pick(all: List<Exchange>, asked: String, now: Long, limit: Int = 6): List<Exchange> {
-        val move = Move.of(asked)
-        val words = TextTokens.keywords(asked).toSet()
-        val ranked = all.map { e ->
-            val w = TextTokens.keywords(e.them).toSet()
-            val shared = if (words.isEmpty() || w.isEmpty()) 0.0 else words.intersect(w).size.toDouble() / minOf(words.size, w.size)
-            e to (if (Move.of(e.them) == move) 2.0 else 0.0) + 3 * shared + exp(-(now - e.at).coerceAtLeast(0) / (3 * MONTH_MS))
+        if (all.isEmpty()) return emptyList()
+        val move = Move.of(asked); val rough = Swearing.isIn(asked)
+        val words = sounds(asked); val theirs = all.map { sounds(it.them) }
+        val weight = words.associateWith { w -> ln(1.0 + all.size / (1.0 + theirs.count { w in it })) + 0.1 }
+        val most = weight.values.sum()
+        val ranked = all.mapIndexed { i, e ->
+            val shared = if (most == 0.0) 0.0 else theirs[i].sumOf { weight[it] ?: 0.0 } / most
+            e to (if (Move.of(e.them) == move) 1.5 else 0.0) + 3.5 * shared + (if (rough && Swearing.isIn(e.them)) 0.5 else 0.0) + 0.8 * exp(-(now - e.at).coerceAtLeast(0) / (3 * MONTH_MS))
         }.sortedByDescending { it.second }
         val picked = mutableListOf<Exchange>()
         for ((e, _) in ranked) {
@@ -51,6 +57,10 @@ object Exchanges {
         }
         return picked
     }
+
+    /** With the small words of Hindi and Bengali left in: "kaha", "kab" and "kyu" are what such a question is about. */
+    private fun sounds(text: String): Set<String> = TextTokens.words(text).filter { it.length > 1 && it !in common }.map(TextTokens::sound).toSet()
+    private val common = "a an the and to of in on is it i you u me my hai h ho hu hun hoon to toh ki ka ke ko se na bhi hi ye yeh wo woh bhai bro yaar yr".split(' ').toSet()
 
     fun key(text: String): String = text.lowercase().replace(Regex("\\s+"), " ").trim()
 }

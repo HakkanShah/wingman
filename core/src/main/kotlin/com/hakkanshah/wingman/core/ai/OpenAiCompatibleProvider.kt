@@ -32,16 +32,21 @@ class OpenAiCompatibleProvider(
     /** Models whose answer once did not fit the smaller limit. They get the full one from then on. */
     private val cutShort: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Models that turned the extra options down. Asking with them again would cost a round trip every time. */
+    private val plain: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override fun stream(config: ProviderConfig, request: LlmRequest): Flow<String> {
         fun attempt(extras: Boolean) = client.sse(chatRequest(config, request, extras), config.model).mapNotNull { delta(it, config.model) }
         return flow {
-            var retry = false
+            if (config.model in plain) return@flow emitAll(attempt(false))
+            var retry = false; var refused = false
             emitAll(attempt(true).catch { e ->
                 // Not every model accepts JSON mode or reasoning controls. Those arrive before any output.
                 if (e is LlmError.BadRequest && e.detail != "too large") retry = true else throw e
-                if ("completion tokens" in e.detail) cutShort += config.model
+                // An answer that was not proper JSON is bad luck, not a missing feature.
+                if ("completion tokens" in e.detail) cutShort += config.model else refused = "generate JSON" !in e.detail && "json_validate" !in e.detail
             })
-            if (retry) emitAll(attempt(false))
+            if (retry) { emitAll(attempt(false)); if (refused) plain += config.model }
         }
     }
 
@@ -102,8 +107,14 @@ class OpenAiCompatibleProvider(
                 if (r.json) putJsonObject("response_format") { put("type", "json_object") }
                 when (c.id) {
                     // Replies need little deliberation, and reasoning tokens count against free limits.
-                    ProviderId.GROQ -> if ("gpt-oss" in c.model) put("reasoning_effort", "low")
-                    ProviderId.OPENROUTER -> putJsonObject("reasoning") { put("effort", "low"); put("exclude", true) }
+                    ProviderId.GROQ -> if ("gpt-oss" in c.model) put("reasoning_effort", "low") else if ("qwen3" in c.model) put("reasoning_effort", "none")
+                    ProviderId.OPENROUTER -> {
+                        putJsonObject("reasoning") { put("effort", "minimal"); put("exclude", true) }
+                        // Of the companies that run a model, the one that starts answering first.
+                        putJsonObject("provider") { put("sort", "latency") }
+                    }
+                    // These think at length before the first word unless told not to.
+                    ProviderId.CLOUDFLARE -> if ("gemma-4" in c.model || "qwen3" in c.model) putJsonObject("chat_template_kwargs") { put("enable_thinking", false) }
                     else -> Unit
                 }
             }
@@ -118,8 +129,9 @@ class OpenAiCompatibleProvider(
      */
     private fun limit(c: ProviderConfig, r: LlmRequest): Int {
         val answer = r.answerTokens ?: return r.maxTokens
-        if (c.id != ProviderId.GROQ || "gpt-oss" !in c.model) return r.maxTokens
-        val fitted = (answer + THINKING).coerceAtMost(MOST)
+        // Qwen 3 is told not to think at all.
+        val thinking = if (c.id != ProviderId.GROQ) return r.maxTokens else if ("gpt-oss" in c.model) THINKING else if ("qwen3" in c.model) 200 else return r.maxTokens
+        val fitted = (answer + thinking).coerceAtMost(MOST)
         return if (c.model in cutShort) maxOf(fitted, r.maxTokens) else fitted
     }
 

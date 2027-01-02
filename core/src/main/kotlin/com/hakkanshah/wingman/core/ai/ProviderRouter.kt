@@ -1,10 +1,15 @@
 package com.hakkanshah.wingman.core.ai
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 interface UsageStore {
@@ -21,7 +26,8 @@ class NoProviderException(val kind: Kind, val attempts: List<Attempt>, val retry
 
 /**
  * Tries the user's providers in the user's order. Only providers the user configured, enabled and
- * consented to are ever contacted, and falling back can be turned off entirely.
+ * consented to are ever contacted, and falling back can be turned off entirely. One that stays silent for a few
+ * seconds is not waited out: the next one is asked as well.
  */
 class ProviderRouter(
     private val providers: (ProviderId) -> LlmProvider,
@@ -31,6 +37,8 @@ class ProviderRouter(
     private val requestTimeoutMs: Long = 45_000,
     private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
+    /** Providers that were overtaken by the next one, and when. */
+    private val slow = ConcurrentHashMap<ProviderId, Long>()
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<RoutedAnswer<*>>>()
 
     /**
@@ -101,27 +109,60 @@ class ProviderRouter(
         val attempts = mutableListOf<Attempt>()
         var called = false
         var overLimit = 0
-        for (config in usable) {
-            val h = health.of(config.id)
-            if (!h.available(clock())) {
-                attempts += Attempt(config.id, h.lastError ?: "Cooling down")
-                continue
-            }
-            if (config.dailyLimit > 0 && usage.usedToday(config.id) >= config.dailyLimit) {
-                overLimit++
-                attempts += Attempt(config.id, "Your daily limit of ${config.dailyLimit} was reached.")
-                continue
-            }
-            called = true
-            try {
-                val value = withRetry(config, request, onPartial, accept)
-                health.success(config.id)
-                return RoutedAnswer(value, config.id, config.model, attempts)
-            } catch (e: LlmError) {
-                if (!background || e !is LlmError.RateLimited) health.failure(config.id, e)
-                attempts += Attempt(config.id, e.message.orEmpty())
+        val waiting = ArrayDeque(usable)
+
+        /** The next provider that may be asked right now, or null. */
+        suspend fun next(): ProviderConfig? {
+            while (true) {
+                val config = waiting.removeFirstOrNull() ?: return null
+                val h = health.of(config.id)
+                if (!h.available(clock())) attempts += Attempt(config.id, h.lastError ?: "Cooling down")
+                else if (config.dailyLimit > 0 && usage.usedToday(config.id) >= config.dailyLimit) {
+                    overLimit++
+                    attempts += Attempt(config.id, "Your daily limit of ${config.dailyLimit} was reached.")
+                } else return config
             }
         }
+
+        coroutineScope {
+            val events = Channel<Event<T>>(Channel.UNLIMITED)
+            val running = LinkedHashSet<ProviderId>()
+            // Only one of them is shown while it writes: the first to say anything.
+            val speaking = AtomicReference<ProviderId?>(null)
+            fun start(config: ProviderConfig) {
+                called = true
+                running += config.id
+                launch {
+                    events.send(try {
+                        Event.Answer(config, withRetry(config, request, { if (speaking.compareAndSet(null, config.id) || speaking.get() == config.id) onPartial(it) }, accept))
+                    } catch (e: LlmError) {
+                        Event.Failed(config, e)
+                    })
+                }
+                if (!background && waiting.isNotEmpty()) launch { delay(if (slow[config.id]?.let { clock() - it in 0..SLOW_FOR_MS } == true) IMPATIENT_MS else PATIENT_MS); events.send(Event.Quiet(config.id)) }
+            }
+            next()?.let(::start)
+            while (running.isNotEmpty()) when (val e = events.receive()) {
+                is Event.Answer -> {
+                    coroutineContext.cancelChildren()
+                    // Whoever was asked earlier and is still not done gets less time at the next request.
+                    running.takeWhile { it != e.config.id }.forEach { slow[it] = clock() }
+                    if (running.first() == e.config.id) slow -= e.config.id
+                    health.success(e.config.id)
+                    return@coroutineScope RoutedAnswer(e.value, e.config.id, e.config.model, attempts)
+                }
+                is Event.Failed -> {
+                    if (!background || e.error !is LlmError.RateLimited) health.failure(e.config.id, e.error)
+                    attempts += Attempt(e.config.id, e.error.message.orEmpty())
+                    running -= e.config.id
+                    speaking.compareAndSet(e.config.id, null)
+                    if (running.isEmpty()) next()?.let(::start)
+                }
+                // Nothing yet from the one asked last. The next one gets its chance as well, and the first good answer wins.
+                is Event.Quiet -> if (e.id == running.last() && speaking.get() == null) next()?.let(::start)
+            }
+            null
+        }?.let { return it }
         val kind = when {
             called -> NoProviderException.Kind.ALL_FAILED
             overLimit == usable.size -> NoProviderException.Kind.DAILY_LIMIT
@@ -129,6 +170,12 @@ class ProviderRouter(
             else -> NoProviderException.Kind.COOLING_DOWN
         }
         throw NoProviderException(kind, attempts, usable.map { health.of(it.id).cooldownUntil }.filter { it > clock() }.minOrNull())
+    }
+
+    private sealed interface Event<out T> {
+        class Answer<T>(val config: ProviderConfig, val value: T) : Event<T>
+        class Failed(val config: ProviderConfig, val error: LlmError) : Event<Nothing>
+        class Quiet(val id: ProviderId) : Event<Nothing>
     }
 
     private suspend fun <T : Any> withRetry(config: ProviderConfig, request: LlmRequest, onPartial: (String) -> Unit, accept: (String) -> T?): T {
@@ -158,6 +205,10 @@ class ProviderRouter(
 
     private companion object {
         const val MAX_TRIES = 2
+        /** How long a provider may say nothing before the next one is asked as well. */
+        const val PATIENT_MS = 3_500L
+        const val IMPATIENT_MS = 1_200L
+        const val SLOW_FOR_MS = 10 * 60_000L
         const val SHORT_WAIT_MS = 5_000L
     }
 }

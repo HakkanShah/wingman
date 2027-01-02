@@ -15,6 +15,10 @@ object ReplyParser {
     private val json = Json { isLenient = true; ignoreUnknownKeys = true }
     private val thinking = Regex("""(?is)<think(?:ing)?>.*?(</think(?:ing)?>|$)""")
     private val streamed = Regex(""""text"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+    private val list = Regex(""""replies"\s*:\s*\[""")
+    private val plain = Regex("""\G\s*,?\s*"((?:[^"\\]|\\.)*)"""")
+    /** The model speaking for itself. Without these nothing is left, and the next provider gets its turn. */
+    private val refusal = Regex("(?i)^(?:i['’]?m (?:really )?sorry,? but i (?:can|won)|(?:sorry, )?i (?:can['’]?t|cannot|can not|won['’]?t) (?:help|assist|comply|continue|provide|create|generate|write)\\b)")
     private val listItem = Regex("""^\s*(?:\d+[.)]|[-*•])\s+(.+)$""")
     private val preamble = Regex("""(?i)^(sure|certainly|of course|here (are|is|'s)|okay, here)\b.*[:!.]\s*$""")
     private val label = Regex("""(?i)^\**(natural|short|alternative|casual|reply|option)\s*\d*\**\s*[:\-–]\s*""")
@@ -50,7 +54,7 @@ object ReplyParser {
         else -> null
     }
 
-    private fun fromPartial(body: String): List<Suggestion> = streamed.findAll(body).mapIndexedNotNull { i, m ->
+    private fun fromPartial(body: String): List<Suggestion> = (streamed.findAll(body).takeIf { it.any() } ?: list.find(body)?.let { plain.findAll(body, it.range.last + 1) }.orEmpty()).mapIndexedNotNull { i, m ->
         runCatching { (json.parseToJsonElement("\"${m.groupValues[1]}\"") as JsonPrimitive).contentOrNull }.getOrNull()
             ?.let { Suggestion(KINDS.getOrElse(i) { "alternative" }, it) }
     }.toList()
@@ -68,7 +72,7 @@ object ReplyParser {
         val out = mutableListOf<Suggestion>()
         for (s in items) {
             val text = tidy(s.text)
-            if (text.isEmpty() || text.length > 2000 || leaks.containsMatchIn(text)) continue
+            if (text.isEmpty() || text.length > 2000 || leaks.containsMatchIn(text) || refusal.containsMatchIn(text)) continue
             if (out.any { similar(it.text, text) }) continue
             out += Suggestion(s.kind.lowercase().takeIf { it in KINDS } ?: KINDS.getOrElse(out.size) { "alternative" }, text)
             if (out.size == 3) break

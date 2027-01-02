@@ -1,5 +1,6 @@
 package com.hakkanshah.wingman.core.memory
 
+import com.hakkanshah.wingman.core.reply.Fillers
 import kotlinx.serialization.Serializable
 
 /** How someone types, down to the spelling. Taken from fixed word lists, so it never holds anything private. */
@@ -24,6 +25,14 @@ data class Habits(
     val dropsApostrophes: Boolean = false,
     val stretches: Boolean = false,
     val swears: Boolean = false,
+    /** Their own swear words, most used first, and how many of their messages have one, out of 1. */
+    val cuss: List<String> = emptyList(),
+    val cussRate: Double = 0.0,
+    /** How many of their messages call the other one something like "bro", out of 1. */
+    val calls: Double = 0.0,
+    val closeness: Closeness? = null,
+    /** "karunga" or "karungi": how they speak of themselves, where a language makes them choose. */
+    val self: String? = null,
 )
 
 internal object HabitReader {
@@ -39,7 +48,8 @@ internal object HabitReader {
     private val yes = "yes yeah yep yup ya yess sure ok okay okk k haan han ha hn done cool bet hmm thik theek".split(' ').toSet()
     private val no = "no nah nope naah nahi nhi nai na never".split(' ').toSet()
     private val hello = "hi hii hey heyy heyyy hello yo sup oi oye oii arre abe".split(' ').toSet()
-    private val swear = Regex("(?i)\\b(fuck\\w*|shit\\w*|damn|wtf|bitch|asshole|bc|mc|bsdk|chutiya\\w*|saala|gandu)\\b")
+    private val he = Regex("(?i)\\b(?:\\w+(?:unga|oonga)|(?:raha|rha|gaya|gya|karta|krta|sakta|skta|aaya|jata|deta|leta) (?:hu|hun|hoon|hoo|tha))\\b")
+    private val she = Regex("(?i)\\b(?:\\w+(?:ungi|oongi)|(?:rahi|rhi|gayi|gyi|karti|krti|sakti|skti|aayi|jati|deti|leti) (?:hu|hun|hoon|hoo|thi))\\b")
     private val laugh = Regex("(?i)\\b(?:lol|lmao|lmfao|rofl|(?:ha){2,}h?|(?:he){2,})\\b|😂|🤣|😭|💀")
     private val stretch = Regex("(\\p{L})\\1{2,}")
     private val apostrophe = Regex("(?i)\\b\\p{L}+['’](?:t|m|s|re|ll|ve|d)\\b")
@@ -52,6 +62,7 @@ internal object HabitReader {
         val lengths = sent.map { it.split(Regex("\\s+")).size }.sorted()
         fun top(set: Set<String>, from: Map<String, Int>, max: Int) = from.filter { it.key in set && it.value >= 2 }.entries.sortedByDescending { it.value }.take(max).map { it.key }
         val first = words.mapNotNull { it.firstOrNull() }.groupingBy { it }.eachCount()
+        val cuss = sent.flatMap(Swearing::words).groupingBy { it }.eachCount(); val cussing = sent.count(Swearing::isIn)
         val laughs = sent.flatMap { s -> laugh.findAll(s).map { it.value.lowercase() } }.groupingBy { it }.eachCount()
         return Habits(
             short = lengths[n / 5], long = lengths[(n * 17 / 20).coerceAtMost(n - 1)],
@@ -68,7 +79,10 @@ internal object HabitReader {
             exclaims = sent.count { '!' in it }.toDouble() / n,
             dropsApostrophes = sent.sumOf { bare.findAll(it).count() }.let { b -> b >= 3 && b >= 4 * sent.sumOf { apostrophe.findAll(it).count() } },
             stretches = sent.count { stretch.containsMatchIn(it) } * 20 >= n && n >= 8,
-            swears = sent.count { swear.containsMatchIn(it) } >= 2,
+            swears = cussing >= 2, cuss = if (cussing < 2) emptyList() else cuss.entries.sortedByDescending { it.value }.take(6).map { it.key }, cussRate = cussing.toDouble() / n,
+            calls = sent.count(Fillers::calls).toDouble() / n,
+            closeness = Closeness.of(words),
+            self = (sent.count(he::containsMatchIn) to sent.count(she::containsMatchIn)).let { (m, f) -> if (m >= 2 && m >= 4 * f) "a man (“karunga”, “raha hu”)" else if (f >= 2 && f >= 4 * m) "a woman (“karungi”, “rahi hu”)" else null },
         )
     }
 }

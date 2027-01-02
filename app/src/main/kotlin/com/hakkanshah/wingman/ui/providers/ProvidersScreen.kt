@@ -179,7 +179,7 @@ fun ProvidersLayout(s: ProvidersState, onBack: () -> Unit, onOpen: (ProviderId) 
                 if (!r.config.usable) Icon(Icons.Next, null, Modifier.padding(end = Space.snug).size(16.dp), tint = c.muted)
             }
         } }
-        Group(Modifier.padding(top = Space.base)) { SwitchRow("Try the next one if one fails", s.fallback, detail = "Only moves on to providers you have set up and agreed to", onChange = onFallback) }
+        Group(Modifier.padding(top = Space.base)) { SwitchRow("Try the next one if one fails or is slow", s.fallback, detail = "Only moves on to providers you have set up and agreed to", onChange = onFallback) }
     } }
 }
 

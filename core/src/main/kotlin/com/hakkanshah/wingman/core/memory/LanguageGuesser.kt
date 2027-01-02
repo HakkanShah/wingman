@@ -5,7 +5,7 @@ import com.hakkanshah.wingman.core.model.Direction
 
 /** Names the language of a chat well enough to stop a model from drifting into formal English. */
 object LanguageGuesser {
-    private val hinglish = "hai hain nahi nhi kya kyu kyun kaise kab kahan kaha acha accha theek thik haan bhai yaar mein mai tum aap tera mera kar karo karna raha rahi hoga gaya gya chal chalo abhi kal bol bata matlab sahi bas wala wali aaj toh koi kuch".split(' ').toSet()
+    private val hinglish = "hai hain nahi nhi kya kyu kyun kaise kab kahan kaha acha accha theek thik haan bhai yaar mein mai tum aap tera mera kar karo karna raha rahi hoga gaya gya chal chalo abhi kal bol bata matlab sahi bas wala wali aaj toh koi kuch hu hun hoon tha thi kon kaun tu tujhe tereko mujhe mera mere tere teri meri abe saala saale jayega jayenge karunga karungi dekha dekho lena dena dega dunga aata aaja batao bolo suno phir kitna kitne unko usko isko apna apni ghar pe rha rhi kaam raat shaam subah paise wahi yahi aur lekin magar".split(' ').toSet()
     private val banglish = "ami tumi apni achi acho ache bhalo valo kemon kothay kobe keno hobe hoyeche korbo korchi korche jabo jachi asbo ashbo bolo bolchi thik amar tomar amader khub ekhon ajke kalke nai nei ki dada didi bujhlam accha kichu kothai ekhane ekhaney okhane korchis achis jabi asbi kene hobek parbo parchi lagche dekha hocche".split(' ').toSet()
 
     fun guess(text: String): String? {

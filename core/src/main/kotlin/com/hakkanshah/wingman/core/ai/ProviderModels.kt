@@ -15,7 +15,7 @@ enum class ProviderId(
     val dataNote: String,
 ) {
     GROQ(
-        "groq", "Groq", "openai/gpt-oss-120b", "https://console.groq.com/keys",
+        "groq", "Groq", "qwen/qwen3.8-27b", "https://console.groq.com/keys",
         "Messages are processed on Groq's servers. Check Groq's data controls for current retention settings.",
     ),
     GEMINI(
@@ -36,7 +36,16 @@ enum class ProviderId(
     ),
     ;
 
+    /**
+     * The model to use for one that was saved earlier. Whoever still has the former default gets the new one, once:
+     * what is saved after that carries the present [ERA] and stays as it is, whichever it is.
+     */
+    fun settled(model: String, era: Int): String = if (era < ERA && this == GROQ && model == "openai/gpt-oss-120b") defaultModel else model
+
     companion object {
+        /** Goes up when a default model changes. */
+        const val ERA = 1
+
         fun fromId(id: String): ProviderId? = entries.firstOrNull { it.id == id }
     }
 }
@@ -74,7 +83,7 @@ data class LlmRequest(
     val maxTokens: Int = 1500,
     /** What the answer itself should need, without thinking. Lets a provider that counts [maxTokens] up front ask for less. */
     val answerTokens: Int? = null,
-    val temperature: Double = 0.8,
+    val temperature: Double = 0.6,
     val json: Boolean = true,
 )
 

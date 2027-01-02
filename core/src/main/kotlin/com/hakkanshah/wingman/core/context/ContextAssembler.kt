@@ -80,13 +80,16 @@ class ContextAssembler(private val budget: Int = 1800) {
 
         val voice = input.memories.filter { it.kind == MemoryKind.VOICE }.maxByOrNull { it.createdAt }?.text?.takeIf(::spend)
 
-        // Up to 60% goes to the live conversation, newest first.
+        // Up to 60% goes to the live conversation, newest first. What was said before a long break rarely matters word for word:
+        // the summary, the search and the moments below bring back what does, for a fraction of the tokens.
         val floor = (left * 0.4).toInt()
+        val most = (budget / 90).coerceIn(10, 40); val least = most / 2
         val recent = ArrayDeque<ChatMessage>()
         for (m in input.recent.asReversed()) {
             val clipped = m.copy(text = clip(m.text, if (recent.isEmpty()) 1200 else 500))
             val cost = TokenEstimator.estimate(clipped.text) + 4
-            if (recent.isNotEmpty() && left - cost < floor) break
+            if (recent.isNotEmpty() && left - cost < floor || recent.size >= most) break
+            if (recent.size >= least && recent.first().timestamp - m.timestamp > BREAK_MS) break
             left -= cost
             recent.addFirst(clipped)
         }
@@ -99,7 +102,8 @@ class ContextAssembler(private val budget: Int = 1800) {
             var share = left / 3
             best.filter { e -> (TokenEstimator.estimate(e.them + e.you) + 4).let { it <= share && spend(e.them + e.you).also { ok -> if (ok) share -= it } } }.sortedBy { it.at }
         }
-        val samples = (if (exchanges.size >= 4) emptyList() else input.styleSamples).map { clip(it, 160) }.takeWhile { spend(it) }
+        val known = (recent.map { it.text } + exchanges.flatMap { it.you.split(" / ") }).map(Exchanges::key).toSet()
+        val samples = input.styleSamples.filter { Exchanges.key(it) !in known }.takeLast(if (exchanges.size >= 4) 5 else 10).map { clip(it, 160) }.takeWhile { spend(it) }
         val summary = input.summary?.takeIf { it.isNotBlank() && spend(it) }
         val query = query(input.recent)
         val memories = MemoryRanker.rankMemories(query, input.memories.filter { it.kind != MemoryKind.VOICE }, input.now, 8).filter { spend(it.text) }
@@ -133,6 +137,9 @@ class ContextAssembler(private val budget: Int = 1800) {
     }
 
     companion object {
+        /** After this long a chat starts anew. */
+        const val BREAK_MS = 5 * 3_600_000L
+
         /** What to search old messages for: the last few incoming messages, the newest most of all. */
         fun query(recent: List<ChatMessage>): String =
             recent.takeLast(6).filter { it.direction != Direction.OUTGOING }.takeLast(3).joinToString(" ") { it.text }

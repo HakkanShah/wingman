@@ -5,6 +5,7 @@ import com.hakkanshah.wingman.core.context.Tone
 import com.hakkanshah.wingman.core.memory.Move
 import com.hakkanshah.wingman.core.memory.StyleAnalyzer
 import com.hakkanshah.wingman.core.memory.StyleProfile
+import com.hakkanshah.wingman.core.memory.Swearing
 import com.hakkanshah.wingman.core.memory.TextTokens
 
 /**
@@ -17,6 +18,7 @@ class ReplyPolish(
     /** What the user said lately, oldest first, and what they are answering. Saying either again is hardly ever a good reply. */
     private val own: List<String> = emptyList(),
     private val theirs: String? = null,
+    private val uncensor: Boolean = true,
 ) {
     private val stock = Regex(
         """(?i)\b(that's a great question|great question|as an ai|feel free to|sounds like a plan|i (completely|totally|fully) understand|i hope this (helps|message)|hope this helps|thanks for (sharing|reaching out)|don't hesitate to|i'd be happy to|let me know if you (need|have) any|it's (completely|totally) understandable|at the end of the day|i appreciate you)\b""",
@@ -28,7 +30,7 @@ class ReplyPolish(
     fun apply(items: List<Suggestion>, done: Boolean = true): List<Suggestion> {
         val (said, fresh) = items.filterNot { stock.containsMatchIn(it.text) }.partition { repeats(it.text) }
         val kept = if (!done || fresh.size >= 2) fresh else fresh + said
-        return (if (done) kept.ifEmpty { items } else kept).map { it.copy(text = fit(it.text)) }
+        return (if (done) kept.ifEmpty { items } else kept).map { it.copy(text = fit(if (uncensor) Swearing.unmask(it.text, style.habits.cuss) else it.text)) }
     }
 
     /** People say yes more than once, answer "good night" with "good night" and "love you" with the same. */

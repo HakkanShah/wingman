@@ -126,7 +126,11 @@ class ReplyTest {
     @Test fun `the instructions start the same every time so providers can cache them`() {
         val c = ContextAssembler().assemble(ContextInput("Rohan", false, listOf(msg("oi")), now = 2))
         fun sys() = PromptBuilder.build(ReplyRequest(c), PromptBuilder.newBoundary())[0].text
-        val x = sys()
-        assertTrue(x.commonPrefixWith(sys()).length > x.length * .85)
+        assertEquals(sys(), sys())
+    }
+
+    @Test fun `a refusal is no reply`() {
+        assertTrue(texts("""{"replies":[{"text":"I'm sorry, but I can't help with that."}]}""").isEmpty())
+        assertEquals(1, texts("""{"replies":[{"text":"sorry i can't come today"}]}""").size)
     }
 }

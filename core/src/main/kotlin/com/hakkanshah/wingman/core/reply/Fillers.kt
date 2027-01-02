@@ -11,12 +11,14 @@ import com.hakkanshah.wingman.core.memory.StyleProfile
 class Fillers(private val style: StyleProfile, private val tone: Tone, /** What the user sent last, newest last. */ own: List<String>, theirs: String?) {
     private val laughing = !tone.formal && tone != Tone.DIRECT && own.takeLast(3).none(LAUGH::containsMatchIn) &&
         (style.reliable && style.habits.laughRate >= 0.15 || tone in playful || theirs != null && LAUGH.containsMatchIn(theirs))
-    private val calling = !tone.formal && own.takeLast(2).none(CALL::containsMatchIn)
+    /** Someone who says "bhai" in every other message sounds like someone else without it. */
+    private val often = style.reliable && style.habits.calls >= 0.25
+    private val calling = !tone.formal && !style.strangerToCalls && (often || own.takeLast(2).none(CALL::containsMatchIn))
 
     /** At most one of the replies keeps its laugh, and one its "bro". The same items give the same result while more stream in. */
     fun apply(items: List<Suggestion>): List<Suggestion> {
         var laughs = if (laughing) 1 else 0
-        var calls = if (calling) 1 else 0
+        var calls = if (!calling) 0 else if (often) 2 else 1
         val out = items.mapNotNull { s ->
             var t = s.text
             if (LAUGH.containsMatchIn(t) && laughs-- <= 0) t = calm(t)
@@ -42,6 +44,9 @@ class Fillers(private val style: StyleProfile, private val tone: Tone, /** What 
         /** Words after which these can only be calling someone. "Mera bhai", "1 yr" and "a nice dude" are about something. */
         private const val BEFORE = "yes|yeah|yep|yup|haan|han|ha|hn|ok|okay|okk|sure|thanks|thx|sorry|please|pls|no|nah|nope|nahi|nhi|hai|hoon|hu|raha|rha|rahi|gaya|gya|karo|kar|chal|chalo|aaja|hi|hey|hello|done|way|now|soon|you|u"
         private val CALL = Regex("(?i)^$NAMES *, *|, *$NAMES(?= *(?:[,.!?…]|$))|(?<=(?<![\\p{L}])(?:$BEFORE)) +$NAMES")
+
+        /** Whether a message calls the other one "bro" or the like. */
+        internal fun calls(text: String) = CALL.containsMatchIn(text)
 
         /** Without the laughing. */
         fun calm(text: String): String {

@@ -13,15 +13,14 @@ import com.hakkanshah.wingman.core.context.PromptBuilder
 import com.hakkanshah.wingman.core.context.PromptMessage
 import com.hakkanshah.wingman.core.context.ReplyRequest
 import com.hakkanshah.wingman.core.context.ReplyTask
+import com.hakkanshah.wingman.core.context.Spice
 import com.hakkanshah.wingman.core.context.Tone
-import com.hakkanshah.wingman.core.capture.Media
 import com.hakkanshah.wingman.core.memory.EditLearner
-import com.hakkanshah.wingman.core.memory.Exchange
 import com.hakkanshah.wingman.core.memory.Exchanges
-import com.hakkanshah.wingman.core.memory.StyleAnalyzer
 import com.hakkanshah.wingman.core.memory.StyleProfile
 import com.hakkanshah.wingman.core.memory.Summarizer
 import com.hakkanshah.wingman.core.memory.TextTokens
+import com.hakkanshah.wingman.core.memory.Twin
 import com.hakkanshah.wingman.core.memory.UsedReply
 import com.hakkanshah.wingman.core.model.ChatMessage
 import com.hakkanshah.wingman.core.model.Direction
@@ -87,8 +86,8 @@ class ReplyEngine @Inject constructor(
     private val boards = LruCache<Long, Board>(40)
     private val flights = HashMap<CacheKey, Flight>()
     /** What is known about how the user talks in one chat. Worked out again only when they have written more. */
-    private class Twin(val count: Int, val own: StyleProfile, val style: StyleProfile, val samples: List<String>, val exchanges: List<Exchange>)
-    private val twins = LruCache<Long, Twin>(24)
+    private class Known(val count: Int, val twin: Twin)
+    private val twins = LruCache<Long, Known>(24)
     private val summarizing = Mutex()
     private val lull = Lull()
     /** Chats whose summary is due once it has been quiet for a while. */
@@ -149,7 +148,7 @@ class ReplyEngine @Inject constructor(
         val id = key.conversation
         val s = settings.settings.first()
         val context = assemble(id, s.tokenBudget)
-        val polish = ReplyPolish(context.style, context.contact, context.recent.filter { it.direction == Direction.OUTGOING }.takeLast(8).map { it.text }, context.latestIncoming?.text).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
+        val polish = ReplyPolish(context.style, context.contact, context.recent.filter { it.direction == Direction.OUTGOING }.takeLast(8).map { it.text }, context.latestIncoming?.text, uncensor = s.spice != Spice.CLEAN).takeIf { ReplyPolish.suits(key.options.tone, key.options.task) }
         val o = key.options
         // What the user asked for in words, and their own draft, are left as they are.
         val fillers = if (!o.instruction.isNullOrBlank() && !o.tone.formal || o.task !is ReplyTask.Reply && o.task !is ReplyTask.Continue && o.task !is ReplyTask.Change) null
@@ -253,15 +252,15 @@ class ReplyEngine @Inject constructor(
 
     private suspend fun twin(id: Long): Twin {
         val count = db.messages().outgoingCount(id)
-        twins.get(id)?.takeIf { it.count == count }?.let { return it }
+        twins.get(id)?.takeIf { it.count == count }?.let { return it.twin }
         // Replies Wingman wrote are left out, or it would slowly learn to sound like itself.
         val written = written()
-        fun theirs(m: ChatMessage) = m.direction != Direction.OUTGOING || !written.has(id, m.text, m.timestamp)
-        val all = db.messages().recent(id, 800).map { it.toModel() }
-        val own = StyleAnalyzer.analyze(all.filter(::theirs))
-        val style = own.takeIf { it.reliable } ?: StyleAnalyzer.general(db.messages().outgoingAnywhere(200).filterNot { written.has(it.conversationId, it.text, it.timestamp) }.map { it.toModel() }).takeIf { it.reliable } ?: own
-        val samples = all.filter { it.direction == Direction.OUTGOING && theirs(it) && it.text.length in 3..160 && !Media.only(it.text) }.map { it.text }.takeLast(10).distinct()
-        return Twin(count, own, style, samples, Exchanges.of(all) { !theirs(it) }).also { twins.put(id, it) }
+        val all = db.messages().recent(id, 3000).map { it.toModel() }
+        // Only looked up while this chat has too little of its own.
+        val others = if (count >= 20) emptyList() else db.conversations().all().filter { it.id != id && !it.isGroup }
+            .map { c -> db.messages().recent(c.id, 200).filterNot { it.direction == Direction.OUTGOING && written.has(c.id, it.text, it.timestamp) }.map { it.toModel() } }
+            .filter { it.isNotEmpty() }.sortedByDescending { it.last().timestamp }.take(20)
+        return Known(count, Twin.of(all, others) { written.has(id, it.text, it.timestamp) }).also { twins.put(id, it) }.twin
     }
 
     /** Remembers which suggestion was used, so that what was sent in the end can be compared with it. */

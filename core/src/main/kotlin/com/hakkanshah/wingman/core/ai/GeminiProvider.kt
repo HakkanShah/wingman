@@ -1,7 +1,11 @@
 package com.hakkanshah.wingman.core.ai
 
 import com.hakkanshah.wingman.core.context.PromptMessage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +28,27 @@ class GeminiProvider(
     private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta",
 ) : LlmProvider {
 
-    override fun stream(config: ProviderConfig, request: LlmRequest): Flow<String> {
+    /** Models that turned the thinking option down. */
+    private val plain: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    override fun stream(config: ProviderConfig, request: LlmRequest): Flow<String> = flow {
+        val model = modelName(config); val brief = brief(model).takeIf { model !in plain }
+        var retry = false
+        emitAll(call(config, request, brief).catch { e ->
+            if (brief != null && e is LlmError.BadRequest && e.detail != "too large") retry = true else throw e
+        })
+        if (retry) { emitAll(call(config, request, null)); plain += model }
+    }
+
+    /** As little thinking as the model allows. It comes before the first word, and a chat reply gains little from it. */
+    private fun brief(model: String): Pair<String, JsonPrimitive>? = when {
+        "2.5-flash" in model -> "thinkingBudget" to JsonPrimitive(0)
+        MINIMAL.containsMatchIn(model) -> "thinkingLevel" to JsonPrimitive("minimal")
+        LEVELS.containsMatchIn(model) -> "thinkingLevel" to JsonPrimitive("low")
+        else -> null
+    }
+
+    private fun call(config: ProviderConfig, request: LlmRequest, brief: Pair<String, JsonPrimitive>?): Flow<String> {
         val body = buildJsonObject {
             putJsonObject("systemInstruction") {
                 putJsonArray("parts") { request.messages.filter { it.role == PromptMessage.Role.SYSTEM }.forEach { addJsonObject { put("text", it.text) } } }
@@ -39,6 +63,7 @@ class GeminiProvider(
                 put("temperature", config.temperature ?: request.temperature)
                 // Thinking may share this allowance, so leave headroom above what the replies need.
                 put("maxOutputTokens", request.maxTokens * 2)
+                brief?.let { (name, value) -> putJsonObject("thinkingConfig") { put(name, value) } }
                 if (request.json) put("responseMimeType", "application/json")
             }
         }
@@ -75,6 +100,8 @@ class GeminiProvider(
     }
 
     private companion object {
+        val MINIMAL = Regex("gemini-3(\\.[0-6])?-flash")
+        val LEVELS = Regex("gemini-[3-9]")
         val JSON = "application/json; charset=utf-8".toMediaType()
         val BLOCKED = setOf("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII")
         val NOT_CHAT = Regex("(?i)embedding|tts|image|audio|live|veo|imagen|robotics|computer-use|aqa|lyria")

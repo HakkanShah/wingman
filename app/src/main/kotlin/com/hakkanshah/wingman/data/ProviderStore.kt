@@ -31,6 +31,8 @@ class ProviderStore(private val context: Context, private val secrets: SecretSto
     private data class Saved(
         val id: String, val enabled: Boolean, val model: String, val accountId: String = "",
         val baseUrl: String = "", val temperature: Double? = null, val consented: Boolean = false, val dailyLimit: Int = 0,
+        /** Which default models were known when this was written. */
+        val era: Int = 0,
     )
 
     private val key = stringPreferencesKey("list")
@@ -103,7 +105,7 @@ class ProviderStore(private val context: Context, private val secrets: SecretSto
 
     private suspend fun edit(change: (List<ProviderConfig>) -> List<ProviderConfig>) {
         context.providerData.edit { p ->
-            val saved = change(decode(p[key])).map { Saved(it.id.id, it.enabled, it.model, it.accountId, it.baseUrl, it.temperature, it.consented, it.dailyLimit) }
+            val saved = change(decode(p[key])).map { Saved(it.id.id, it.enabled, it.model, it.accountId, it.baseUrl, it.temperature, it.consented, it.dailyLimit, ProviderId.ERA) }
             p[key] = json.encodeToString(ListSerializer(Saved.serializer()), saved)
         }
     }
@@ -113,7 +115,7 @@ class ProviderStore(private val context: Context, private val secrets: SecretSto
         val known = saved.mapNotNull { s ->
             val id = ProviderId.fromId(s.id) ?: return@mapNotNull null
             val active = secrets.getString(secret(id)).orEmpty()
-            ProviderConfig(id, s.enabled, active, s.model, s.accountId, s.baseUrl, s.temperature, s.consented, s.dailyLimit, keys(id, active))
+            ProviderConfig(id, s.enabled, active, id.settled(s.model, s.era), s.accountId, s.baseUrl, s.temperature, s.consented, s.dailyLimit, keys(id, active))
         }
         return known + ProviderId.entries.filter { id -> known.none { it.id == id } }.map { ProviderConfig(it) }
     }

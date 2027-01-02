@@ -16,6 +16,21 @@ object TextTokens {
     fun words(text: String): List<String> =
         word.findAll(text.lowercase().replace("'", "").replace("’", "")).map { it.value }.toList()
 
+    /** Whether a word can say something about anyone. Fillers and the words of grammar cannot. */
+    fun telling(word: String): Boolean = word.length > 1 && word !in stop
+
+    /**
+     * How a word sounds, roughly, because nobody types Hindi or Bengali in Latin letters the same way twice:
+     * "nahi", "nhi" and "nahin" come out alike, and so do "bahut" and "bohot".
+     */
+    fun sound(word: String): String {
+        if (word.any { it.code > 0x24F }) return word
+        val w = word.lowercase().let { if (it.length >= 5 && (it.endsWith("an") || it.endsWith("in"))) it.dropLast(1) else it }.replace("ph", "f").replace('w', 'v').replace('z', 'j').replace('q', 'k')
+        val out = StringBuilder()
+        for ((i, c) in w.withIndex()) if (i == 0 || c !in "aeiouyh") if (out.isEmpty() || out.last() != c) out.append(c)
+        return if (out.length < 2) out.toString() + (w.drop(1).lastOrNull { it in "aeiou" } ?: "") else out.toString()
+    }
+
     fun keywords(text: String): List<String> = words(text).filter { it.length > 1 && it !in stop }.distinct()
 
     /** Builds an FTS4 MATCH expression. Terms are bare word characters, so nothing needs escaping. */

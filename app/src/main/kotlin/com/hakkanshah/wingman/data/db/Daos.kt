@@ -77,7 +77,6 @@ interface MessageDao {
     @Query("SELECT * FROM (SELECT * FROM messages WHERE conversationId = :id AND direction = 'OUTGOING' ORDER BY timestamp DESC LIMIT :limit) ORDER BY timestamp")
     suspend fun outgoing(id: Long, limit: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE direction = 'OUTGOING' ORDER BY timestamp DESC LIMIT :limit") suspend fun outgoingAnywhere(limit: Int): List<MessageEntity>
     @Query("SELECT COUNT(*) FROM messages WHERE conversationId = :id AND direction = 'OUTGOING'") suspend fun outgoingCount(id: Long): Int
     @Query("SELECT DISTINCT source FROM messages WHERE conversationId = :id") suspend fun sources(id: Long): List<MessageSource>
     @Query("SELECT DISTINCT source FROM messages WHERE conversationId = :id") fun observeSources(id: Long): Flow<List<MessageSource>>

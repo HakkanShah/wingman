@@ -24,6 +24,9 @@ data class StyleProfile(
     /** Below this the profile says more about chance than about the person. */
     val reliable: Boolean get() = sampleSize >= 8
 
+    /** Someone with enough messages here who never once said "bro" to them. */
+    val strangerToCalls: Boolean get() = reliable && sampleSize >= 12 && habits.calls == 0.0 && habits.address.isEmpty()
+
     fun describe(): List<String> = buildList {
         if (sampleSize == 0) return@buildList
         val h = habits
@@ -48,7 +51,9 @@ data class StyleProfile(
         if (h.yes.isNotEmpty()) add("agrees with ${h.yes.joinToString(", ") { "“$it”" }}")
         if (h.no.isNotEmpty()) add("refuses with ${h.no.joinToString(", ") { "“$it”" }}")
         if (h.hello.isNotEmpty()) add("opens with ${h.hello.joinToString(", ") { "“$it”" }}")
-        if (h.swears) add("swears in this chat")
+        h.closeness?.let { add(it.guidance) }
+        h.self?.let { add("speaks as $it") }
+        if (h.cuss.isNotEmpty()) add("swears in about ${(h.cussRate * 100).toInt()}% of messages, with ${h.cuss.joinToString(", ") { "“$it”" }}")
         if (expressions.isNotEmpty()) add("often says: ${expressions.joinToString(", ") { "“$it”" }}")
     }
 }

@@ -202,4 +202,16 @@ class ReplyEngineTest {
         repo.setVoice(id, "Something else")
         assertEquals("Warm", db.memories().voice(id)!!.text)
     }
+
+    @Test fun aNewChatTakesHabitsButNoSecretsFromOthers() = runBlocking {
+        providers.save(ProviderConfig(ProviderId.GROQ, enabled = true, apiKey = "k", consented = true))
+        fun line(t: String) = ObservedMessage(t, if (t.startsWith("Y")) Direction.OUTGOING else Direction.INCOMING).copy(text = t.drop(2))
+        val past = listOf("T tu kaha hai bc", "Y ghar pe hu bc", "T aa ja", "Y abe kon aayega bsdk", "T paise de", "Y mil jayenge tujhe", "T match dekha", "Y umpire chutiya tha", "T chal", "Y haan kal karunga", "T pakka", "Y tera kya plan hai bc", "T kuch nahi", "Y to aa ja na saale", "T ok", "Y haan aata hu", "T tu la", "Y nahi tu la bkl", "T kyu", "Y riya se breakup ho gaya")
+        repo.ingestScreen(ScreenReading(Platform.WHATSAPP, "com.whatsapp", "Aman", false, past.map(::line), null, true))
+        val id = chat("tu aa raha hai na bc")
+        engine.generate(id, ReplyOptions()) {}
+        val sent = fake.requests.single().messages.last().text
+        assertTrue(sent, "tu/tera" in sent && "bsdk" in sent)
+        for (w in listOf("riya", "breakup", "umpire", "Aman")) assertFalse(w, w in sent)
+    }
 }

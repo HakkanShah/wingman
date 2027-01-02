@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.0
+
+- Replies sound far more like you. Wingman now notices how you talk to each person: the right "you", what you call them, whether you swear with them, how often and with which words. Someone you never call "bro" is never called that.
+- In a new chat it starts from how you talk to people of the same kind, not from scratch.
+- When only you know the answer, the three replies cover the possible ones, so you tap the true one. What it cannot know is left as a gap to fill in.
+- Faster: every provider is told not to think at length, and one that stays silent for a few seconds is overtaken by the next on your list.
+- Each request is smaller. Old talk from before a long break is no longer sent along, and past answers are found even when words are spelled differently.
+- Groq now starts with a model that is better at casual chat and mixed languages. If you still had the former default it changes once, and you can pick another at any time.
+
 ## 1.9.0
 
 - The W turns into a puppy, and back again whenever it likes: it leaps, melts, spins and lands on four paws. Hold it until it jumps, or keep playing, to make it change.
