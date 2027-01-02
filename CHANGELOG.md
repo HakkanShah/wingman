@@ -6,7 +6,7 @@
 - In a new chat it starts from how you talk to people of the same kind, not from scratch.
 - When only you know the answer, the three replies cover the possible ones, so you tap the true one. What it cannot know is left as a gap to fill in.
 - Faster: every provider is told not to think at length, and one that stays silent for a few seconds is overtaken by the next on your list.
-- Each request is smaller. Old talk from before a long break is no longer sent along, and past answers are found even when words are spelled differently.
+- Requests are better spent. Old talk from before a long break is no longer sent along, and past answers are found even when words are spelled differently.
 - Groq now starts with a model that is better at casual chat and mixed languages. If you still had the former default it changes once, and you can pick another at any time.
 
 ## 1.9.0
